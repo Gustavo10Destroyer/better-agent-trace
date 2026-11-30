@@ -1,0 +1,259 @@
+import type { Actor, Workspace } from "@agent-trace/contracts";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { api, useCursorPage } from "../../lib/api";
+import { RequestError, LoadMore } from "./Feedback";
+import { WorkspaceOverview } from "./WorkspaceOverview";
+import { useWorkspaceSelection } from "./selection";
+
+export function WorkspaceShell({
+  actor,
+  signingOut,
+  signOutError,
+  onSignOut,
+}: {
+  actor: Actor;
+  signingOut: boolean;
+  signOutError: unknown;
+  onSignOut: () => void;
+}) {
+  const savedId = useWorkspaceSelection((state) => state.id);
+  const filter = useWorkspaceSelection((state) => state.filter);
+  const remember = useWorkspaceSelection((state) => state.select);
+  const [creating, setCreating] = useState(false);
+  const queryClient = useQueryClient();
+  const listing = useCursorPage(["workspaces", filter], (cursor, signal) =>
+    api.workspaces({ status: filter, cursor }, signal),
+  );
+  const items = listing.data?.pages.flatMap((page) => page.items) ?? [];
+  const selectedId = savedId ?? items[0]?.id;
+  const selected = useQuery({
+    queryKey: ["workspace", selectedId, "detail"],
+    queryFn: selectedId && !creating ? ({ signal }) => api.workspace(selectedId, signal) : skipToken,
+    retry: false,
+  });
+
+  function show(id: string, view: "active" | "archived" = "active") {
+    remember(id, view);
+    setCreating(false);
+  }
+
+  function afterCreate(workspace: Workspace) {
+    queryClient.setQueryData(["workspace", workspace.id, "detail"], workspace);
+    show(workspace.id);
+    void queryClient.invalidateQueries({ queryKey: ["workspaces"] });
+  }
+
+  return (
+    <div className="shell">
+      <aside className="sidebar" aria-label="Navegação">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            A
+          </span>
+          <span>Agent Trace</span>
+        </div>
+        <button className="action secondary create-action" type="button" onClick={() => setCreating(true)}>
+          <span aria-hidden="true">+</span> Criar workspace
+        </button>
+        <nav className="workspace-nav" aria-label="Workspaces">
+          <div className="filter-set" aria-label="Filtro de workspaces" role="group">
+            {(["active", "archived"] as const).map((status) => (
+              <button
+                key={status}
+                aria-pressed={filter === status}
+                onClick={() => {
+                  if (status === filter && !creating) return;
+                  if (status !== filter) remember(null, status);
+                  setCreating(false);
+                }}
+              >
+                {status === "active" ? "Ativos" : "Arquivados"}
+              </button>
+            ))}
+          </div>
+          {listing.isPending && <p className="muted">Carregando workspaces…</p>}
+          {listing.isSuccess && items.length === 0 && (
+            <p className="muted">Nenhum workspace {filter === "active" ? "ativo" : "arquivado"}.</p>
+          )}
+          <ul className="workspace-links">
+            {items.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  aria-current={!creating && selectedId === item.id ? "page" : undefined}
+                  onClick={() => show(item.id, filter)}
+                >
+                  <span className="workspace-glyph" aria-hidden="true">
+                    {Array.from(item.name)[0]?.toLocaleUpperCase("pt-BR")}
+                  </span>
+                  <span>{item.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <RequestError error={listing.error} onRetry={listing.refetch} />
+          <LoadMore
+            available={listing.hasNextPage}
+            loading={listing.isFetchingNextPage}
+            onClick={listing.fetchNextPage}
+          />
+        </nav>
+        <ResolveDirectory onResolve={show} />
+        <div className="sidebar-footer">
+          <HostProfile actor={actor} />
+          <button className="action quiet" type="button" onClick={onSignOut} disabled={signingOut}>
+            Desconectar
+          </button>
+          <RequestError error={signOutError} />
+        </div>
+      </aside>
+      <main className="workspace-content">
+        {creating ? (
+          <CreateWorkspace onCreated={afterCreate} onCancel={() => setCreating(false)} />
+        ) : selected.data ? (
+          <WorkspaceOverview
+            key={selected.data.id}
+            workspace={selected.data}
+            actorId={actor.id}
+            onArchive={(workspace) => show(workspace.id, workspace.archivedAt ? "archived" : "active")}
+          />
+        ) : selected.error ? (
+          <section className="panel">
+            <h1>Workspace indisponível</h1>
+            <RequestError error={selected.error} onRetry={selected.refetch} />
+          </section>
+        ) : selectedId || listing.isPending ? (
+          <p className="muted" role="status">
+            Carregando workspace…
+          </p>
+        ) : (
+          <section className="panel workspace-empty">
+            <h1>{filter === "active" ? "Crie seu primeiro workspace" : "Workspaces arquivados"}</h1>
+            {filter === "active" ? (
+              <>
+                <p className="muted">Reúna os diretórios de um projeto e acompanhe as sessões de trabalho.</p>
+                <button type="button" className="action primary" onClick={() => setCreating(true)}>
+                  Novo workspace
+                </button>
+              </>
+            ) : (
+              <p className="muted">Os workspaces arquivados ficam disponíveis para restauração.</p>
+            )}
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function CreateWorkspace({ onCreated, onCancel }: { onCreated: (workspace: Workspace) => void; onCancel: () => void }) {
+  const action = useMutation({
+    mutationFn: (input: { name: string; description: string; key: string }) =>
+      api.createWorkspace({ name: input.name, description: input.description }, input.key),
+    onSuccess: onCreated,
+  });
+  return (
+    <section className="panel">
+      <h1>Novo workspace</h1>
+      <form
+        className="stack form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          action.mutate({
+            name: String(fields.get("name")),
+            description: String(fields.get("description")),
+            key: crypto.randomUUID(),
+          });
+        }}
+      >
+        <label className="field">
+          Nome do workspace
+          <input name="name" required maxLength={120} />
+        </label>
+        <label className="field">
+          Descrição
+          <textarea name="description" rows={4} maxLength={32_000} />
+        </label>
+        <div className="row">
+          <button className="action primary" disabled={action.isPending}>
+            Criar
+          </button>
+          <button className="action quiet" type="button" onClick={onCancel} disabled={action.isPending}>
+            Cancelar
+          </button>
+        </div>
+        <RequestError error={action.error} />
+      </form>
+    </section>
+  );
+}
+
+function ResolveDirectory({ onResolve }: { onResolve: (id: string) => void }) {
+  const resolve = useMutation({
+    mutationFn: (path: string) => api.resolveWorkspace(path),
+    onSuccess: (result) => onResolve(result.workspace.id),
+  });
+  return (
+    <details className="sidebar-disclosure">
+      <summary>Localizar por diretório</summary>
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          resolve.mutate(String(new FormData(event.currentTarget).get("path")));
+        }}
+      >
+        <label className="field">
+          Diretório de trabalho
+          <input name="path" required maxLength={4096} spellCheck={false} />
+        </label>
+        <button className="action secondary" disabled={resolve.isPending}>
+          Localizar
+        </button>
+        <RequestError error={resolve.error} />
+      </form>
+    </details>
+  );
+}
+
+function HostProfile({ actor }: { actor: Actor }) {
+  const queryClient = useQueryClient();
+  const edit = useMutation({
+    mutationFn: ({ name, avatar }: { name: string; avatar: string | null }) =>
+      api.editActor({ name, avatar, revision: actor.revision }),
+    onSuccess: (host) => {
+      queryClient.setQueryData(["actor"], host);
+      void queryClient.invalidateQueries({ queryKey: ["workspace"] });
+    },
+  });
+
+  return (
+    <details className="sidebar-disclosure profile">
+      <summary>{actor.name}</summary>
+      <form
+        className="stack"
+        key={actor.revision}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          edit.mutate({ name: String(data.get("name")), avatar: String(data.get("avatar")).trim() || null });
+        }}
+      >
+        <label className="field">
+          Nome do perfil
+          <input name="name" defaultValue={actor.name} required maxLength={120} />
+        </label>
+        <label className="field">
+          URL do avatar
+          <input name="avatar" type="url" defaultValue={actor.avatar ?? ""} maxLength={2048} />
+        </label>
+        <button className="action secondary" disabled={edit.isPending}>
+          Salvar perfil
+        </button>
+        <RequestError error={edit.error} onRetry={() => queryClient.invalidateQueries({ queryKey: ["actor"] })} />
+      </form>
+    </details>
+  );
+}
