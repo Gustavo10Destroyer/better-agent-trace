@@ -1,0 +1,121 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, getTableColumns, gt } from "drizzle-orm";
+import { sessionSchema } from "@agent-trace/contracts";
+import type { Actor, Session, SessionPageQuery } from "@agent-trace/contracts";
+import type { AgentTraceDb } from "../infra/database.js";
+import { actors, sessions } from "../infra/schema.js";
+import { checkRevision, DomainError } from "./errors.js";
+import { appendEvent } from "./events.js";
+import { createOnce } from "./idempotency.js";
+import { cursorPage } from "./pages.js";
+import { getWorkspace } from "./workspaces.js";
+
+const projection = { ...getTableColumns(sessions), actorName: actors.name };
+
+export class Sessions {
+  constructor(private readonly db: AgentTraceDb) {}
+
+  list(workspaceId: string, { cursor, limit = 50, state }: SessionPageQuery) {
+    getWorkspace(this.db, workspaceId);
+    const rows = this.db
+      .select(projection)
+      .from(sessions)
+      .innerJoin(actors, eq(sessions.actorId, actors.id))
+      .where(
+        and(
+          eq(sessions.workspaceId, workspaceId),
+          cursor ? gt(sessions.id, cursor) : undefined,
+          state ? eq(sessions.state, state) : undefined,
+        ),
+      )
+      .orderBy(asc(sessions.id))
+      .limit(limit + 1)
+      .all();
+    return cursorPage(rows, limit);
+  }
+
+  get(workspaceId: string, id: string) {
+    const session = this.db
+      .select(projection)
+      .from(sessions)
+      .innerJoin(actors, eq(sessions.actorId, actors.id))
+      .where(and(eq(sessions.workspaceId, workspaceId), eq(sessions.id, id)))
+      .get();
+    if (!session) throw new DomainError(404, "SESSION_NOT_FOUND", "Session not found.");
+    return session;
+  }
+
+  start(actor: Actor, workspaceId: string, key?: string): Session {
+    return this.db.transaction(
+      (tx) =>
+        createOnce(
+          tx,
+          { actorId: actor.id, scope: `sessions:${workspaceId}`, key, input: null },
+          (value) => sessionSchema.parse(value),
+          () => {
+            getWorkspace(tx, workspaceId, true);
+            const id = randomUUID();
+            const now = new Date().toISOString();
+            const session = tx
+              .insert(sessions)
+              .values({
+                id,
+                workspaceId,
+                actorId: actor.id,
+                startedAt: now,
+              })
+              .returning()
+              .get();
+            appendEvent(tx, {
+              type: "session.started",
+              actorId: actor.id,
+              workspaceId,
+              entityId: id,
+              sessionId: id,
+              occurredAt: now,
+              payload: { revision: session.revision },
+            });
+            return { ...session, actorName: actor.name };
+          },
+        ),
+      { behavior: "immediate" },
+    );
+  }
+
+  end(actor: Actor, workspaceId: string, id: string, revision: number): Session {
+    return this.db.transaction(
+      (tx) => {
+        const scope = and(eq(sessions.workspaceId, workspaceId), eq(sessions.id, id));
+        const session = tx.select().from(sessions).where(scope).get();
+        if (!session) throw new DomainError(404, "SESSION_NOT_FOUND", "Session not found.");
+        if (session.actorId !== actor.id)
+          throw new DomainError(403, "SESSION_OWNER_REQUIRED", "Only the session owner can end it.");
+        checkRevision(session, revision);
+        if (session.state === "ended") return { ...session, actorName: actor.name };
+
+        const now = new Date().toISOString();
+        const ended = tx
+          .update(sessions)
+          .set({
+            state: "ended",
+            endedAt: now,
+            revision: revision + 1,
+          })
+          .where(scope)
+          .returning()
+          .get();
+        appendEvent(tx, {
+          type: "session.ended",
+          actorId: actor.id,
+          workspaceId,
+          entityId: id,
+          sessionId: id,
+          occurredAt: now,
+          payload: { revision: ended.revision },
+        });
+        return { ...ended, actorName: actor.name };
+      },
+      { behavior: "immediate" },
+    );
+  }
+}
