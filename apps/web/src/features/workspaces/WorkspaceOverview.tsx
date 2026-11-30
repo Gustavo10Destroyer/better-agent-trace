@@ -2,6 +2,7 @@ import type { DirectoryBinding, EditWorkspace, Session, Workspace } from "@agent
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, useCursorPage } from "../../lib/api";
+import { KanbanView } from "../kanban/KanbanView";
 import { LoadMore, RequestError } from "./Feedback";
 
 export function WorkspaceOverview({
@@ -14,6 +15,7 @@ export function WorkspaceOverview({
   onArchive: (workspace: Workspace) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [panel, setPanel] = useState<"kanban" | "settings">("kanban");
   const queryClient = useQueryClient();
   function updateCache(next: Workspace) {
     queryClient.setQueryData(["workspace", next.id, "detail"], next);
@@ -47,19 +49,40 @@ export function WorkspaceOverview({
           {workspace.description && <p className="workspace-description">{workspace.description}</p>}
           {archived && <p className="muted">Arquivado</p>}
         </div>
-        <div className="row">
-          {!archived && (
-            <button className="action secondary" onClick={() => setEditing(!editing)}>
-              {editing ? "Fechar edição" : "Editar"}
+        {panel === "settings" && (
+          <div className="row">
+            {!archived && (
+              <button className="action secondary" onClick={() => setEditing(!editing)}>
+                {editing ? "Fechar edição" : "Editar"}
+              </button>
+            )}
+            <button className="action secondary" disabled={archive.isPending} onClick={() => archive.mutate(!archived)}>
+              {archived ? "Restaurar workspace" : "Arquivar workspace"}
             </button>
-          )}
-          <button className="action secondary" disabled={archive.isPending} onClick={() => archive.mutate(!archived)}>
-            {archived ? "Restaurar workspace" : "Arquivar workspace"}
-          </button>
-        </div>
+          </div>
+        )}
         <RequestError error={archive.error} onRetry={reload} />
       </header>
-      {editing && !archived && (
+      <nav className="workspace-tabs" aria-label="Seções do workspace">
+        <button
+          type="button"
+          className="action quiet"
+          aria-current={panel === "kanban" ? "page" : undefined}
+          onClick={() => setPanel("kanban")}
+        >
+          Quadros
+        </button>
+        <button
+          type="button"
+          className="action quiet"
+          aria-current={panel === "settings" ? "page" : undefined}
+          onClick={() => setPanel("settings")}
+        >
+          Configurações do workspace
+        </button>
+      </nav>
+      {panel === "kanban" && <KanbanView workspaceId={workspace.id} readOnly={archived} />}
+      {panel === "settings" && editing && !archived && (
         <section className="panel panel-section">
           <h2>Editar workspace</h2>
           <form
@@ -90,8 +113,12 @@ export function WorkspaceOverview({
           </form>
         </section>
       )}
-      <Bindings workspace={workspace} />
-      <WorkSessions workspace={workspace} actorId={actorId} />
+      {panel === "settings" && (
+        <>
+          <Bindings workspace={workspace} />
+          <WorkSessions workspace={workspace} actorId={actorId} />
+        </>
+      )}
     </div>
   );
 }

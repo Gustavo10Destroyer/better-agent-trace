@@ -13,13 +13,14 @@ test("connects the host and manages a workspace, bindings, and sessions", async 
   await page.goto("/");
   await page.getByLabel("Credencial local").fill(token);
   await page.getByRole("button", { name: "Conectar", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Crie seu primeiro workspace" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Criar workspace", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Criar workspace", exact: true }).click();
   await page.getByLabel("Nome do workspace").fill("Atlas");
   await page.getByLabel("Descrição").fill("Sessões e diretórios do projeto");
   await page.getByRole("button", { name: "Criar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Atlas" })).toBeVisible();
+  await page.getByRole("button", { name: "Configurações do workspace" }).click();
 
   const bindings = page.getByRole("region", { name: "Diretórios vinculados" });
   await bindings.getByLabel("Caminho absoluto").fill(projectDir);
@@ -46,10 +47,12 @@ test("connects the host and manages a workspace, bindings, and sessions", async 
   await page.getByLabel("Diretório de trabalho").fill(join(projectDir, "src"));
   await page.getByRole("button", { name: "Localizar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Atlas" })).toBeVisible();
+  await page.getByRole("button", { name: "Configurações do workspace" }).click();
 
   await page.getByRole("button", { name: "Arquivar workspace" }).click();
   await expect(page.getByRole("button", { name: "Arquivados", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.reload();
+  await page.getByRole("button", { name: "Configurações do workspace" }).click();
   await expect(page.getByRole("button", { name: "Restaurar workspace" })).toBeVisible();
   await page.getByRole("button", { name: "Restaurar workspace" }).click();
   await expect(page.getByRole("button", { name: "Ativos", exact: true })).toHaveAttribute("aria-pressed", "true");
