@@ -14,7 +14,9 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "test": "node --conditions=development ./node_modules/vitest/vitest.mjs run",
-    "test:e2e": "playwright test"
+    "test:e2e": "node scripts/playwright.mjs",
+    "host:token": "pnpm --filter @agent-trace/server host:token",
+    "db:generate": "pnpm --filter @agent-trace/server db:generate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,15 +1,19 @@
 import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 
-const port = Number(process.env.AGENT_TRACE_PORT ?? 4310);
-if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-  throw new Error("AGENT_TRACE_PORT must be an integer from 1 through 65535.");
-}
+import { configuredDataDir } from "./infra/database.js";
+import { apiPort, webDevPort } from "./infra/local-config.js";
 
+const port = apiPort();
 const webRoot = process.argv.includes("--serve-web")
   ? fileURLToPath(new URL("../../web/dist/", import.meta.url))
   : null;
-const app = await createApp(webRoot ? { webRoot, logger: true } : { logger: true });
+const app = await createApp({
+  dataDir: configuredDataDir(),
+  port,
+  logger: true,
+  ...(webRoot ? { webRoot } : { devWebPort: webDevPort() }),
+});
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {

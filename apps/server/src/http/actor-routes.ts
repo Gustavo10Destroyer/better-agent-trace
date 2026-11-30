@@ -1,0 +1,84 @@
+import {
+  actorSchema,
+  agentRegistrationSchema,
+  apiErrorSchema,
+  browserLoginSchema,
+  editActorSchema,
+  registerAgentSchema,
+} from "@agent-trace/contracts";
+import { z } from "zod";
+import type { Actors } from "../modules/actors.js";
+import { DomainError } from "../modules/errors.js";
+import type { LocalAccess, LocalApp } from "./local-access.js";
+
+const cookieSettings = { httpOnly: true, sameSite: "strict", path: "/api/v1" } as const;
+
+export function registerActorRoutes(app: LocalApp, actors: Actors, access: LocalAccess) {
+  app.post(
+    "/api/v1/auth/host",
+    {
+      schema: { body: browserLoginSchema, response: { 200: actorSchema, default: apiErrorSchema } },
+    },
+    async (req, reply) => {
+      const actor = actors.authenticateHost(req.body.token);
+      reply.header("Cache-Control", "no-store");
+      reply.setCookie(access.cookie, actors.browserCredential(), cookieSettings);
+      return actor;
+    },
+  );
+
+  app.post(
+    "/api/v1/auth/logout",
+    {
+      schema: { response: { 200: z.object({ ok: z.literal(true) }), default: apiErrorSchema } },
+    },
+    async (req, reply) => {
+      access.auth(req);
+      reply.clearCookie(access.cookie, cookieSettings);
+      return { ok: true as const };
+    },
+  );
+
+  app.post(
+    "/api/v1/actors",
+    {
+      schema: { body: registerAgentSchema, response: { 201: agentRegistrationSchema, default: apiErrorSchema } },
+    },
+    async (req, reply) => {
+      const issued = actors.register(req.body);
+      return reply.header("Cache-Control", "no-store").code(201).send(issued);
+    },
+  );
+
+  app.get(
+    "/api/v1/actors/me",
+    {
+      schema: { response: { 200: actorSchema, default: apiErrorSchema } },
+    },
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      return access.auth(req);
+    },
+  );
+
+  app.patch(
+    "/api/v1/actors/me",
+    {
+      schema: { body: editActorSchema, response: { 200: actorSchema, default: apiErrorSchema } },
+    },
+    async (req) => actors.edit(access.auth(req), req.body),
+  );
+
+  app.post(
+    "/api/v1/actors/me/credential",
+    {
+      schema: { response: { 200: agentRegistrationSchema, default: apiErrorSchema } },
+    },
+    async (req, reply) => {
+      const token = access.bearer(req);
+      if (!token) throw new DomainError(401, "UNAUTHORIZED", "An agent bearer credential is required.");
+      reply.header("Cache-Control", "no-store");
+      return actors.rotateCredential(token);
+    },
+  );
+}

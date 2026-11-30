@@ -1,24 +1,55 @@
-import { apiErrorSchema, healthSchema } from "@agent-trace/contracts";
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  actorSchema,
+  agentRegistrationSchema,
+  apiErrorSchema,
+  healthSchema,
+  sessionSchema,
+  workspaceSchema,
+} from "@agent-trace/contracts";
+import type { InjectOptions } from "fastify";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
+import { readHostToken } from "../src/infra/database.js";
+
+const apiHost = "127.0.0.1:4310";
+const devOrigin = "http://127.0.0.1:5174";
+
+let app: Awaited<ReturnType<typeof createApp>>;
+let dataDir: string;
+
+function send(options: InjectOptions) {
+  return app.inject({ ...options, headers: { host: apiHost, ...options.headers } });
+}
+
+async function registerAgent() {
+  const response = await send({ method: "POST", url: "/api/v1/actors", payload: { name: "Builder" } });
+  expect(response.statusCode).toBe(201);
+  return agentRegistrationSchema.parse(response.json());
+}
 
 describe("local HTTP API", () => {
-  let app: Awaited<ReturnType<typeof createApp>>;
-
   beforeEach(async () => {
-    app = await createApp();
+    dataDir = mkdtempSync(join(tmpdir(), "agent-trace-http-"));
+    app = await createApp({ dataDir, port: 4310, devWebPort: 5174 });
   });
 
-  afterEach(async () => app.close());
+  afterEach(async () => {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
 
   it("serves the health contract", async () => {
-    const response = await app.inject("/api/v1/health");
+    const response = await send({ url: "/api/v1/health" });
     expect(response.statusCode).toBe(200);
     expect(healthSchema.parse(response.json())).toEqual({ status: "ok" });
   });
 
-  it("publishes OpenAPI from the route schema", async () => {
-    const response = await app.inject("/api/v1/openapi.json");
+  it("publishes OpenAPI from the route schemas", async () => {
+    const response = await send({ url: "/api/v1/openapi.json" });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       openapi: "3.1.0",
@@ -26,21 +57,106 @@ describe("local HTTP API", () => {
         "/api/v1/health": {
           get: {
             responses: {
-              200: {
-                content: {
-                  "application/json": { schema: { properties: { status: { enum: ["ok"] } } } },
-                },
-              },
+              200: { content: { "application/json": { schema: { properties: { status: { enum: ["ok"] } } } } } },
             },
           },
         },
+        "/api/v1/workspaces/{workspaceId}/sessions/{sessionId}/end": { post: expect.any(Object) },
       },
     });
   });
 
   it("returns the shared error envelope for unknown API routes", async () => {
-    const response = await app.inject("/api/v1/unknown");
+    const response = await send({ url: "/api/v1/unknown" });
     expect(response.statusCode).toBe(404);
     expect(apiErrorSchema.parse(response.json()).error).toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("enforces loopback hosts and browser origins", async () => {
+    const request = { method: "POST", url: "/api/v1/actors", payload: { name: "Builder" } } as const;
+    const host = await send({ ...request, headers: { host: "example.com:4310" } });
+    expect(host.statusCode).toBe(403);
+    expect(apiErrorSchema.parse(host.json()).error.code).toBe("HOST_NOT_ALLOWED");
+    const origin = await send({ ...request, headers: { origin: "http://127.0.0.1:9999" } });
+    expect(origin.statusCode).toBe(403);
+    expect(apiErrorSchema.parse(origin.json()).error.code).toBe("ORIGIN_NOT_ALLOWED");
+    const unsafe = await send({ url: "/api/v1/workspaces" });
+    expect(unsafe.statusCode).toBe(401);
+  });
+
+  it("issues an HttpOnly browser credential distinct from the host token and protects cookie writes", async () => {
+    const token = readHostToken(dataDir);
+    const login = await send({
+      method: "POST",
+      url: "/api/v1/auth/host",
+      payload: { token },
+      headers: { origin: devOrigin },
+    });
+    expect(login.statusCode).toBe(200);
+    expect(actorSchema.parse(login.json()).type).toBe("human");
+    expect(login.headers["set-cookie"]).toContain("HttpOnly");
+    expect(login.headers["set-cookie"]).not.toContain(token);
+    const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
+    const workspace = { method: "POST", url: "/api/v1/workspaces", payload: { name: "Example" } } as const;
+    expect((await send({ ...workspace, headers: { cookie } })).statusCode).toBe(403);
+    expect((await send({ ...workspace, headers: { cookie, origin: devOrigin } })).statusCode).toBe(201);
+  });
+
+  it("recovers and rotates an agent credential while preserving actor identity", async () => {
+    const registered = await registerAgent();
+    const headers = { authorization: `Bearer ${registered.token}` };
+    const me = await send({ url: "/api/v1/actors/me", headers });
+    expect(actorSchema.parse(me.json())).toEqual(registered.actor);
+
+    const edited = await send({
+      method: "PATCH",
+      url: "/api/v1/actors/me",
+      headers,
+      payload: { name: "Reader", avatar: "https://example.com/avatar.png", revision: registered.actor.revision },
+    });
+    expect(edited.statusCode).toBe(200);
+    const updated = actorSchema.parse(edited.json());
+    expect(updated).toMatchObject({
+      id: registered.actor.id,
+      name: "Reader",
+      avatar: "https://example.com/avatar.png",
+    });
+
+    const rotation = await send({ method: "POST", url: "/api/v1/actors/me/credential", headers });
+    const next = agentRegistrationSchema.parse(rotation.json());
+    expect(next.token).not.toBe(registered.token);
+    expect(next.actor).toEqual(updated);
+    expect((await send({ url: "/api/v1/actors/me", headers })).statusCode).toBe(401);
+    expect(
+      (await send({ url: "/api/v1/actors/me", headers: { authorization: `Bearer ${next.token}` } })).statusCode,
+    ).toBe(200);
+  });
+
+  it("applies idempotency and derives session authorship from the credential", async () => {
+    const registered = await registerAgent();
+    const headers = { authorization: `Bearer ${registered.token}`, "idempotency-key": randomUUID() };
+    const request = { method: "POST", url: "/api/v1/workspaces", headers } as const;
+    const first = await send({ ...request, payload: { name: "Example", description: "Private details" } });
+    expect(first.statusCode).toBe(201);
+    const workspace = workspaceSchema.parse(first.json());
+
+    const repeated = await send({ ...request, payload: { name: "Example", description: "Private details" } });
+    expect(repeated.json()).toEqual(workspace);
+    const changed = await send({ ...request, payload: { name: "Changed" } });
+    expect(apiErrorSchema.parse(changed.json()).error.code).toBe("IDEMPOTENCY_CONFLICT");
+
+    const list = await send({ url: "/api/v1/workspaces?limit=1", headers });
+    expect(list.json()).toMatchObject({ items: [{ id: workspace.id }], nextCursor: null });
+    expect(list.json().items[0]).not.toHaveProperty("description");
+
+    const url = `/api/v1/workspaces/${workspace.id}/sessions`;
+    const spoofed = await send({ method: "POST", url, headers, payload: { actorId: randomUUID() } });
+    expect(spoofed.statusCode).toBe(400);
+    const created = await send({ method: "POST", url, headers, payload: {} });
+    expect(created.statusCode).toBe(201);
+    expect(sessionSchema.parse(created.json())).toMatchObject({
+      actorId: registered.actor.id,
+      workspaceId: workspace.id,
+    });
   });
 });

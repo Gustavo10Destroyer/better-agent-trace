@@ -6,7 +6,9 @@
     "dev": "node --watch --conditions=development --import tsx src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js --serve-web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "host:token": "node --conditions=development --import tsx src/host-token.ts",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@agent-trace/contracts": "workspace:*",

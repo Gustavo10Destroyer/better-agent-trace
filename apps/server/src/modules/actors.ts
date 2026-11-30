@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { agentTokenSchema, hostTokenSchema } from "@agent-trace/contracts";
 import type { Actor, EditActor, RegisterAgent } from "@agent-trace/contracts";
@@ -50,6 +50,22 @@ export class Actors {
     if (!hostTokenSchema.safeParse(token).success || !timingSafeEqual(digest(token), this.#hostHash)) {
       throw new DomainError(401, "UNAUTHORIZED", "Invalid local credential.");
     }
+    return this.host();
+  }
+
+  browserCredential() {
+    return createHmac("sha256", this.#hostHash).update("agent-trace/browser/v1").digest("base64url");
+  }
+
+  authenticateBrowser(token: string | undefined) {
+    const expected = this.browserCredential();
+    if (!token || !/^[\w-]{43}$/.test(token) || !timingSafeEqual(Buffer.from(token), Buffer.from(expected))) {
+      throw new DomainError(401, "UNAUTHORIZED", "Connect the browser to the local host.");
+    }
+    return this.host();
+  }
+
+  private host() {
     return this.db.select().from(actors).where(eq(actors.id, this.#hostId)).get()!;
   }
 
