@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import Database from "better-sqlite3";
 import { expect, it } from "vitest";
 import type { CreateWorkspace, KanbanScope } from "@agent-trace/contracts";
 import { openDatabase } from "../src/infra/database.js";
@@ -81,6 +82,42 @@ it("enforces scope and revisions and projects archived descendants correctly", (
       payload: { boardId: board.id, fromParentId: todo.id, parentId: done.id, beforeId: null },
     });
   }));
+
+it("applies the Kanban migration to an existing Phase 1 database", () => {
+  const dir = mkdtempSync(join(tmpdir(), "agent-trace-migration-"));
+  try {
+    const initialMigration = readFileSync(new URL("../drizzle/0000_foundations.sql", import.meta.url), "utf8");
+    const legacy = new Database(join(dir, "agent-trace.sqlite"));
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    try {
+      legacy.exec(initialMigration);
+      legacy.exec("CREATE TABLE __agent_trace_migrations (id integer PRIMARY KEY, hash text NOT NULL)");
+      legacy
+        .prepare("INSERT INTO __agent_trace_migrations VALUES (0, ?)")
+        .run(createHash("sha256").update(initialMigration).digest("hex"));
+      legacy
+        .prepare("INSERT INTO workspaces (id, name, createdAt, updatedAt) VALUES (?, ?, ?, ?)")
+        .run(id, "Existing workspace", now, now);
+    } finally {
+      legacy.close();
+    }
+
+    const store = openDatabase(dir);
+    try {
+      const actor = new Actors(store.db, store.hostToken).authenticateHost(store.hostToken);
+      expect(new Workspaces(store.db).get(id)).toMatchObject({ name: "Existing workspace" });
+      expect(new Kanban(store.db).create(actor.id, { workspaceId: id, kind: "board" }, "New board")).toMatchObject({
+        workspaceId: id,
+        title: "New board",
+      });
+    } finally {
+      store.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 it("rebalances exhausted rank gaps and paginates the resulting stable order", () =>
   withKanban(({ kanban, actorId, workspace }) => {
