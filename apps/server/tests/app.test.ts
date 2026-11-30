@@ -3,10 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  actorPageSchema,
   actorSchema,
   agentRegistrationSchema,
   apiErrorSchema,
+  directoryBindingSchema,
   healthSchema,
+  resolvedWorkspaceSchema,
   sessionSchema,
   workspaceSchema,
 } from "@agent-trace/contracts";
@@ -53,6 +56,7 @@ describe("local HTTP API", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       openapi: "3.1.0",
+      components: { securitySchemes: { Bearer: { scheme: "bearer" } } },
       paths: {
         "/api/v1/health": {
           get: {
@@ -157,6 +161,46 @@ describe("local HTTP API", () => {
     expect(sessionSchema.parse(created.json())).toMatchObject({
       actorId: registered.actor.id,
       workspaceId: workspace.id,
+    });
+  });
+
+  it("reads paginated actors without credentials and reopens scoped bindings over the API", async () => {
+    const first = await registerAgent();
+    const second = await registerAgent();
+    const headers = { authorization: `Bearer ${first.token}` };
+    const firstPage = actorPageSchema.parse((await send({ url: "/api/v1/actors?limit=1", headers })).json());
+    expect(firstPage.items).toHaveLength(1);
+    const rest = actorPageSchema.parse(
+      (await send({ url: `/api/v1/actors?cursor=${firstPage.nextCursor}`, headers })).json(),
+    );
+    expect([...firstPage.items, ...rest.items].map((actor) => actor.id)).toEqual(
+      expect.arrayContaining([first.actor.id, second.actor.id]),
+    );
+    const peer = await send({ url: `/api/v1/actors/${second.actor.id}`, headers });
+    expect(peer.json()).toEqual(second.actor);
+
+    const created = await send({ method: "POST", url: "/api/v1/workspaces", headers, payload: { name: "Durable" } });
+    const workspace = workspaceSchema.parse(created.json());
+    const bindingUrl = `/api/v1/workspaces/${workspace.id}/bindings`;
+    const linked = await send({ method: "POST", url: bindingUrl, headers, payload: { path: dataDir } });
+    const binding = directoryBindingSchema.parse(linked.json());
+
+    await app.close();
+    app = await createApp({ dataDir, port: 4310, devWebPort: 5174 });
+    expect(actorSchema.parse((await send({ url: "/api/v1/actors/me", headers })).json())).toEqual(first.actor);
+    expect(directoryBindingSchema.parse((await send({ url: `${bindingUrl}/${binding.id}`, headers })).json())).toEqual(
+      binding,
+    );
+    const resolved = await send({
+      method: "POST",
+      url: "/api/v1/workspaces/resolve",
+      headers,
+      payload: { path: join(dataDir, "src") },
+    });
+    expect(resolvedWorkspaceSchema.parse(resolved.json())).toMatchObject({
+      workspace: { id: workspace.id },
+      binding,
+      match: "ancestor",
     });
   });
 });

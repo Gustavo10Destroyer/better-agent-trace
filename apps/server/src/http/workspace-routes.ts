@@ -146,6 +146,17 @@ export function registerWorkspaceRoutes(
     },
   );
 
+  app.get(
+    "/api/v1/workspaces/:workspaceId/bindings/:bindingId",
+    {
+      schema: { params: bindingParams, response: { 200: directoryBindingSchema, default: apiErrorSchema } },
+    },
+    async (req) => {
+      auth(req);
+      return workspaces.getBinding(req.params.workspaceId, req.params.bindingId);
+    },
+  );
+
   for (const action of ["archive", "restore"] as const) {
     app.post(
       `/api/v1/workspaces/:workspaceId/bindings/:bindingId/${action}`,

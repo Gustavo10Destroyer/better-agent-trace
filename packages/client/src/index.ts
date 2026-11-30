@@ -1,8 +1,10 @@
 import {
+  actorPageSchema,
   actorSchema,
   agentRegistrationSchema,
   apiErrorSchema,
   bindingPageSchema,
+  browserLogoutSchema,
   directoryBindingSchema,
   healthSchema,
   resolvedWorkspaceSchema,
@@ -89,7 +91,15 @@ export class AgentTraceClient {
   }
 
   signOut() {
-    return this.request("/auth/logout", { parse: () => undefined }, { method: "POST" });
+    return this.request("/auth/logout", browserLogoutSchema, { method: "POST" });
+  }
+
+  actors(query: PageQuery = {}, signal?: AbortSignal) {
+    return this.request("/actors", actorPageSchema, { query, signal });
+  }
+
+  actor(actorId: string, signal?: AbortSignal) {
+    return this.request(`/actors/${encodeURIComponent(actorId)}`, actorSchema, { signal });
   }
 
   registerAgent(input: RegisterAgent) {
@@ -133,6 +143,10 @@ export class AgentTraceClient {
     return this.request(`${workspacePath(workspaceId)}/bindings`, bindingPageSchema, { query, signal });
   }
 
+  binding(workspaceId: string, bindingId: string, signal?: AbortSignal) {
+    return this.request(bindingPath(workspaceId, bindingId), directoryBindingSchema, { signal });
+  }
+
   createBinding(workspaceId: string, path: string, key?: string) {
     return this.request(`${workspacePath(workspaceId)}/bindings`, directoryBindingSchema, {
       method: "POST",
@@ -142,7 +156,7 @@ export class AgentTraceClient {
   }
 
   setBindingArchived(workspaceId: string, bindingId: string, revision: number, archive: boolean) {
-    const path = `${workspacePath(workspaceId)}/bindings/${encodeURIComponent(bindingId)}/${archive ? "archive" : "restore"}`;
+    const path = `${bindingPath(workspaceId, bindingId)}/${archive ? "archive" : "restore"}`;
     return this.request(path, directoryBindingSchema, { method: "POST", body: { revision } });
   }
 
@@ -168,6 +182,10 @@ export class AgentTraceClient {
 
 function workspacePath(id: string) {
   return `/workspaces/${encodeURIComponent(id)}`;
+}
+
+function bindingPath(workspaceId: string, bindingId: string) {
+  return `${workspacePath(workspaceId)}/bindings/${encodeURIComponent(bindingId)}`;
 }
 
 function sessionPath(workspaceId: string, sessionId: string) {

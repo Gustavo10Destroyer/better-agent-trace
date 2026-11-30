@@ -1,10 +1,11 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { agentTokenSchema, hostTokenSchema } from "@agent-trace/contracts";
-import type { Actor, EditActor, RegisterAgent } from "@agent-trace/contracts";
+import type { Actor, EditActor, PageQuery, RegisterAgent } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import { actors, agentCredentials } from "../infra/schema.js";
 import { checkRevision, DomainError } from "./errors.js";
+import { cursorPage } from "./pages.js";
 
 function digest(token: string) {
   return createHash("sha256").update(token).digest();
@@ -66,7 +67,24 @@ export class Actors {
   }
 
   private host() {
-    return this.db.select().from(actors).where(eq(actors.id, this.#hostId)).get()!;
+    return this.get(this.#hostId);
+  }
+
+  get(actorId: string) {
+    const actor = this.db.select().from(actors).where(eq(actors.id, actorId)).get();
+    if (!actor) throw new DomainError(404, "ACTOR_NOT_FOUND", "Actor not found.");
+    return actor;
+  }
+
+  list({ cursor, limit = 50 }: PageQuery) {
+    const rows = this.db
+      .select()
+      .from(actors)
+      .where(cursor ? gt(actors.id, cursor) : undefined)
+      .orderBy(asc(actors.id))
+      .limit(limit + 1)
+      .all();
+    return cursorPage(rows, limit);
   }
 
   authenticate(token: string | undefined): Actor {

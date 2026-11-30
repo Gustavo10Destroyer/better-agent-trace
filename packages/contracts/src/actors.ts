@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { resourceIdSchema, revisionSchema, utcTimestampSchema } from "./common.js";
+import { pageSchema, resourceIdSchema, revisionSchema, utcTimestampSchema } from "./common.js";
 
 const name = z.string().trim().min(1).max(120);
 const avatar = z
@@ -16,12 +16,14 @@ export const actorSchema = z.object({
   updatedAt: utcTimestampSchema,
   revision: revisionSchema,
 });
+export const actorPageSchema = pageSchema(actorSchema);
 
 export const registerAgentSchema = z.strictObject({ name, avatar: avatar.optional() });
 export const editActorSchema = z.strictObject({ name, avatar, revision: revisionSchema });
 export const agentTokenSchema = z.string().regex(/^at_agent_[\w-]{43}$/);
 export const hostTokenSchema = z.string().regex(/^at_host_[\w-]{43}$/);
 export const browserLoginSchema = z.strictObject({ token: hostTokenSchema });
+export const browserLogoutSchema = z.object({ ok: z.literal(true) });
 export const agentRegistrationSchema = z.object({ actor: actorSchema, token: agentTokenSchema });
 
 export type Actor = z.infer<typeof actorSchema>;

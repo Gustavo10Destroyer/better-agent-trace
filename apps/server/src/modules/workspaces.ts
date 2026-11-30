@@ -35,6 +35,16 @@ export function getWorkspace(db: AgentTraceDb | DbTransaction, id: string, activ
   return workspace;
 }
 
+function getBinding(db: AgentTraceDb | DbTransaction, workspaceId: string, id: string): DirectoryBinding {
+  const binding = db
+    .select()
+    .from(bindings)
+    .where(and(eq(bindings.workspaceId, workspaceId), eq(bindings.id, id)))
+    .get();
+  if (!binding) throw new DomainError(404, "BINDING_NOT_FOUND", "Directory binding not found.");
+  return binding;
+}
+
 export class Workspaces {
   constructor(private readonly db: AgentTraceDb) {}
 
@@ -204,6 +214,10 @@ export class Workspaces {
     return cursorPage(rows, limit);
   }
 
+  getBinding(workspaceId: string, id: string) {
+    return getBinding(this.db, workspaceId, id);
+  }
+
   addBinding(actorId: string, workspaceId: string, input: string, key?: string) {
     const path = normalizeDirectory(input);
     return this.db.transaction(
@@ -253,9 +267,7 @@ export class Workspaces {
     return this.db.transaction(
       (tx) => {
         getWorkspace(tx, workspaceId, true);
-        const scope = and(eq(bindings.workspaceId, workspaceId), eq(bindings.id, id));
-        const current = tx.select().from(bindings).where(scope).get();
-        if (!current) throw new DomainError(404, "BINDING_NOT_FOUND", "Directory binding not found.");
+        const current = getBinding(tx, workspaceId, id);
         checkRevision(current, revision);
         if (Boolean(current.archivedAt) === archive) return current;
         if (!archive) ensurePathIsAvailable(tx, current.path);
@@ -268,7 +280,7 @@ export class Workspaces {
             updatedAt: now,
             revision: revision + 1,
           })
-          .where(scope)
+          .where(eq(bindings.id, current.id))
           .returning()
           .get();
         appendEvent(tx, {

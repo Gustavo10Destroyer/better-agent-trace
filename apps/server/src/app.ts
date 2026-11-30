@@ -41,7 +41,17 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
     const access = protectLocalAccess(app, actors, port, devWebPort);
 
     await app.register(swagger, {
-      openapi: { info: { title: "Agent Trace API", version: "1.0.0" }, openapi: "3.1.0" },
+      openapi: {
+        info: { title: "Agent Trace API", version: "1.0.0" },
+        openapi: "3.1.0",
+        security: [{ Bearer: [] }, { HostCookie: [] }],
+        components: {
+          securitySchemes: {
+            Bearer: { type: "http", scheme: "bearer" },
+            HostCookie: { type: "apiKey", in: "cookie", name: access.cookie },
+          },
+        },
+      },
       transform: jsonSchemaTransform,
     });
 
@@ -72,6 +82,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
       "/api/v1/health",
       {
         schema: {
+          security: [],
           description: "Check whether the local service is responding.",
           response: { 200: healthSchema, default: apiErrorSchema },
         },

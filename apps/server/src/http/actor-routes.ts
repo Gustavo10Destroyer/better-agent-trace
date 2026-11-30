@@ -1,10 +1,14 @@
 import {
+  actorPageSchema,
   actorSchema,
   agentRegistrationSchema,
   apiErrorSchema,
   browserLoginSchema,
+  browserLogoutSchema,
   editActorSchema,
+  pageQuerySchema,
   registerAgentSchema,
+  resourceIdSchema,
 } from "@agent-trace/contracts";
 import { z } from "zod";
 import type { Actors } from "../modules/actors.js";
@@ -17,7 +21,7 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
   app.post(
     "/api/v1/auth/host",
     {
-      schema: { body: browserLoginSchema, response: { 200: actorSchema, default: apiErrorSchema } },
+      schema: { security: [], body: browserLoginSchema, response: { 200: actorSchema, default: apiErrorSchema } },
     },
     async (req, reply) => {
       const actor = actors.authenticateHost(req.body.token);
@@ -27,10 +31,19 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
     },
   );
 
+  app.get(
+    "/api/v1/actors",
+    { schema: { querystring: pageQuerySchema, response: { 200: actorPageSchema, default: apiErrorSchema } } },
+    async (req) => {
+      access.auth(req);
+      return actors.list(req.query);
+    },
+  );
+
   app.post(
     "/api/v1/auth/logout",
     {
-      schema: { response: { 200: z.object({ ok: z.literal(true) }), default: apiErrorSchema } },
+      schema: { response: { 200: browserLogoutSchema, default: apiErrorSchema } },
     },
     async (req, reply) => {
       access.auth(req);
@@ -42,11 +55,29 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
   app.post(
     "/api/v1/actors",
     {
-      schema: { body: registerAgentSchema, response: { 201: agentRegistrationSchema, default: apiErrorSchema } },
+      schema: {
+        security: [],
+        body: registerAgentSchema,
+        response: { 201: agentRegistrationSchema, default: apiErrorSchema },
+      },
     },
     async (req, reply) => {
       const issued = actors.register(req.body);
       return reply.header("Cache-Control", "no-store").code(201).send(issued);
+    },
+  );
+
+  app.get(
+    "/api/v1/actors/:actorId",
+    {
+      schema: {
+        params: z.object({ actorId: resourceIdSchema }),
+        response: { 200: actorSchema, default: apiErrorSchema },
+      },
+    },
+    async (req) => {
+      access.auth(req);
+      return actors.get(req.params.actorId);
     },
   );
 
@@ -72,7 +103,7 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
   app.post(
     "/api/v1/actors/me/credential",
     {
-      schema: { response: { 200: agentRegistrationSchema, default: apiErrorSchema } },
+      schema: { security: [{ Bearer: [] }], response: { 200: agentRegistrationSchema, default: apiErrorSchema } },
     },
     async (req, reply) => {
       const token = access.bearer(req);
