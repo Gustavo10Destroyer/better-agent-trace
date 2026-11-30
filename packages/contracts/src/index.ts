@@ -6,6 +6,7 @@ export * from "./common.js";
 export * from "./actors.js";
 export * from "./workspaces.js";
 export * from "./sessions.js";
+export * from "./kanban.js";
 
 export const apiErrorSchema = z.object({
   error: z.object({

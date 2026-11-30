@@ -145,3 +145,41 @@ export const creationRequests = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.actorId, t.scope, t.key] })],
 );
+
+export const kanbanItems = sqliteTable(
+  "kanban_items",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    kind: text({ enum: ["board", "list", "card"] }).notNull(),
+    parentId: text(),
+    parentKind: text({ enum: ["board", "list"] }),
+    title: text().notNull(),
+    rank: integer().notNull(),
+    completed: integer({ mode: "boolean" }).notNull().default(false),
+    revision: integer().notNull().default(1),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+    archivedAt: text(),
+  },
+  (t) => [
+    check(
+      "kanban_parent_kind",
+      sql`
+      (${t.kind} = 'board' AND ${t.parentId} IS NULL AND ${t.parentKind} IS NULL)
+      OR (${t.kind} = 'list' AND ${t.parentId} IS NOT NULL AND ${t.parentKind} IS 'board')
+      OR (${t.kind} = 'card' AND ${t.parentId} IS NOT NULL AND ${t.parentKind} IS 'list')
+    `,
+    ),
+    check("kanban_completion", sql`${t.completed} = 0 OR (${t.kind} = 'card' AND ${t.completed} = 1)`),
+    check("kanban_positive_rank", sql`${t.rank} > 0`),
+    uniqueIndex("kanban_parent_identity").on(t.id, t.workspaceId, t.kind),
+    index("kanban_collection_order").on(t.workspaceId, t.kind, t.parentId, t.archivedAt, t.rank, t.id),
+    foreignKey({
+      columns: [t.parentId, t.workspaceId, t.parentKind],
+      foreignColumns: [t.id, t.workspaceId, t.kind],
+    }),
+  ],
+);

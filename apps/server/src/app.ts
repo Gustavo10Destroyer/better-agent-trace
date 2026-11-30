@@ -7,11 +7,13 @@ import { jsonSchemaTransform, serializerCompiler, validatorCompiler } from "fast
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import { registerActorRoutes } from "./http/actor-routes.js";
+import { registerKanbanRoutes } from "./http/kanban-routes.js";
 import { protectLocalAccess } from "./http/local-access.js";
 import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
 import { openDatabase } from "./infra/database.js";
 import { Actors } from "./modules/actors.js";
 import { DomainError } from "./modules/errors.js";
+import { Kanban } from "./modules/kanban.js";
 import { Sessions } from "./modules/sessions.js";
 import { Workspaces } from "./modules/workspaces.js";
 
@@ -94,6 +96,8 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
 
     registerActorRoutes(app, actors, access);
     registerWorkspaceRoutes(app, new Workspaces(store.db), new Sessions(store.db), access);
+
+    registerKanbanRoutes(app, new Kanban(store.db), access);
 
     if (webRoot) await app.register(fastifyStatic, { root: webRoot, wildcard: false });
 
