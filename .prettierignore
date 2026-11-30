@@ -1,0 +1,9 @@
+Agent-Trace-2.0-Plano.md
+.env
+.env.*
+pnpm-lock.yaml
+data/
+**/dist/
+coverage/
+playwright-report/
+test-results/
