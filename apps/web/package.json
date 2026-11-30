@@ -14,7 +14,14 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@agent-trace/test-support": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/markdown": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
