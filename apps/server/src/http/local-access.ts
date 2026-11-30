@@ -23,15 +23,18 @@ function localUrls(port: number) {
 }
 
 export function protectLocalAccess(app: LocalApp, actors: Actors, apiPort: number, webPort?: number) {
-  const hosts = new Set(localUrls(apiPort).map((url) => url.host));
-  const origins = new Set([...localUrls(apiPort), ...(webPort ? localUrls(webPort) : [])].map((url) => url.origin));
+  const devOrigins = webPort ? localUrls(webPort).map((url) => url.origin) : [];
   const cookie = `agent_trace_${apiPort}`;
 
   app.addHook("onRequest", async (request) => {
-    if (!request.headers.host || !hosts.has(request.headers.host.toLowerCase())) {
+    const address = app.server.address();
+    const urls = localUrls(apiPort || (typeof address === "object" && address ? address.port : 0));
+    const host = request.headers.host?.toLowerCase();
+    if (!urls.some((url) => url.host === host)) {
       throw new DomainError(403, "HOST_NOT_ALLOWED", "Use the configured loopback address.");
     }
-    if (request.headers.origin !== undefined && !origins.has(request.headers.origin)) {
+    const origin = request.headers.origin;
+    if (origin !== undefined && !devOrigins.includes(origin) && !urls.some((url) => url.origin === origin)) {
       throw new DomainError(403, "ORIGIN_NOT_ALLOWED", "The request origin is not permitted.");
     }
   });
@@ -49,7 +52,15 @@ export function protectLocalAccess(app: LocalApp, actors: Actors, apiPort: numbe
     return actors.authenticateBrowser(token);
   }
 
-  return { auth, bearer, cookie };
+  function authSocket(request: FastifyRequest, token: string | undefined) {
+    if (token !== undefined) return actors.authenticate(token);
+    if (request.headers.authorization !== undefined) return actors.authenticate(bearer(request));
+    if (!request.headers.origin)
+      throw new DomainError(403, "ORIGIN_REQUIRED", "Browser subscriptions require a local origin.");
+    return actors.authenticateBrowser(request.cookies[cookie]);
+  }
+
+  return { auth, authSocket, bearer, cookie };
 }
 
 export type LocalAccess = ReturnType<typeof protectLocalAccess>;

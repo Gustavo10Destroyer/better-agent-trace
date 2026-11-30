@@ -1,0 +1,137 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { kanbanSnapshotSchema, workspaceStreamMessageSchema } from "@agent-trace/contracts";
+import type { WorkspaceStreamMessage } from "@agent-trace/contracts";
+import { WebSocket } from "ws";
+import type { RawData } from "ws";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { readHostToken } from "../src/infra/database.js";
+
+let host: string;
+let app: Awaited<ReturnType<typeof createApp>>;
+let dataDir: string;
+let token: string;
+const sockets = new Set<WebSocket>();
+
+beforeEach(async () => {
+  dataDir = mkdtempSync(join(tmpdir(), "agent-trace-stream-"));
+  app = await createApp({ dataDir, port: 0 });
+  host = new URL(await app.listen({ host: "127.0.0.1", port: 0 })).host;
+  token = readHostToken(dataDir);
+});
+
+afterEach(async () => {
+  for (const socket of sockets) socket.terminate();
+  sockets.clear();
+  await app.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+async function ws(path: string, origin?: string) {
+  const socket = new WebSocket(`ws://${host}/api/v1${path}/events`, origin ? { origin } : undefined);
+  sockets.add(socket);
+  await new Promise<void>((resolve, reject) => {
+    socket.once("open", resolve);
+    socket.once("error", reject);
+  });
+  return socket;
+}
+
+async function post(path: string, payload: object) {
+  const response = await app.inject({
+    method: "POST",
+    url: `/api/v1${path}`,
+    headers: { host, authorization: `Bearer ${token}` },
+    payload,
+  });
+  expect(response.statusCode).toBeLessThan(300);
+  return response.json();
+}
+
+function receive(socket: WebSocket, until: (message: WorkspaceStreamMessage) => boolean) {
+  return new Promise<WorkspaceStreamMessage[]>((resolve, reject) => {
+    const frames: WorkspaceStreamMessage[] = [];
+    function onClose() {
+      socket.off("message", onMessage);
+      reject(new Error("Stream closed before the expected message."));
+    }
+    function onMessage(raw: RawData) {
+      const frame = workspaceStreamMessageSchema.parse(JSON.parse(raw.toString()));
+      frames.push(frame);
+      if (!until(frame)) return;
+      socket.off("message", onMessage);
+      socket.off("close", onClose);
+      resolve(frames);
+    }
+    socket.on("message", onMessage);
+    socket.once("close", onClose);
+  });
+}
+
+function start(socket: WebSocket, after: number, credential = token) {
+  const ready = receive(socket, (frame) => frame.type === "ready");
+  socket.send(JSON.stringify({ type: "subscribe", after, token: credential }));
+  return ready;
+}
+
+function events(frames: WorkspaceStreamMessage[]) {
+  return frames.flatMap((frame) => (frame.type === "events" ? frame.events : []));
+}
+
+it("sends committed workspace events to two subscribers and replays intervening mutations exactly once", async () => {
+  const a = await post("/workspaces", { name: "A" });
+  const b = await post("/workspaces", { name: "B" });
+  const path = `/workspaces/${a.id}`;
+  const snapshotResponse = await app.inject({
+    url: `/api/v1${path}/kanban`,
+    headers: { host, authorization: `Bearer ${token}` },
+  });
+  const snapshot = kanbanSnapshotSchema.parse(snapshotResponse.json());
+  const agent = await post("/actors", { name: "Peer" });
+  const first = await ws(path);
+  const second = await ws(path);
+  await Promise.all([start(first, snapshot.sequence), start(second, snapshot.sequence, agent.token)]);
+
+  const firstFrames = receive(first, (frame) => frame.type === "events");
+  const secondFrames = receive(second, (frame) => frame.type === "events");
+  await post(`/workspaces/${b.id}/boards`, { title: "Private to workspace B" });
+  const board = await post(`${path}/boards`, { title: "Shared board" });
+  const [receivedByFirst, receivedBySecond] = [events(await firstFrames), events(await secondFrames)];
+  expect(receivedByFirst).toEqual(receivedBySecond);
+  expect(receivedByFirst).toMatchObject([{ workspaceId: a.id, entityId: board.id, type: "board.created" }]);
+  first.terminate();
+
+  const lists = `${path}/boards/${board.id}/lists`;
+  const todo = await post(lists, { title: "To do" });
+  const done = await post(lists, { title: "Done" });
+  const card = await post(`${lists}/${todo.id}/cards`, { title: "Task" });
+  await post(`${lists}/${todo.id}/cards/${card.id}/move`, {
+    revision: card.revision,
+    beforeId: null,
+    destinationListId: done.id,
+  });
+
+  const resumed = await ws(path);
+  const replayed = events(await start(resumed, receivedByFirst[0]!.sequence));
+  expect(replayed.map((entry) => entry.type)).toEqual(["list.created", "list.created", "card.created", "card.moved"]);
+  expect(replayed[3]).toMatchObject({ entityId: card.id, payload: { fromParentId: todo.id, parentId: done.id } });
+  expect(new Set(replayed.map((entry) => entry.eventId)).size).toBe(replayed.length);
+});
+
+it("requires a credential and an allowed browser origin and resets a cursor ahead of the snapshot", async () => {
+  const workspace = await post("/workspaces", { name: "Stream" });
+  const path = `/workspaces/${workspace.id}`;
+
+  await expect(ws(path, "http://localhost:5000")).rejects.toThrow(/403/);
+  const unauthenticated = await ws(path);
+  const closed = new Promise<number>((resolve) => unauthenticated.once("close", resolve));
+  unauthenticated.send(JSON.stringify({ type: "subscribe", after: 0, token: "invalid" }));
+  expect(await closed).toBe(4401);
+
+  const socket = await ws(path);
+  const reset = receive(socket, (frame) => frame.type === "reset");
+  socket.send(JSON.stringify({ type: "subscribe", after: 999, token }));
+  expect(await reset).toEqual([{ type: "reset", sequence: 1 }]);
+});

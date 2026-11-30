@@ -17,6 +17,7 @@ export default defineConfig({
       "/api": {
         target: `http://127.0.0.1:${process.env.AGENT_TRACE_PORT ?? 4310}`,
         changeOrigin: true,
+        ws: true,
       },
     },
   },

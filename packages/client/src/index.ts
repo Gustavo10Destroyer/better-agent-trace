@@ -7,6 +7,9 @@ import {
   browserLogoutSchema,
   directoryBindingSchema,
   healthSchema,
+  kanbanItemSchema,
+  kanbanPageSchema,
+  kanbanSnapshotSchema,
   resolvedWorkspaceSchema,
   sessionPageSchema,
   sessionSchema,
@@ -18,11 +21,18 @@ import type {
   CreateWorkspace,
   EditActor,
   EditWorkspace,
+  KanbanPageQuery,
+  KanbanScope,
   PageQuery,
   RegisterAgent,
   SessionPageQuery,
   WorkspacePageQuery,
 } from "@agent-trace/contracts";
+
+import { watchWorkspaceEvents } from "./workspace-stream.js";
+import type { WatchWorkspaceOptions } from "./workspace-stream.js";
+
+export type { WatchWorkspaceOptions, WorkspaceConnection } from "./workspace-stream.js";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -114,6 +124,57 @@ export class AgentTraceClient {
     return this.request("/actors/me", actorSchema, { method: "PATCH", body: input });
   }
 
+  kanbanSnapshot(workspaceId: string, boardId?: string, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/kanban`, kanbanSnapshotSchema, { query: { boardId }, signal });
+  }
+
+  kanbanItems(scope: KanbanScope, query: KanbanPageQuery = {}, signal?: AbortSignal) {
+    return this.request(kanbanPath(scope), kanbanPageSchema, { query, signal });
+  }
+
+  kanbanItem(scope: KanbanScope, id: string, signal?: AbortSignal) {
+    return this.request(kanbanItemPath(scope, id), kanbanItemSchema, { signal });
+  }
+
+  createKanbanItem(scope: KanbanScope, title: string, key?: string) {
+    return this.request(kanbanPath(scope), kanbanItemSchema, { method: "POST", body: { title }, key });
+  }
+
+  editKanbanItem(scope: KanbanScope, id: string, revision: number, title: string) {
+    return this.request(kanbanItemPath(scope, id), kanbanItemSchema, { method: "PATCH", body: { title, revision } });
+  }
+
+  archiveKanbanItem(scope: KanbanScope, id: string, revision: number, archive: boolean) {
+    const path = `${kanbanItemPath(scope, id)}/${archive ? "archive" : "restore"}`;
+    return this.request(path, kanbanItemSchema, { method: "POST", body: { revision } });
+  }
+
+  moveKanbanItem(
+    scope: KanbanScope,
+    id: string,
+    revision: number,
+    beforeId: string | null,
+    destinationListId?: string,
+  ) {
+    const path = `${kanbanItemPath(scope, id)}/${scope.kind === "card" ? "move" : "reorder"}`;
+    const body =
+      scope.kind === "card"
+        ? { revision, beforeId, destinationListId: destinationListId ?? scope.listId }
+        : { revision, beforeId };
+    return this.request(path, kanbanItemSchema, { method: "POST", body });
+  }
+
+  completeCard(scope: Extract<KanbanScope, { kind: "card" }>, id: string, revision: number, completed: boolean) {
+    return this.request(`${kanbanItemPath(scope, id)}/complete`, kanbanItemSchema, {
+      method: "POST",
+      body: { revision, completed },
+    });
+  }
+
+  watchWorkspace(workspaceId: string, options: WatchWorkspaceOptions) {
+    return watchWorkspaceEvents(this.apiRoot, workspaceId, options, this.token);
+  }
+
   workspaces(query: WorkspacePageQuery = {}, signal?: AbortSignal) {
     return this.request("/workspaces", workspacePageSchema, { query, signal });
   }
@@ -182,6 +243,18 @@ export class AgentTraceClient {
 
 function workspacePath(id: string) {
   return `/workspaces/${encodeURIComponent(id)}`;
+}
+
+function kanbanPath(scope: KanbanScope) {
+  const boards = `${workspacePath(scope.workspaceId)}/boards`;
+  if (scope.kind === "board") return boards;
+  const lists = `${boards}/${encodeURIComponent(scope.boardId)}/lists`;
+  if (scope.kind === "list") return lists;
+  return `${lists}/${encodeURIComponent(scope.listId)}/cards`;
+}
+
+function kanbanItemPath(scope: KanbanScope, id: string) {
+  return `${kanbanPath(scope)}/${encodeURIComponent(id)}`;
 }
 
 function bindingPath(workspaceId: string, bindingId: string) {

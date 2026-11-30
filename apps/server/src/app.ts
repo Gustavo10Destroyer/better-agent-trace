@@ -2,6 +2,7 @@ import { apiErrorSchema, healthSchema } from "@agent-trace/contracts";
 import cookie from "@fastify/cookie";
 import fastifyStatic from "@fastify/static";
 import swagger from "@fastify/swagger";
+import websocket from "@fastify/websocket";
 import Fastify from "fastify";
 import { jsonSchemaTransform, serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -16,6 +17,8 @@ import { DomainError } from "./modules/errors.js";
 import { Kanban } from "./modules/kanban.js";
 import { Sessions } from "./modules/sessions.js";
 import { Workspaces } from "./modules/workspaces.js";
+
+import { registerWorkspaceStream } from "./realtime/workspace-stream.js";
 
 interface AppOptions {
   dataDir: string;
@@ -40,6 +43,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
   try {
     const actors = new Actors(store.db, store.hostToken);
     await app.register(cookie);
+    await app.register(websocket, { options: { maxPayload: 4096 } });
     const access = protectLocalAccess(app, actors, port, devWebPort);
 
     await app.register(swagger, {
@@ -98,6 +102,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
     registerWorkspaceRoutes(app, new Workspaces(store.db), new Sessions(store.db), access);
 
     registerKanbanRoutes(app, new Kanban(store.db), access);
+    registerWorkspaceStream(app, store.db, access);
 
     if (webRoot) await app.register(fastifyStatic, { root: webRoot, wildcard: false });
 
