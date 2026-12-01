@@ -410,6 +410,11 @@
   position: relative;
   flex: none;
   min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 118px;
+}
+.kanban-lanes[data-drag-active="true"] .card-sortable {
+  content-visibility: visible;
 }
 .kanban-card {
   position: relative;

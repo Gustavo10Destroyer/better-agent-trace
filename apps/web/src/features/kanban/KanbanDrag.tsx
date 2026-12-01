@@ -17,7 +17,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Archive,
@@ -230,6 +230,34 @@ type Actions = {
 };
 
 type Destination = { id: string; edge: "start" | "end" };
+type HandlerActions = Omit<Actions, "selection">;
+
+function useStableActions(actions: HandlerActions): HandlerActions {
+  const latest = useRef(actions);
+  latest.current = actions;
+  return useMemo(
+    () => ({
+      onOpen: (card, focusTitle) => latest.current.onOpen(card, focusTitle),
+      onComplete: (card) => latest.current.onComplete(card),
+      onArchive: (item) => latest.current.onArchive(item),
+      onRename: (list, title) => latest.current.onRename(list, title),
+      onDuplicate: (item) => latest.current.onDuplicate(item),
+      onSaveTemplate: (card) => latest.current.onSaveTemplate(card),
+      onSelectCard: (card) => latest.current.onSelectCard(card),
+      onCreated: (item) => latest.current.onCreated(item),
+      onMove: (item, beforeId, destinationListId) => latest.current.onMove(item, beforeId, destinationListId),
+    }),
+    [],
+  );
+}
+
+function targetEdge(target: Destination | undefined, cardId: string) {
+  return target?.id === cardId ? target.edge : undefined;
+}
+
+function sameLists(left: KanbanList[], right: KanbanList[]) {
+  return left.length === right.length && left.every((item, index) => item === right[index]);
+}
 
 function dropEdge(active: DragOverEvent["active"], over: NonNullable<DragOverEvent["over"]>): Destination["edge"] {
   const source = active.rect.current.translated;
@@ -261,7 +289,9 @@ export function KanbanLanes({
   const sourceList = lanes.find(({ list }) => list.id === drag)?.list;
   const sourceLane = lanes.find(({ cards }) => cards.some(({ id }) => id === drag));
   const sourceCard = sourceLane?.cards.find(({ id }) => id === drag);
-  const lists = lanes.map(({ list }) => list);
+  const lists = useMemo(() => lanes.map(({ list }) => list), [lanes]);
+  const { selection, ...handlers } = actions;
+  const stable = useStableActions(handlers);
   function mark({ active, over }: DragOverEvent) {
     if (!over || active.id === over.id) {
       setTarget(undefined);
@@ -287,7 +317,7 @@ export function KanbanLanes({
   }
   return (
     <DndContext
-      sensors={sensors}
+      sensors={filtered ? [] : sensors}
       autoScroll={{ threshold: { x: 0.12, y: 0.14 } }}
       accessibility={dragAccessibility}
       collisionDetection={laneCollision}
@@ -315,7 +345,8 @@ export function KanbanLanes({
               readOnly={readOnly}
               filtered={filtered}
               target={target}
-              {...actions}
+              selection={selection}
+              {...stable}
             />
           ))}
           {!readOnly && (
@@ -372,13 +403,18 @@ function LaneColumn({
   target: Destination | undefined;
 } & Actions) {
   const { list, cards } = lane;
-  const sortable = useSortable({ id: list.id, disabled: readOnly, data: { kind: "list", title: list.title } });
+  const sortable = useSortable({
+    id: list.id,
+    disabled: readOnly || filtered,
+    data: { kind: "list", title: list.title },
+  });
   const drop = useDroppable({
     id: `lane:${list.id}`,
     disabled: readOnly || filtered,
     data: { kind: "lane", listId: list.id, title: list.title },
   });
   const scope: KanbanScope = { workspaceId: list.workspaceId, kind: "card", boardId, listId: list.id };
+  const empty = cards.length === 0 && <li className="lane-empty">{filtered ? "Nenhum resultado" : "Nenhum cartão"}</li>;
 
   return (
     <section
@@ -406,7 +442,7 @@ function LaneColumn({
           </span>
           {!readOnly && (
             <>
-              <Handle label={`Arrastar lista ${list.title}`} sortable={sortable} />
+              {!filtered && <Handle label={`Arrastar lista ${list.title}`} sortable={sortable} />}
               <Menu
                 trigger={
                   <IconButton label={`Ações da lista ${list.title}`}>
@@ -439,7 +475,7 @@ function LaneColumn({
             </>
           )}
         </div>
-        <SortableContext items={cards.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
+        {filtered ? (
           <ul className="kanban-cards" ref={drop.setNodeRef} data-over={target?.id === `lane:${list.id}`}>
             {cards.map((card) => (
               <CardRow
@@ -448,14 +484,30 @@ function LaneColumn({
                 list={list}
                 lists={lists}
                 readOnly={readOnly}
-                filtered={filtered}
                 target={target}
                 {...actions}
               />
             ))}
-            {cards.length === 0 && <li className="lane-empty">{filtered ? "Nenhum resultado" : "Nenhum cartão"}</li>}
+            {empty}
           </ul>
-        </SortableContext>
+        ) : (
+          <SortableContext items={cards.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
+            <ul className="kanban-cards" ref={drop.setNodeRef} data-over={target?.id === `lane:${list.id}`}>
+              {cards.map((card) => (
+                <SortableCardRow
+                  key={card.id}
+                  card={card}
+                  list={list}
+                  lists={lists}
+                  readOnly={readOnly}
+                  target={target}
+                  {...actions}
+                />
+              ))}
+              {empty}
+            </ul>
+          </SortableContext>
+        )}
         {!readOnly && (
           <div className="lane-composer">
             <CreateItem scope={scope} onCreated={actions.onCreated} />
@@ -466,12 +518,21 @@ function LaneColumn({
   );
 }
 
-function CardRow({
+type CardRowProps = {
+  card: KanbanCard;
+  list: KanbanList;
+  lists: KanbanList[];
+  readOnly: boolean;
+  target: Destination | undefined;
+} & Actions;
+
+type SortableCard = ReturnType<typeof useSortable>;
+
+const CardRow = memo(function CardRow({
   card,
   list,
   lists,
   readOnly,
-  filtered,
   target,
   onOpen,
   onComplete,
@@ -481,25 +542,14 @@ function CardRow({
   onMove,
   selection,
   onSelectCard,
-}: {
-  card: KanbanCard;
-  list: KanbanList;
-  lists: KanbanList[];
-  readOnly: boolean;
-  filtered: boolean;
-  target: Destination | undefined;
-} & Actions) {
-  const sortable = useSortable({
-    id: card.id,
-    disabled: readOnly || filtered || Boolean(selection),
-    data: { kind: "card", listId: list.id, title: card.title },
-  });
+  sortable,
+}: CardRowProps & { sortable?: SortableCard }) {
   return (
     <li
       className="card-sortable"
-      ref={sortable.setNodeRef}
-      style={styleFor(sortable)}
-      data-dragging={sortable.isDragging}
+      ref={sortable?.setNodeRef}
+      style={sortable ? styleFor(sortable) : undefined}
+      data-dragging={sortable?.isDragging}
       data-drop={target?.id === card.id ? target.edge : undefined}
     >
       <div
@@ -549,7 +599,7 @@ function CardRow({
         </div>
         {!readOnly && !selection && (
           <div className="card-quick-actions">
-            {!filtered && <Handle label={`Arrastar cartão ${card.title}`} sortable={sortable} />}
+            {sortable && <Handle label={`Arrastar cartão ${card.title}`} sortable={sortable} />}
             <Menu
               trigger={
                 <IconButton label={`Ações do cartão ${card.title}`}>
@@ -591,5 +641,44 @@ function CardRow({
         )}
       </div>
     </li>
+  );
+}, sameCardRow);
+
+function SortableCardRow(props: CardRowProps) {
+  const sortable = useSortable({
+    id: props.card.id,
+    disabled: props.readOnly || Boolean(props.selection),
+    data: { kind: "card", listId: props.list.id, title: props.card.title },
+  });
+  return <CardRow {...props} sortable={sortable} />;
+}
+
+function transformKey(sortable: SortableCard | undefined) {
+  const transform = sortable?.transform;
+  return transform ? `${transform.x}:${transform.y}:${transform.scaleX}:${transform.scaleY}` : "";
+}
+
+function sameCardRow(
+  previous: CardRowProps & { sortable?: SortableCard },
+  next: CardRowProps & { sortable?: SortableCard },
+) {
+  return (
+    Boolean(previous.sortable) === Boolean(next.sortable) &&
+    previous.sortable?.isDragging === next.sortable?.isDragging &&
+    previous.sortable?.transition === next.sortable?.transition &&
+    transformKey(previous.sortable) === transformKey(next.sortable) &&
+    previous.card === next.card &&
+    previous.list === next.list &&
+    previous.readOnly === next.readOnly &&
+    previous.selection === next.selection &&
+    targetEdge(previous.target, previous.card.id) === targetEdge(next.target, next.card.id) &&
+    sameLists(previous.lists, next.lists) &&
+    previous.onOpen === next.onOpen &&
+    previous.onComplete === next.onComplete &&
+    previous.onArchive === next.onArchive &&
+    previous.onDuplicate === next.onDuplicate &&
+    previous.onSaveTemplate === next.onSaveTemplate &&
+    previous.onMove === next.onMove &&
+    previous.onSelectCard === next.onSelectCard
   );
 }
