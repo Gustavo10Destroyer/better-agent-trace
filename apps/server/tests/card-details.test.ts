@@ -15,7 +15,7 @@ import {
 } from "@agent-trace/contracts";
 import type { CardCommand, CatalogInput } from "@agent-trace/contracts";
 import type { InjectOptions } from "fastify";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { readHostToken } from "../src/infra/database.js";
 
@@ -31,6 +31,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await app.close();
+  vi.unstubAllEnvs();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -224,4 +225,34 @@ it("streams uploaded bytes safely, serves partial reads, and restores attachment
     command: { type: "attachment.archive", archived: false, attachmentId: image.attachment.id },
   });
   expect((await send({ url: imageUrl })).rawPayload).toEqual(gif);
+});
+
+it("cleans a rejected upload and preserves the card revision at the configured size limit", async () => {
+  await app.close();
+  vi.stubEnv("AGENT_TRACE_MAX_UPLOAD_BYTES", "4");
+  app = await createApp({ dataDir: dir, port: 4310 });
+  const board = await boardFixture();
+  const card = await board.create("Limited upload");
+  const boundary = "upload-limit-test";
+  const payload = Buffer.from(
+    [
+      `--${boundary}`,
+      'Content-Disposition: form-data; name="file"; filename="large.txt"',
+      "Content-Type: text/plain",
+      "",
+      "12345",
+      `--${boundary}--`,
+      "",
+    ].join("\r\n"),
+  );
+  const rejected = await send({
+    method: "POST",
+    url: `${card.path}/attachments?revision=${card.revision()}`,
+    headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+    payload,
+  });
+  expect(rejected.statusCode).toBe(413);
+  expect(apiErrorSchema.parse(rejected.json()).error.code).toBe("ATTACHMENT_TOO_LARGE");
+  expect(readdirSync(join(dir, "attachments"))).toEqual([]);
+  expect((await card.details()).card.revision).toBe(card.revision());
 });

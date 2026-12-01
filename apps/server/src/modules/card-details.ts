@@ -184,9 +184,10 @@ export class CardDetailService {
         .all();
       const mentions = group(
         tx
-          .select({ commentId: commentMentions.commentId, actorId: commentMentions.actorId })
+          .select({ commentId: commentMentions.commentId, actorId: commentMentions.actorId, name: actors.name })
           .from(commentMentions)
           .innerJoin(cardComments, eq(cardComments.id, commentMentions.commentId))
+          .innerJoin(actors, eq(commentMentions.actorId, actors.id))
           .where(eq(cardComments.cardId, cardId))
           .orderBy(asc(commentMentions.actorId))
           .all(),
@@ -227,6 +228,7 @@ export class CardDetailService {
           ...comment,
           actorName,
           mentionIds: (mentions.get(comment.id) ?? []).map(({ actorId }) => actorId),
+          mentions: (mentions.get(comment.id) ?? []).map(({ actorId, name }) => ({ id: actorId, name })),
         })),
         dependencies: dependencies.map(({ dependency, targetTitle }) => ({ ...dependency, targetTitle })),
         attachments: tx

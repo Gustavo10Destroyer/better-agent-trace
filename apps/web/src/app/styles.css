@@ -514,9 +514,7 @@ h2 {
 
 .kanban-card {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 5px;
+  display: block;
   padding: 7px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -610,4 +608,225 @@ h2 {
   .board-link {
     transition: none !important;
   }
+}
+
+.card-primary-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.card-badges {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.kanban-cover {
+  width: 100%;
+  max-height: 96px;
+  min-height: 9px;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+
+.card-badge-row {
+  gap: 4px;
+}
+
+.card-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  color: var(--muted);
+  border-radius: 5px;
+  background: var(--sidebar);
+  font-size: 0.71rem;
+  overflow-wrap: anywhere;
+}
+
+.card-label-dot {
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.card-detail-dialog {
+  width: min(calc(100% - 32px), 780px);
+}
+
+.card-detail-panel {
+  gap: 12px;
+}
+
+.card-feedback {
+  position: sticky;
+  top: -10px;
+  z-index: 2;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.card-detail-panel h3,
+.card-detail-panel h4 {
+  font-weight: 650;
+}
+
+.card-subpanel {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.card-detail-section > summary,
+.card-inline-details > summary {
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.card-section-body,
+.card-inline-details > div,
+.card-inline-details > form {
+  margin-top: 10px;
+}
+
+.card-editor-toolbar {
+  gap: 2px;
+}
+
+.card-editor-toolbar .action {
+  padding-inline: 8px;
+  min-height: 30px;
+}
+
+.card-rich-editor .tiptap {
+  min-height: 150px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  overflow-x: auto;
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+}
+
+.card-rich-editor .tiptap > * + * {
+  margin-top: 9px;
+}
+
+.card-rich-editor :is(ul, ol) {
+  padding-inline-start: 25px;
+}
+
+.card-rich-editor ul {
+  list-style: disc;
+}
+
+.card-rich-editor ol {
+  list-style: decimal;
+}
+
+.card-rich-editor h2 {
+  font-size: 1.16rem;
+}
+
+.card-rich-editor :is(th, td) {
+  min-width: 80px;
+  padding: 5px;
+  border: 1px solid var(--line);
+}
+
+.card-rich-editor img {
+  max-width: 100%;
+  max-height: 265px;
+}
+
+.card-rich-editor a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.card-code {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.card-code-tools {
+  padding: 4px 7px;
+  border-bottom: 1px solid var(--line);
+}
+
+.card-code-tools .field {
+  display: flex;
+  align-items: center;
+}
+
+.card-code-tools input {
+  max-width: 136px;
+  min-height: 28px;
+}
+
+.card-code pre {
+  padding: 9px;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.card-highlight {
+  border-radius: 0 0 5px 5px;
+  color: #eee;
+  background: #171b22;
+}
+
+.card-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.88rem;
+}
+
+.card-check input[type="checkbox"],
+.card-detail-panel progress {
+  accent-color: var(--accent);
+}
+
+.card-checklist li {
+  flex-wrap: wrap;
+}
+
+.card-checklist li > .row {
+  gap: 3px;
+}
+
+.card-comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.card-mentions {
+  color: var(--accent);
+  font-size: 0.83rem;
+}
+
+.card-color-field input[type="color"] {
+  width: 56px;
+  padding: 3px;
+}
+
+.card-asset-preview,
+.card-cover-swatch {
+  width: min(100%, 410px);
+  max-height: 255px;
+  border-radius: var(--radius-control);
+  object-fit: contain;
+  object-position: left;
+}
+
+.card-cover-swatch {
+  height: 31px;
 }

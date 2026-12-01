@@ -25,6 +25,7 @@ import type {
   KanbanScope,
   KanbanSnapshot,
 } from "@agent-trace/contracts";
+import { CardBadge } from "../cards/CardBadge";
 import { CreateItem } from "./ItemForms";
 
 const dragAccessibility = {
@@ -344,26 +345,29 @@ function CardRow({
       data-dragging={sortable.isDragging}
       data-completed={card.completed}
     >
-      {!readOnly && <Handle label={`Arrastar cartão ${card.title}`} sortable={sortable} />}
-      {readOnly ? (
-        <span className="kanban-card-title">{card.title}</span>
-      ) : (
-        <button className="kanban-card-title" type="button" onClick={() => onEdit(card)}>
-          {card.title}
-        </button>
-      )}
-      {readOnly && card.completed && <span aria-label="Concluído">✓</span>}
-      {!readOnly && (
-        <button
-          type="button"
-          className="kanban-complete"
-          aria-pressed={card.completed}
-          aria-label={`Concluir cartão ${card.title}`}
-          onClick={() => onComplete(card)}
-        >
-          {card.completed ? "✓" : "○"}
-        </button>
-      )}
+      <CardBadge card={card} list={list} />
+      <div className="card-primary-row">
+        {!readOnly && <Handle label={`Arrastar cartão ${card.title}`} sortable={sortable} />}
+        {readOnly ? (
+          <span className="kanban-card-title">{card.title}</span>
+        ) : (
+          <button className="kanban-card-title" type="button" onClick={() => onEdit(card)}>
+            {card.title}
+          </button>
+        )}
+        {readOnly && card.completed && <span aria-label="Concluído">✓</span>}
+        {!readOnly && (
+          <button
+            type="button"
+            className="kanban-complete"
+            aria-pressed={card.completed}
+            aria-label={`Concluir cartão ${card.title}`}
+            onClick={() => onComplete(card)}
+          >
+            {card.completed ? "✓" : "○"}
+          </button>
+        )}
+      </div>
     </li>
   );
 }

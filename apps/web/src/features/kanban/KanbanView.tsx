@@ -18,7 +18,15 @@ const connectionLabels: Record<WorkspaceConnection, string> = {
   unauthorized: "Assinatura indisponível",
 };
 
-export function KanbanView({ workspaceId, readOnly }: { workspaceId: string; readOnly: boolean }) {
+export function KanbanView({
+  workspaceId,
+  actorId,
+  readOnly,
+}: {
+  workspaceId: string;
+  actorId: string;
+  readOnly: boolean;
+}) {
   const [selection, select] = useState<string>();
   const [editing, setEditing] = useState<EditTarget>();
   const [showArchive, setShowArchive] = useState(false);
@@ -139,6 +147,8 @@ export function KanbanView({ workspaceId, readOnly }: { workspaceId: string; rea
           key={editing.item.id}
           target={editing}
           lists={lists}
+          cards={lanes.flatMap((lane) => lane.cards)}
+          actorId={actorId}
           onClose={() => setEditing(undefined)}
           onChanged={refresh}
         />

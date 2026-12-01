@@ -81,7 +81,7 @@ export function WorkspaceOverview({
           Configurações do workspace
         </button>
       </nav>
-      {panel === "kanban" && <KanbanView workspaceId={workspace.id} readOnly={archived} />}
+      {panel === "kanban" && <KanbanView workspaceId={workspace.id} actorId={actorId} readOnly={archived} />}
       {panel === "settings" && editing && !archived && (
         <section className="panel panel-section">
           <h2>Editar workspace</h2>

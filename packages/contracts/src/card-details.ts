@@ -34,6 +34,7 @@ const comment = z.object({
   actorId: resourceIdSchema,
   actorName: z.string(),
   mentionIds: z.array(resourceIdSchema),
+  mentions: z.array(z.object({ id: resourceIdSchema, name: z.string() })),
   createdAt: utcTimestampSchema,
   updatedAt: utcTimestampSchema,
   ...archive,
