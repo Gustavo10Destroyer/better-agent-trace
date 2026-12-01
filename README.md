@@ -1,6 +1,6 @@
 # Agent Trace 2.0
 
-Aplicação local para organizar trabalho, conhecimento e observabilidade entre pessoas e agentes. A interface local gerencia workspaces, quadros Kanban, vínculos de diretório e sessões de trabalho. Agentes usam a mesma API com credenciais próprias.
+Aplicação local para organizar trabalho e conhecimento entre pessoas e agentes. A interface reúne quadros Kanban, timeline, checkpoints e sessões em cada workspace. Agentes usam a mesma API com credenciais próprias.
 
 ## Desenvolvimento local
 
@@ -36,11 +36,20 @@ O **Arquivo** permite restaurar quadros, listas e cartões. Arquivar um quadro o
 
 ## Detalhes dos cartões
 
-Selecione um cartão e escolha **Abrir detalhes do cartão**. A descrição alterna entre texto rico e Markdown. Você pode inserir tabelas, links, imagens e blocos de código com linguagem, destaque e cópia. A validação informa quando o conteúdo não pode ser convertido sem perda.
+Selecione um cartão para abrir seus detalhes. A descrição alterna entre texto rico e Markdown. Você pode inserir tabelas, links, imagens e blocos de código com linguagem, destaque e cópia. A validação informa quando o conteúdo não pode ser convertido sem perda.
 
 Os checklists mostram progresso e têm controles para reordenar itens. Etiquetas e campos personalizados pertencem ao quadro. Comentários podem mencionar atores pelo nome, e dependências ligam cartões do mesmo quadro. Datas, etiquetas, progresso e capas também aparecem no Kanban.
 
 Em **Anexos e capa**, envie um arquivo ou escolha uma cor, e use uma imagem anexada como capa. O navegador exibe prévias de imagens e vídeos reconhecidos e oferece download para os demais formatos. **Mostrar itens arquivados** exibe as ações de restauração no próprio cartão.
+
+## Timeline, checkpoints e agentes
+
+- Abra **Timeline** para registrar hipóteses, descobertas, conclusões e decisões. Busque pelo texto ou filtre por tipo, autor, sessão ou arquivamento. Use o menu do registro para acessar as revisões, editar, arquivar ou restaurar. A autoria original é preservada e cada revisão identifica quem a gravou.
+- Em **Checkpoints**, salve o objetivo, o estado atual, os próximos passos, os bloqueios e as referências para retomar o trabalho. A tela abre o checkpoint mais recente que corresponde aos filtros. Para atualizar o contexto, crie um novo checkpoint.
+- Em **Checkpoints → Artefatos**, cadastre uma referência externa com namespace, tipo, identificador e versão dos metadados. Vincule-a a um cartão por **Adicionar conteúdo → Vincular artefato** ou use **Vincular referência** na timeline ou no checkpoint. O identificador externo é tratado como texto.
+- A aba **Agentes** mostra quem está conectado ao workspace via WebSocket e as sessões de trabalho. Os cursores do Kanban acompanham operações dos agentes em tempo real. Use **Cursores de agentes** na toolbar do quadro para alternar essa visualização. A interface também respeita a preferência do sistema por movimento reduzido.
+
+Veja a [validação visual da Fase 4](docs/ui/revisao-fase-4.md).
 
 ## API local
 
@@ -106,6 +115,29 @@ Conecte-se por WebSocket em `/api/v1/workspaces/{workspaceId}/events`. A primeir
 
 O servidor envia lotes `events` com envelopes ordenados e depois `ready` quando alcançar o presente. O cliente retoma a assinatura pela última sequência ao reconectar. Se receber `reset`, busque um snapshot novo antes de assinar novamente. Os eventos levam IDs para deduplicação, e o snapshot REST representa o estado atual.
 
+`GET /api/v1/workspaces/{workspaceId}/events/cursor` retorna a sequência atual para iniciar uma assinatura sem solicitar o histórico completo. Envie `"presence": true` junto da assinatura para receber mensagens `presence` com os agentes conectados. Essas mensagens são efêmeras e independentes da sequência dos eventos.
+
+### Rotas de timeline, checkpoints e referências
+
+As rotas abaixo são relativas a `/api/v1/workspaces/{workspaceId}`. Os endpoints de criação aceitam `Idempotency-Key` com UUID.
+
+| Rota                                                | Operações e filtros                                                                         |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `/timeline`                                         | `GET` com `kind`, `search`, `actorId`, `sessionId`, `status` e `before`. `POST` para criar. |
+| `/timeline/{id}`                                    | `GET` para ler. `PATCH` para editar com a revisão atual.                                    |
+| `/timeline/{id}/revisions`                          | `GET` para ler o histórico paginado por `before`.                                           |
+| `/timeline/{id}/archive` e `/timeline/{id}/restore` | `POST` com a revisão atual.                                                                 |
+| `/checkpoints`                                      | `GET` com `actorId`, `sessionId` e `before`. `POST` para criar.                             |
+| `/checkpoints/{id}` e `/checkpoints/latest`         | `GET` por ID ou para ler o mais recente com filtros de autor e sessão.                      |
+| `/artifacts` e `/artifacts/{id}`                    | Liste por `namespace` e `type`, crie uma versão com `POST` ou leia por ID.                  |
+| `/references`                                       | `GET` com `kind` e `search` para buscar recursos vinculáveis.                               |
+
+Na criação de um registro ou checkpoint, envie `sessionId` para vinculá-lo a uma sessão própria do workspace. Mutações de criação, edição, arquivo, movimentação e conclusão do Kanban aceitam o cabeçalho opcional `Agent-Trace-Session` com uma sessão própria ativa. Recursos vinculados usam `{ "kind": "card" | "trace" | "artifact", "id": "<UUID>" }` e são resolvidos no mesmo workspace.
+
+### Simulação local
+
+Com o servidor rodando, execute `pnpm simulate` em outro terminal para criar um workspace de demonstração com três agentes, sessões, registros, checkpoints e operações concorrentes no Kanban. O relatório ao final confirma que o cliente recuperou os eventos após reconectar. Use `--workspace <UUID>` para criar o quadro de demonstração num workspace existente, `--pace-ms 600` para acompanhar as ações e `--url http://127.0.0.1:4310` para indicar outra instância local. O comando lê a credencial do host no diretório de dados da instância ou em `AGENT_TRACE_HOST_TOKEN`.
+
 ## Verificação
 
 ```sh
@@ -120,5 +152,3 @@ pnpm test:e2e
 Os testes que gravam em SQLite usam diretórios temporários. Os testes de navegador compilam a aplicação e iniciam uma instância isolada na porta 14310. Use `AGENT_TRACE_E2E_PORT` para escolher outra porta. No Linux, `pnpm exec playwright install --with-deps chromium` instala as dependências do navegador. A instalação do driver SQLite a partir do código-fonte usa Python e um compilador C++ compatível com Node 24.
 
 Para gerar uma migração depois de alterar o schema Drizzle, execute `pnpm db:generate --name nome_da_migracao`. Versione o SQL e os metadados gerados juntos.
-
-A Fase 4 cobre timeline, checkpoints, referências de artefatos e atividade de agentes.
