@@ -1,0 +1,120 @@
+:root {
+  color-scheme: light;
+  --font-ui: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Manrope Variable", var(--font-ui);
+  --font-mono: ui-monospace, "Cascadia Code", monospace;
+  --canvas: #f8f9fc;
+  --sidebar: #f0f2fa;
+  --surface: #fff;
+  --surface-muted: #f3f4f9;
+  --surface-hover: #ebedf7;
+  --lane: #eff1f7;
+  --line: #e2e5ef;
+  --line-strong: #d2d7e6;
+  --ink: #20243a;
+  --ink-muted: #565f77;
+  --ink-subtle: #6b7389;
+  --accent: #4944c7;
+  --accent-strong: #3934ac;
+  --accent-soft: #e9e8ff;
+  --accent-ring: #6c65e9;
+  --positive: #15714f;
+  --positive-soft: #e6f4ec;
+  --danger: #a2344b;
+  --danger-soft: #fff0f2;
+  --amber: #89521a;
+  --code-bg: #191d32;
+  --code-ink: #eef1fd;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 6px;
+  --radius: 9px;
+  --radius-lg: 14px;
+  --radius-xl: 19px;
+  --elevation-low: 0 1px 2px #2931520e, 0 1px 4px #29315208;
+  --elevation-menu: 0 12px 30px #282e5222, 0 2px 5px #282e5211;
+  --elevation-detail: 0 24px 96px #10163241, 0 6px 24px #10163224;
+  --duration-fast: 140ms;
+  --duration-motion: 200ms;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  font: 13px/1.5 var(--font-ui);
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+body {
+  margin: 0;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:disabled,
+input:disabled,
+select:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 1.75;
+}
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+h4 {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+h1 {
+  font-size: 26px;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+h2 {
+  font-size: 22px;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+h3 {
+  font-size: 16px;
+  letter-spacing: -0.014em;
+}
+h4 {
+  font-size: 14px;
+}
+a {
+  color: var(--accent-strong);
+}
+code {
+  font-family: var(--font-mono);
+}
+:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+::selection {
+  background: #dedaff;
+  color: #232052;
+}
