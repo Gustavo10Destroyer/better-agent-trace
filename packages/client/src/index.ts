@@ -13,6 +13,7 @@ import {
   bindingPageSchema,
   browserLogoutSchema,
   bulkCardsResultSchema,
+  capabilitiesSchema,
   cardActivityPageSchema,
   cardAttachmentPageSchema,
   cardCommentPageSchema,
@@ -163,6 +164,10 @@ export class AgentTraceClient {
 
   me(signal?: AbortSignal) {
     return this.request("/actors/me", actorSchema, { signal });
+  }
+
+  capabilities(signal?: AbortSignal) {
+    return this.request("/capabilities", capabilitiesSchema, { signal });
   }
 
   signIn(token: string) {

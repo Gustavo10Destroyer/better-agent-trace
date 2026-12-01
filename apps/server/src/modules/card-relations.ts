@@ -5,6 +5,7 @@ import type { DbTransaction } from "../infra/database.js";
 import { actors, cardComments, cardDependencies, commentMentions } from "../infra/schema.js";
 import { requireCard } from "./card-scope.js";
 import { DomainError } from "./errors.js";
+import { can } from "./permissions.js";
 
 type CommentCommand = Extract<CardCommand, { type: `comment.${string}` }>;
 type DependencyCommand = Extract<CardCommand, { type: `dependency.${string}` }>;
@@ -34,7 +35,7 @@ export function applyComment(tx: DbTransaction, cardId: string, actor: Actor, cm
     .where(and(eq(cardComments.id, cmd.commentId), eq(cardComments.cardId, cardId)))
     .get();
   if (!comment) throw new DomainError(404, "CARD_RESOURCE_NOT_FOUND", "Comment not found on this card.");
-  if (comment.actorId !== actor.id && (cmd.type === "comment.edit" || actor.type !== "human")) {
+  if (comment.actorId !== actor.id && (!can(actor, "moderate") || cmd.type === "comment.edit")) {
     throw new DomainError(403, "COMMENT_AUTHOR_REQUIRED", "This action requires the comment author.");
   }
   if (cmd.type === "comment.edit") {

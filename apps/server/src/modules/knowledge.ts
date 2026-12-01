@@ -16,6 +16,7 @@ import { checkRevision, DomainError } from "./errors.js";
 import { appendEvent, latestSequence } from "./events.js";
 import { createOnce } from "./idempotency.js";
 import { containsText, resolveReferences } from "./knowledge-references.js";
+import { can } from "./permissions.js";
 import { assertSessionOwner } from "./sessions.js";
 import { getWorkspace } from "./workspaces.js";
 
@@ -217,7 +218,7 @@ export class Knowledge {
       (tx) => {
         getWorkspace(tx, workspaceId, true);
         const current = traceById(tx, workspaceId, id);
-        if (actor.type !== "human" && current.actorId !== actor.id)
+        if (!can(actor, "moderate") && current.actorId !== actor.id)
           throw new DomainError(
             403,
             "TRACE_AUTHOR_REQUIRED",

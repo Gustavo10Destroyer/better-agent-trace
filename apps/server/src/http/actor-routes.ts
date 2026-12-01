@@ -5,6 +5,7 @@ import {
   apiErrorSchema,
   browserLoginSchema,
   browserLogoutSchema,
+  capabilitiesSchema,
   editActorSchema,
   pageQuerySchema,
   registerAgentSchema,
@@ -13,6 +14,7 @@ import {
 import { z } from "zod";
 import type { Actors } from "../modules/actors.js";
 import { DomainError } from "../modules/errors.js";
+import { capabilitiesFor } from "../modules/permissions.js";
 import type { LocalAccess, LocalApp } from "./local-access.js";
 
 const cookieSettings = { httpOnly: true, sameSite: "strict", path: "/api/v1" } as const;
@@ -89,6 +91,17 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
     async (req, reply) => {
       reply.header("Cache-Control", "no-store");
       return access.auth(req);
+    },
+  );
+
+  app.get(
+    "/api/v1/capabilities",
+    {
+      schema: { response: { 200: capabilitiesSchema, default: apiErrorSchema } },
+    },
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      return capabilitiesFor(access.auth(req));
     },
   );
 

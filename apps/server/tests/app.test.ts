@@ -7,6 +7,7 @@ import {
   actorSchema,
   agentRegistrationSchema,
   apiErrorSchema,
+  capabilitiesSchema,
   directoryBindingSchema,
   healthSchema,
   resolvedWorkspaceSchema,
@@ -134,6 +135,43 @@ describe("local HTTP API", () => {
     expect(
       (await send({ url: "/api/v1/actors/me", headers: { authorization: `Bearer ${next.token}` } })).statusCode,
     ).toBe(200);
+  });
+
+  it("publishes host-only capabilities and keeps agent permissions narrow", async () => {
+    const hostToken = readHostToken(dataDir);
+    const hostCaps = capabilitiesSchema.parse(
+      (
+        await send({
+          url: "/api/v1/capabilities",
+          headers: { authorization: `Bearer ${hostToken}` },
+        })
+      ).json(),
+    );
+    expect(hostCaps.actor.type).toBe("human");
+    expect(hostCaps.permissions).toEqual({
+      manage: true,
+      purge: true,
+      moderate: true,
+      rotateCredential: false,
+    });
+    expect((await send({ url: "/api/v1/capabilities" })).statusCode).toBe(401);
+
+    const registered = await registerAgent();
+    const agentCaps = capabilitiesSchema.parse(
+      (
+        await send({
+          url: "/api/v1/capabilities",
+          headers: { authorization: `Bearer ${registered.token}` },
+        })
+      ).json(),
+    );
+    expect(agentCaps.actor).toEqual(registered.actor);
+    expect(agentCaps.permissions).toEqual({
+      manage: true,
+      purge: false,
+      moderate: false,
+      rotateCredential: true,
+    });
   });
 
   it("applies idempotency and derives session authorship from the credential", async () => {

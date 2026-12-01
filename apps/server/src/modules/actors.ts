@@ -5,6 +5,7 @@ import type { Actor, EditActor, PageQuery, RegisterAgent } from "@agent-trace/co
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import { actors, agentCredentials } from "../infra/schema.js";
 import { checkRevision, DomainError } from "./errors.js";
+import { can } from "./permissions.js";
 import { cursorPage } from "./pages.js";
 
 function digest(token: string) {
@@ -154,7 +155,7 @@ export class Actors {
     return this.db.transaction(
       (tx) => {
         const actor = this.authenticate(bearer);
-        if (actor.type !== "agent") {
+        if (!can(actor, "rotateCredential")) {
           throw new DomainError(403, "AGENT_REQUIRED", "This action requires an agent credential.");
         }
 
