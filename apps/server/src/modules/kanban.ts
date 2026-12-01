@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { boardSchema, cardSchema, kanbanItemSchema, listSchema } from "@agent-trace/contracts";
-import type { KanbanCard, KanbanPageQuery, KanbanScope, KanbanSnapshot } from "@agent-trace/contracts";
+import type { CardAddress, KanbanCard, KanbanPageQuery, KanbanScope, KanbanSnapshot } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import { kanbanItems } from "../infra/schema.js";
+import { copyCardContent } from "./card-copy.js";
+import { requireCard } from "./card-scope.js";
 import { cardPreviews } from "./card-previews.js";
 import { checkRevision, DomainError } from "./errors.js";
 import { appendEvent, latestSequence } from "./events.js";
@@ -249,6 +251,55 @@ export class Kanban {
               },
             });
             return kanbanItemSchema.parse(item);
+          },
+        );
+      },
+      { behavior: "immediate" },
+    );
+  }
+
+  duplicate(actorId: string, address: CardAddress, revision: number, title: string, key?: string) {
+    return this.db.transaction(
+      (tx) => {
+        requireCard(tx, address);
+        return createOnce(
+          tx,
+          { actorId, scope: `card-copy:${address.cardId}`, key, input: { revision, title } },
+          (value) => cardSchema.parse(value),
+          () => {
+            const source = requireCard(tx, address, true);
+            checkRevision(source, revision);
+            const at = new Date().toISOString();
+            const collection = { workspaceId: address.workspaceId, parentId: source.parentId, kind: "card" } as const;
+            const item = tx
+              .insert(kanbanItems)
+              .values({
+                ...collection,
+                id: randomUUID(),
+                parentKind: "list",
+                title,
+                rank: reserveRank(tx, collection, null),
+                createdAt: at,
+                updatedAt: at,
+              })
+              .returning()
+              .get();
+            copyCardContent(tx, source.id, item.id, actorId, at);
+            appendEvent(tx, {
+              workspaceId: address.workspaceId,
+              actorId,
+              entityId: item.id,
+              type: "card.duplicated",
+              occurredAt: at,
+              payload: {
+                boardId: address.boardId,
+                parentId: item.parentId,
+                sourceCardId: source.id,
+                title,
+                revision: item.revision,
+              },
+            });
+            return cardSchema.parse(item);
           },
         );
       },

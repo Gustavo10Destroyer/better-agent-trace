@@ -5,6 +5,9 @@ import type { DbTransaction } from "../infra/database.js";
 import {
   boardCatalog,
   cardChecklists,
+  cardAttachments,
+  cardComments,
+  cardDependencies,
   cardLabels,
   cardProfiles,
   checklistItems,
@@ -32,7 +35,14 @@ export function cardPreviews(tx: DbTransaction, { workspaceId, boardId }: BoardA
   function preview(cardId: string) {
     const existing = previews.get(cardId);
     if (existing) return existing;
-    const empty = { startDate: null, dueDate: null, cover: null, labels: [], progress: { completed: 0, total: 0 } };
+    const empty = {
+      startDate: null,
+      dueDate: null,
+      cover: null,
+      labels: [],
+      counts: { comments: 0, attachments: 0, dependencies: 0 },
+      progress: { completed: 0, total: 0 },
+    };
     previews.set(cardId, empty);
     return previews.get(cardId)!;
   }
@@ -73,5 +83,21 @@ export function cardPreviews(tx: DbTransaction, { workspaceId, boardId }: BoardA
     .groupBy(cardChecklists.cardId)
     .all();
   for (const { cardId, done, total } of counts) preview(cardId).progress = { completed: done, total };
+  const metrics = {
+    comments: cardComments,
+    attachments: cardAttachments,
+    dependencies: cardDependencies,
+  } as const;
+  for (const key of Object.keys(metrics) as (keyof typeof metrics)[]) {
+    const table = metrics[key];
+    const rows = tx
+      .select({ cardId: table.cardId, total: sql<number>`count(*)` })
+      .from(table)
+      .innerJoin(visible, eq(table.cardId, visible.id))
+      .where(isNull(table.archivedAt))
+      .groupBy(table.cardId)
+      .all();
+    for (const row of rows) preview(row.cardId).counts![key] = row.total;
+  }
   return previews;
 }

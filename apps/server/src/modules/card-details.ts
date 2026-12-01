@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, lt } from "drizzle-orm";
 import { DescriptionError, descriptionMarkdown, publishDescription } from "@agent-trace/editor";
 import { cardDetailsSchema, cardSchema } from "@agent-trace/contracts";
 import type { Actor, CardAddress, CardCommand } from "@agent-trace/contracts";
@@ -14,6 +14,7 @@ import {
   cardProfiles,
   checklistItems,
   commentMentions,
+  events,
   kanbanItems,
 } from "../infra/schema.js";
 import { checkRevision, DomainError } from "./errors.js";
@@ -239,6 +240,36 @@ export class CardDetailService {
           .all(),
       });
     });
+  }
+
+  activity(address: CardAddress, before: number | undefined, limit: number) {
+    requireCard(this.db, address);
+    const rows = this.db
+      .select({
+        eventId: events.eventId,
+        actorName: actors.name,
+        type: events.type,
+        occurredAt: events.occurredAt,
+        sequence: events.sequence,
+      })
+      .from(events)
+      .innerJoin(actors, eq(events.actorId, actors.id))
+      .where(
+        and(
+          eq(events.workspaceId, address.workspaceId),
+          eq(events.entityId, address.cardId),
+          before === undefined ? undefined : lt(events.sequence, before),
+        ),
+      )
+      .orderBy(desc(events.sequence))
+      .limit(limit + 1)
+      .all();
+    return {
+      items: rows
+        .slice(0, limit)
+        .map(({ eventId, actorName, type, occurredAt }) => ({ eventId, actorName, type, occurredAt })),
+      nextCursor: rows.length > limit ? rows[limit - 1]!.sequence : null,
+    };
   }
 
   command(actor: Actor, address: CardAddress, revision: number, command: CardCommand, key?: string) {

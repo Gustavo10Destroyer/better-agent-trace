@@ -11,6 +11,13 @@ export const cardPreviewSchema = z.object({
   dueDate: z.iso.date().nullable(),
   cover: coverSchema.nullable(),
   labels: z.array(z.object({ id: resourceIdSchema, title: z.string(), color: colorSchema })),
+  counts: z
+    .object({
+      comments: z.number().int().nonnegative(),
+      attachments: z.number().int().nonnegative(),
+      dependencies: z.number().int().nonnegative(),
+    })
+    .optional(),
   progress: z.object({ completed: z.number().int().nonnegative(), total: z.number().int().nonnegative() }),
 });
 

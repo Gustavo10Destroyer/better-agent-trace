@@ -118,9 +118,10 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
     registerActorRoutes(app, actors, access);
     registerWorkspaceRoutes(app, new Workspaces(store.db), new Sessions(store.db), access);
 
-    registerKanbanRoutes(app, new Kanban(store.db), access);
+    const kanban = new Kanban(store.db);
+    registerKanbanRoutes(app, kanban, access);
     registerWorkspaceStream(app, store.db, access);
-    registerCardDetailRoutes(app, new CardDetailService(store.db), new BoardCatalog(store.db), access);
+    registerCardDetailRoutes(app, new CardDetailService(store.db), new BoardCatalog(store.db), kanban, access);
 
     registerAttachmentRoutes(app, new Attachments(store.db, dataDir, uploadLimit), access);
 

@@ -166,7 +166,7 @@ export class Attachments {
   async get(address: CardAddress, id: string, header?: string) {
     requireCard(this.db, address);
     const attachment = requireAttachment(this.db, address.cardId, id, true);
-    const file = this.path(id);
+    const file = this.path(attachment.sourceAttachmentId ?? id);
     const physical = await stat(file).catch((error: unknown) => {
       if (error instanceof Error && "code" in error && error.code === "ENOENT") {
         throw new DomainError(404, "ATTACHMENT_MISSING", "Attachment bytes are unavailable.");

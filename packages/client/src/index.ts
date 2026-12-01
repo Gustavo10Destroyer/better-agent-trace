@@ -7,6 +7,7 @@ import {
   bindingPageSchema,
   browserLogoutSchema,
   cardDetailsSchema,
+  cardActivityPageSchema,
   cardSchema,
   catalogEntrySchema,
   catalogSchema,
@@ -141,6 +142,18 @@ export class AgentTraceClient {
 
   cardDetails(address: CardAddress, signal?: AbortSignal) {
     return this.request(`${cardDetailsPath(address)}/details`, cardDetailsSchema, { signal });
+  }
+
+  cardActivity(address: CardAddress, before?: number, signal?: AbortSignal) {
+    return this.request(`${cardDetailsPath(address)}/activity`, cardActivityPageSchema, { query: { before }, signal });
+  }
+
+  duplicateCard(address: CardAddress, revision: number, title: string, key?: string) {
+    return this.request(`${cardDetailsPath(address)}/duplicate`, cardSchema, {
+      method: "POST",
+      body: { revision, title },
+      key,
+    });
   }
 
   changeCard(address: CardAddress, revision: number, command: CardCommand, key?: string) {

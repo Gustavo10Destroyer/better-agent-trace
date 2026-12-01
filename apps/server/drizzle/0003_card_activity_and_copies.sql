@@ -1,0 +1,2 @@
+ALTER TABLE `card_attachments` ADD `sourceAttachmentId` text REFERENCES card_attachments(id);--> statement-breakpoint
+CREATE INDEX `event_entity_sequence` ON `events` (`workspaceId`,`entityId`,`sequence`);

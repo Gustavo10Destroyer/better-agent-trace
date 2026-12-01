@@ -2,6 +2,7 @@ import { z } from "zod";
 import { resourceIdSchema, revisionSchema, utcTimestampSchema } from "./common.js";
 import { descriptionInputSchema, descriptionViewSchema } from "./description.js";
 import { colorSchema, coverSchema } from "./card-appearance.js";
+import { eventCursorSchema } from "./events.js";
 import { cardSchema } from "./kanban.js";
 
 const name = z.string().trim().min(1).max(200);
@@ -112,6 +113,21 @@ export const cardDetailsSchema = z.object({
   comments: z.array(comment),
   dependencies: z.array(dependency),
   attachments: z.array(attachmentSchema),
+});
+export const cardActivityQuerySchema = z.object({
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export const cardActivityPageSchema = z.object({
+  items: z.array(
+    z.object({
+      eventId: resourceIdSchema,
+      actorName: z.string(),
+      type: z.string(),
+      occurredAt: utcTimestampSchema,
+    }),
+  ),
+  nextCursor: eventCursorSchema.nullable(),
 });
 export const attachmentUploadSchema = z.object({ card: cardSchema, attachment: attachmentSchema });
 

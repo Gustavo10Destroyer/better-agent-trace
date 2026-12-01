@@ -124,6 +124,7 @@ export const events = sqliteTable(
     payload: text({ mode: "json" }).$type<EventEnvelope["payload"]>().notNull(),
   },
   (t) => [
+    index("event_entity_sequence").on(t.workspaceId, t.entityId, t.sequence),
     uniqueIndex("event_workspace_sequence").on(t.workspaceId, t.sequence),
     foreignKey({
       columns: [t.sessionId, t.workspaceId],
@@ -334,9 +335,13 @@ export const cardAttachments = sqliteTable(
     mime: text().notNull(),
     size: integer().notNull(),
     hash: text().notNull(),
+    sourceAttachmentId: text(),
     preview: text({ enum: ["image", "video"] }),
     createdAt: text().notNull(),
     archivedAt: text(),
   },
-  (t) => [index("card_attachment_order").on(t.cardId, t.createdAt, t.id)],
+  (t) => [
+    index("card_attachment_order").on(t.cardId, t.createdAt, t.id),
+    foreignKey({ columns: [t.sourceAttachmentId], foreignColumns: [t.id] }),
+  ],
 );

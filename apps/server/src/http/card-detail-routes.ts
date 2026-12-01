@@ -1,6 +1,9 @@
 import {
   apiErrorSchema,
   cardCommandSchema,
+  cardActivityPageSchema,
+  cardActivityQuerySchema,
+  editKanbanItemSchema,
   cardDetailsSchema,
   cardSchema,
   catalogEditSchema,
@@ -12,6 +15,7 @@ import {
 } from "@agent-trace/contracts";
 import { z } from "zod";
 import type { BoardCatalog } from "../modules/board-catalog.js";
+import type { Kanban } from "../modules/kanban.js";
 import type { CardDetailService } from "../modules/card-details.js";
 import type { LocalAccess, LocalApp } from "./local-access.js";
 
@@ -25,6 +29,7 @@ export function registerCardDetailRoutes(
   app: LocalApp,
   cards: CardDetailService,
   catalog: BoardCatalog,
+  kanban: Kanban,
   { auth }: LocalAccess,
 ) {
   app.get(
@@ -36,6 +41,38 @@ export function registerCardDetailRoutes(
       auth(req);
       return cards.get(req.params);
     },
+  );
+
+  app.get(
+    `${cardRoot}/activity`,
+    {
+      schema: {
+        params: cardAddressSchema,
+        querystring: cardActivityQuerySchema,
+        response: { 200: cardActivityPageSchema, default: apiErrorSchema },
+      },
+    },
+    async (req) => {
+      auth(req);
+      return cards.activity(req.params, req.query.before, req.query.limit);
+    },
+  );
+  app.post(
+    `${cardRoot}/duplicate`,
+    {
+      schema: {
+        params: cardAddressSchema,
+        headers: idempotencyHeaders,
+        body: editKanbanItemSchema,
+        response: { 201: cardSchema, default: apiErrorSchema },
+      },
+    },
+    async (req, reply) =>
+      reply
+        .code(201)
+        .send(
+          kanban.duplicate(auth(req).id, req.params, req.body.revision, req.body.title, req.headers["idempotency-key"]),
+        ),
   );
 
   app.patch(
