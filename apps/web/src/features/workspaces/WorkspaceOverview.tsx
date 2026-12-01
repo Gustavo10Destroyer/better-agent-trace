@@ -1,22 +1,39 @@
-import { FolderKanban, Settings2 } from "lucide-react";
+import { Activity, Bookmark, Bot, FolderKanban, Settings2 } from "lucide-react";
 import type { DirectoryBinding, EditWorkspace, Session, Workspace } from "@agent-trace/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, useCursorPage } from "../../lib/api";
 import { KanbanView } from "../kanban/KanbanView";
 import { LoadMore, RequestError } from "./Feedback";
+import { WorkspaceFeed } from "./WorkspaceFeed";
+import { ReferenceNavigation } from "../knowledge/navigation";
+import type { WorkspaceView } from "../knowledge/navigation";
+import { Timeline } from "../knowledge/Timeline";
+import { Checkpoints } from "../knowledge/Checkpoints";
+import { Artifacts } from "../knowledge/Artifacts";
+import { Agents } from "../knowledge/Agents";
 
-export function WorkspaceOverview({
-  workspace,
-  actorId,
-  onArchive,
-}: {
-  workspace: Workspace;
-  actorId: string;
-  onArchive: (workspace: Workspace) => void;
-}) {
+type OverviewProps = { workspace: Workspace; actorId: string; onArchive: (workspace: Workspace) => void };
+const tabs = [
+  { id: "kanban", label: "Quadros", Icon: FolderKanban },
+  { id: "timeline", label: "Timeline", Icon: Activity },
+  { id: "checkpoints", label: "Checkpoints", Icon: Bookmark },
+  { id: "agents", label: "Agentes", Icon: Bot },
+  { id: "settings", label: "Configurações do workspace", Icon: Settings2 },
+] as const;
+
+export function WorkspaceOverview(props: OverviewProps) {
+  return (
+    <WorkspaceFeed workspaceId={props.workspace.id}>
+      <WorkspaceScreen {...props} />
+    </WorkspaceFeed>
+  );
+}
+
+function WorkspaceScreen({ workspace, actorId, onArchive }: OverviewProps) {
   const [editing, setEditing] = useState(false);
-  const [panel, setPanel] = useState<"kanban" | "settings">("kanban");
+  const [view, navigate] = useState<WorkspaceView>({ panel: "kanban" });
+  const { panel } = view;
   const queryClient = useQueryClient();
   function updateCache(next: Workspace) {
     queryClient.setQueryData(["workspace", next.id, "detail"], next);
@@ -43,93 +60,143 @@ export function WorkspaceOverview({
   const archived = Boolean(workspace.archivedAt);
 
   return (
-    <div className="workspace-stack">
-      <header className="workspace-header">
-        <div className="workspace-location">
-          <span className="workspace-glyph">{Array.from(workspace.name)[0]?.toLocaleUpperCase("pt-BR")}</span>
-          <h1 title={workspace.description || undefined}>{workspace.name}</h1>
-          {archived && <span className="status-pill">Arquivado</span>}
-        </div>
-        <nav className="workspace-tabs" aria-label="Seções do workspace">
-          <button
-            type="button"
-            className="action quiet"
-            aria-current={panel === "kanban" ? "page" : undefined}
-            onClick={() => setPanel("kanban")}
-          >
-            <FolderKanban /> Quadros
-          </button>
-          <button
-            type="button"
-            className="action quiet"
-            aria-label="Configurações do workspace"
-            aria-current={panel === "settings" ? "page" : undefined}
-            onClick={() => setPanel("settings")}
-          >
-            <Settings2 /> <span>Configurações do workspace</span>
-          </button>
-        </nav>
-      </header>
-      {panel === "kanban" && (
-        <KanbanView workspaceId={workspace.id} workspaceName={workspace.name} actorId={actorId} readOnly={archived} />
-      )}
-      {panel === "settings" && (
-        <div className="section-heading settings-heading">
-          <div>
-            <h2>Configurações</h2>
-            {workspace.description && <p className="muted">{workspace.description}</p>}
+    <ReferenceNavigation.Provider
+      value={(reference) => {
+        if (reference.kind === "card") navigate({ panel: "kanban", card: reference });
+        else navigate({ panel: reference.kind === "trace" ? "timeline" : "artifacts", item: reference.id });
+      }}
+    >
+      <div className="workspace-stack">
+        <header className="workspace-header">
+          <div className="workspace-location">
+            <span className="workspace-glyph">{Array.from(workspace.name)[0]?.toLocaleUpperCase("pt-BR")}</span>
+            <h1 title={workspace.description || undefined}>{workspace.name}</h1>
+            {archived && <span className="status-pill">Arquivado</span>}
           </div>
-          <div className="row">
-            {!archived && (
-              <button className="action secondary" onClick={() => setEditing(!editing)}>
-                {editing ? "Fechar edição" : "Editar"}
+          <nav className="workspace-tabs" aria-label="Seções do workspace">
+            {tabs.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className="action quiet"
+                aria-label={label}
+                aria-current={(panel === "artifacts" ? "checkpoints" : panel) === id ? "page" : undefined}
+                onClick={() => navigate({ panel: id })}
+              >
+                <Icon /> <span>{label}</span>
               </button>
-            )}
-            <button className="action secondary" disabled={archive.isPending} onClick={() => archive.mutate(!archived)}>
-              {archived ? "Restaurar workspace" : "Arquivar workspace"}
-            </button>
+            ))}
+          </nav>
+        </header>
+        {panel === "kanban" && (
+          <KanbanView
+            key={view.card?.id ?? "board"}
+            workspaceId={workspace.id}
+            workspaceName={workspace.name}
+            actorId={actorId}
+            readOnly={archived}
+            linkedCard={view.card}
+          />
+        )}
+        {panel === "timeline" && (
+          <Timeline
+            key={view.agentId ?? "all"}
+            workspaceId={workspace.id}
+            actorId={actorId}
+            readOnly={archived}
+            initialActor={view.agentId}
+            selected={view.item}
+            onSelect={(item) =>
+              navigate({
+                panel: "timeline",
+                ...(view.agentId ? { agentId: view.agentId } : {}),
+                ...(item ? { item } : {}),
+              })
+            }
+          />
+        )}
+        {panel === "checkpoints" && (
+          <Checkpoints
+            workspaceId={workspace.id}
+            actorId={actorId}
+            readOnly={archived}
+            onArtifacts={() => navigate({ panel: "artifacts" })}
+          />
+        )}
+        {panel === "artifacts" && (
+          <Artifacts
+            workspaceId={workspace.id}
+            readOnly={archived}
+            selected={view.item}
+            onBack={() => navigate({ panel: "checkpoints" })}
+            onSelect={(item) => navigate(item ? { panel: "artifacts", item } : { panel: "artifacts" })}
+          />
+        )}
+        {panel === "agents" && (
+          <Agents workspaceId={workspace.id} onTimeline={(agentId) => navigate({ panel: "timeline", agentId })} />
+        )}
+        {panel === "settings" && (
+          <div className="section-heading settings-heading">
+            <div>
+              <h2>Configurações</h2>
+              {workspace.description && <p className="muted">{workspace.description}</p>}
+            </div>
+            <div className="row">
+              {!archived && (
+                <button className="action secondary" onClick={() => setEditing(!editing)}>
+                  {editing ? "Fechar edição" : "Editar"}
+                </button>
+              )}
+              <button
+                className="action secondary"
+                disabled={archive.isPending}
+                onClick={() => archive.mutate(!archived)}
+              >
+                {archived ? "Restaurar workspace" : "Arquivar workspace"}
+              </button>
+            </div>
           </div>
-        </div>
-      )}
-      <RequestError error={archive.error} onRetry={reload} />
-      {panel === "settings" && editing && !archived && (
-        <section className="panel panel-section">
-          <h2>Editar workspace</h2>
-          <form
-            className="stack form"
-            key={workspace.revision}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
-              save.mutate({
-                name: String(data.get("name")),
-                description: String(data.get("description")),
-                revision: workspace.revision,
-              });
-            }}
-          >
-            <label className="field">
-              Nome do workspace
-              <input name="name" defaultValue={workspace.name} required maxLength={120} />
-            </label>
-            <label className="field">
-              Descrição
-              <textarea name="description" defaultValue={workspace.description} rows={4} maxLength={32_000} />
-            </label>
-            <button className="action primary" disabled={save.isPending}>
-              Salvar workspace
-            </button>
-            <RequestError error={save.error} onRetry={reload} />
-          </form>
-        </section>
-      )}
-      {panel === "settings" && (
-        <>
-          <Bindings workspace={workspace} />
-          <WorkSessions workspace={workspace} actorId={actorId} />
-        </>
-      )}
-    </div>
+        )}
+        <RequestError error={archive.error} onRetry={reload} />
+        {panel === "settings" && editing && !archived && (
+          <section className="panel panel-section">
+            <h2>Editar workspace</h2>
+            <form
+              className="stack form"
+              key={workspace.revision}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                save.mutate({
+                  name: String(data.get("name")),
+                  description: String(data.get("description")),
+                  revision: workspace.revision,
+                });
+              }}
+            >
+              <label className="field">
+                Nome do workspace
+                <input name="name" defaultValue={workspace.name} required maxLength={120} />
+              </label>
+              <label className="field">
+                Descrição
+                <textarea name="description" defaultValue={workspace.description} rows={4} maxLength={32_000} />
+              </label>
+              <button className="action primary" disabled={save.isPending}>
+                Salvar workspace
+              </button>
+              <RequestError error={save.error} onRetry={reload} />
+            </form>
+          </section>
+        )}
+        {panel === "settings" && (
+          <>
+            <Bindings workspace={workspace} />
+            <WorkSessions workspace={workspace} actorId={actorId} />
+          </>
+        )}
+      </div>
+    </ReferenceNavigation.Provider>
   );
 }
 

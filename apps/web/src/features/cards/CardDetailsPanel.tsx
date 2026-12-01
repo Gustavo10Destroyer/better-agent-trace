@@ -4,6 +4,7 @@ import type { CardAddress, CardCommand, CardDetails, KanbanCard, KanbanItem, Kan
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
+  Boxes,
   ChevronRight,
   Copy,
   Ellipsis,
@@ -19,6 +20,7 @@ import {
 import { useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { IconButton, InlineTitle, Menu, MenuItem, MenuSeparator, SurfaceProvider } from "../../ui/primitives";
+import { CardArtifacts } from "../knowledge/CardArtifacts";
 import { RequestError } from "../workspaces/Feedback";
 import { AttachmentsSection, DetailCover } from "./AssetsSections";
 import { CardActivity } from "./CardActivity";
@@ -129,6 +131,7 @@ function CardDetailContent({
 }) {
   const [showArchived, setShowArchived] = useState(false);
   const [newChecklist, setNewChecklist] = useState(false);
+  const [showArtifacts, setShowArtifacts] = useState(false);
   const [activity, setActivity] = useState<"comments" | "history">("comments");
   const [property, setProperty] = useState<"cover" | undefined>();
   const [busy, setBusy] = useState(false);
@@ -337,6 +340,9 @@ function CardDetailContent({
                     <MenuItem icon={<Paperclip />} disabled={busy} onSelect={() => files.current?.click()}>
                       Anexar arquivo
                     </MenuItem>
+                    <MenuItem icon={<Boxes />} disabled={busy} onSelect={() => setShowArtifacts(true)}>
+                      Vincular artefato
+                    </MenuItem>
                     <MenuItem
                       icon={<Image />}
                       disabled={busy}
@@ -349,6 +355,16 @@ function CardDetailContent({
                     </MenuItem>
                   </Menu>
                 </div>
+              )}
+              {(Boolean(data.artifacts?.length) || (!readonly && showArtifacts)) && (
+                <CardArtifacts
+                  workspaceId={address.workspaceId}
+                  items={data.artifacts ?? []}
+                  readOnly={readonly}
+                  disabled={busy}
+                  change={change}
+                  beforeOpen={() => flush.current?.()}
+                />
               )}
               <ChecklistsSection
                 data={data}

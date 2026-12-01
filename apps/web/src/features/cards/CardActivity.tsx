@@ -31,6 +31,7 @@ const verbs: Record<string, string> = {
   "card.dependency.create": "vinculou outro cartão",
   "card.dependency.archive": "mudou a visibilidade de uma dependência",
   "card.attachment_created": "enviou um anexo",
+  "card.artifact.set": "atualizou uma referência de artefato",
   "card.attachment.archive": "mudou a visibilidade de um anexo",
 };
 

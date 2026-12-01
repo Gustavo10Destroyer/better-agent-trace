@@ -37,6 +37,8 @@ export function App() {
       queryClient.removeQueries({ queryKey: ["workspaces"] });
       queryClient.removeQueries({ queryKey: ["workspace"] });
       queryClient.removeQueries({ queryKey: ["kanban"] });
+      queryClient.removeQueries({ queryKey: ["knowledge"] });
+      queryClient.removeQueries({ queryKey: ["actors"] });
       queryClient.removeQueries({ queryKey: ["description-draft"] });
     },
   });

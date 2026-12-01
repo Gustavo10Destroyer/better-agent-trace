@@ -705,3 +705,63 @@
     display: none;
   }
 }
+
+.board-tools > .icon-button[aria-pressed="true"] {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+.agent-cursor {
+  position: fixed;
+  z-index: 35;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  color: var(--accent);
+}
+.agent-cursor > svg {
+  width: 22px;
+  height: 22px;
+  fill: var(--accent);
+  stroke: var(--accent-ink);
+  filter: drop-shadow(0 1px 2px var(--backdrop));
+}
+.agent-cursor-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  top: 19px;
+  left: 17px;
+  max-width: min(170px, 38vw);
+  width: max-content;
+  padding: 3px 7px;
+  background: var(--floating-surface);
+  color: var(--floating-ink);
+  border: 1px solid var(--accent-ring);
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 650;
+  box-shadow: var(--elevation-menu);
+}
+.agent-cursor-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-cursor-label img {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.agent-cursor-pulse {
+  position: absolute;
+  width: 23px;
+  height: 23px;
+  top: -7px;
+  left: -6px;
+  border: 2px solid var(--accent-ring);
+  border-radius: 50%;
+  opacity: 0;
+}

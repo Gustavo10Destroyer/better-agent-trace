@@ -1,18 +1,29 @@
 import type { WorkspaceConnection } from "@agent-trace/client";
-import type { KanbanBoard, KanbanCard, KanbanItem, KanbanScope } from "@agent-trace/contracts";
+import type { KanbanBoard, KanbanCard, KanbanItem, KanbanScope, ReferenceView } from "@agent-trace/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ChevronDown, Ellipsis, LayoutGrid, Pencil, Search, SlidersHorizontal, X } from "lucide-react";
+import {
+  Archive,
+  ChevronDown,
+  Ellipsis,
+  LayoutGrid,
+  MousePointer2,
+  Pencil,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { lazy, Suspense, useDeferredValue, useState } from "react";
 import { api } from "../../lib/api";
 import { IconButton, Menu, MenuItem, MenuSeparator, Popover } from "../../ui/primitives";
 import { RequestError } from "../workspaces/Feedback";
+import { AgentCursors } from "./AgentCursors";
 import { ArchivePanel } from "./ArchivePanel";
 import { BoardEditor, CreateItem } from "./ItemForms";
 import { BoardNavigation, KanbanLanes } from "./KanbanDrag";
 import { optimisticMove } from "./board-order";
 import type { MoveTarget } from "./board-order";
 import { useBoardMotion } from "./use-board-motion";
-import { useKanbanFeed } from "./use-kanban-feed";
+import { useWorkspaceFeed } from "../workspaces/WorkspaceFeed";
 
 const CardDetails = lazy(() =>
   import("../cards/CardDetailsPanel").then((module) => ({ default: module.CardDetailsPanel })),
@@ -37,16 +48,27 @@ export function KanbanView({
   workspaceName,
   actorId,
   readOnly,
+  linkedCard,
 }: {
   workspaceId: string;
   workspaceName: string;
   actorId: string;
   readOnly: boolean;
+  linkedCard?: ReferenceView | undefined;
 }) {
-  const [selection, select] = useState<string>();
+  const [selection, select] = useState(linkedCard?.boardId);
   const [editing, setEditing] = useState<KanbanBoard>();
-  const [opened, setOpened] = useState<{ id: string; focusTitle?: boolean }>();
+  const [opened, setOpened] = useState<{ id: string; focusTitle?: boolean } | undefined>(
+    linkedCard && { id: linkedCard.id },
+  );
   const [showArchive, setShowArchive] = useState(false);
+  const [showCursors, setShowCursors] = useState(() => {
+    try {
+      return localStorage.getItem("agent-trace.agent-cursors") !== "off";
+    } catch {
+      return true;
+    }
+  });
   const [search, setSearch] = useState("");
   const [completion, setCompletion] = useState("all");
   const [labelId, setLabelId] = useState("");
@@ -59,7 +81,7 @@ export function KanbanView({
     queryFn: ({ signal }) => api.kanbanSnapshot(workspaceId, selection, signal),
     placeholderData: keepPreviousData,
   });
-  const connection = useKanbanFeed(workspaceId, snapshot.data !== undefined);
+  const { connection } = useWorkspaceFeed();
   const refresh = () => client.invalidateQueries({ queryKey }, { cancelRefetch: false });
   const mutation = useMutation({ mutationFn: (execute: () => Promise<KanbanItem>) => execute(), onSettled: refresh });
   const view = snapshot.data && (moving ? optimisticMove(snapshot.data, moving) : snapshot.data);
@@ -154,6 +176,10 @@ export function KanbanView({
     setLabelId("");
     setShowArchive(false);
   }
+
+  const initialCard = opened?.id === linkedCard?.id ? linkedCard : undefined;
+  const detailBoardId = initialCard?.boardId ?? board?.id;
+  const detailBoardTitle = initialCard?.boardTitle ?? board?.title;
 
   return (
     <section className="kanban-view" ref={motion.root} aria-label="Kanban">
@@ -274,6 +300,21 @@ export function KanbanView({
               </Popover>
             </>
           )}
+          <IconButton
+            label="Cursores de agentes"
+            aria-pressed={showCursors}
+            onClick={() => {
+              const next = !showCursors;
+              setShowCursors(next);
+              try {
+                localStorage.setItem("agent-trace.agent-cursors", next ? "on" : "off");
+              } catch {
+                /* In-memory setting still applies. */
+              }
+            }}
+          >
+            <MousePointer2 />
+          </IconButton>
           <button
             className="action quiet archive-trigger"
             aria-pressed={showArchive}
@@ -328,6 +369,16 @@ export function KanbanView({
           {!frozen && <p className="muted">Crie um quadro para organizar seus cartões em listas.</p>}
         </div>
       )}
+      {board && (
+        <AgentCursors
+          boardId={board.id}
+          root={motion.root}
+          active={
+            showCursors && connection === "live" && !showArchive && !opened && !editing && !snapshot.isPlaceholderData
+          }
+          captureLayout={motion.capture}
+        />
+      )}
       {editing && (
         <BoardEditor
           board={editing}
@@ -336,7 +387,7 @@ export function KanbanView({
           onSave={(title) => rename(editing, title)}
         />
       )}
-      {opened && board && (
+      {opened && detailBoardId && detailBoardTitle && (
         <Suspense
           fallback={
             <p className="page-state muted" role="status">
@@ -346,13 +397,13 @@ export function KanbanView({
         >
           <CardDetails
             key={opened.id}
-            address={{ workspaceId, boardId: board.id, cardId: opened.id }}
-            boardName={board.title}
+            address={{ workspaceId, boardId: detailBoardId, cardId: opened.id }}
+            boardName={detailBoardTitle}
             workspaceName={workspaceName}
-            cards={cards}
-            lists={lists}
+            cards={board?.id === detailBoardId ? cards : []}
+            lists={board?.id === detailBoardId ? lists : []}
             actorId={actorId}
-            readOnly={readOnly}
+            readOnly={readOnly || Boolean(initialCard?.archived)}
             focusTitle={opened.focusTitle}
             onOpen={(card) => setOpened({ id: card.id })}
             onClose={() => setOpened(undefined)}
