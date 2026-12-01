@@ -28,6 +28,21 @@ O servidor cria `data/agent-trace.sqlite` e `data/host-token` por padrão e apli
 
 No painel, crie um workspace, vincule um caminho absoluto e use **Localizar por diretório** para encontrar o vínculo exato ou o ancestral mais próximo. Arquivar um workspace encerra as sessões ativas e preserva seu histórico. Para transferir um caminho, arquive o vínculo existente e crie outro no workspace de destino.
 
+## Backup e restauração
+
+O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.
+
+```sh
+pnpm backup
+# cria backups/agent-trace-<data>-<hora>/
+pnpm backup:verify backups/agent-trace-...
+pnpm restore backups/agent-trace-... --to /caminho/novo
+```
+
+Use `--data` para indicar outro diretório de dados e `--out` para escolher o destino. O diretório de destino da restauração precisa ser novo. Depois, inicie a instância com `AGENT_TRACE_DATA_DIR=/caminho/novo pnpm start`; na primeira abertura o servidor aplica migrações pendentes e cria uma nova credencial local. Leia-a com `AGENT_TRACE_DATA_DIR=/caminho/novo pnpm host:token`.
+
+O `host-token` não entra no backup. O pacote contém o conteúdo dos workspaces, caminhos vinculados e hashes de credenciais de agentes; mantenha-o fora do Git e com acesso restrito. Os blobs não referenciados não são copiados. Consulte o [ADR 0011](docs/adr/0011-backup-and-restore.md).
+
 ## Kanban
 
 Abra **Quadros** em um workspace para criar quadros, listas e cartões. Use as alças para reordenar itens ou mover cartões entre listas do mesmo quadro. As alças também funcionam por teclado. No detalhe de um cartão, o seletor de lista oferece outra forma de movê-lo. Marcar um cartão como concluído mantém sua posição.
