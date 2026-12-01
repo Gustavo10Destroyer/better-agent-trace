@@ -258,6 +258,15 @@ importers:
         specifier: workspace:*
         version: link:../test-support
 
+  packages/sdk:
+    dependencies:
+      '@agent-trace/client':
+        specifier: workspace:*
+        version: link:../client
+      '@agent-trace/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   packages/test-support:
     dependencies:
       '@agent-trace/client':
