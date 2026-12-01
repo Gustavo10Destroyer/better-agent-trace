@@ -294,7 +294,9 @@ test("retains an autosave conflict draft and retries a failed save", async ({ pa
     .toBe("Salvo ao fechar");
 });
 
-test("keeps checklist text and focus stable during a pending or rejected toggle", async ({ page }) => {
+test("keeps checklist text, focus, and the content button stable during a pending or rejected toggle", async ({
+  page,
+}) => {
   const { dialog, details, token } = await openCard(page, "Checklist stability", "Checklist card");
   const headers = { Authorization: `Bearer ${token}` };
   async function change(command: object) {
@@ -312,6 +314,7 @@ test("keeps checklist text and focus stable during a pending or rejected toggle"
   const other = dialog.getByRole("checkbox", { name: "Testar progresso" });
   const otherTitle = dialog.getByRole("textbox", { name: "Renomear item Testar progresso" });
   const progress = dialog.getByRole("progressbar", { name: "Progresso de Validação" });
+  const content = dialog.getByRole("button", { name: "Adicionar conteúdo" });
   let finish!: () => void;
   const hold = new Promise<void>((resolve) => {
     finish = resolve;
@@ -333,6 +336,8 @@ test("keeps checklist text and focus stable during a pending or rejected toggle"
     await expect(toggle).toHaveAttribute("aria-disabled", "true");
     await expect(other).toHaveCSS("opacity", "1");
     await expect(otherTitle).toHaveCSS("opacity", "1");
+    await expect(content).toBeEnabled();
+    await expect(content).toHaveCSS("opacity", "1");
     await expect(progress).toHaveAttribute("value", "1");
   } finally {
     finish();

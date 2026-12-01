@@ -326,19 +326,20 @@ function CardDetailContent({
                 <div className="document-insert">
                   <Menu
                     trigger={
-                      <button type="button" className="action quiet add-content" disabled={busy}>
+                      <button type="button" className="action quiet add-content">
                         <Plus /> Adicionar conteúdo
                       </button>
                     }
                   >
-                    <MenuItem icon={<ListChecks />} onSelect={() => setNewChecklist(true)}>
+                    <MenuItem icon={<ListChecks />} disabled={busy} onSelect={() => setNewChecklist(true)}>
                       Checklist
                     </MenuItem>
-                    <MenuItem icon={<Paperclip />} onSelect={() => files.current?.click()}>
+                    <MenuItem icon={<Paperclip />} disabled={busy} onSelect={() => files.current?.click()}>
                       Anexar arquivo
                     </MenuItem>
                     <MenuItem
                       icon={<Image />}
+                      disabled={busy}
                       onSelect={() => {
                         if (window.matchMedia("(max-width: 760px)").matches) showProperties();
                         setProperty("cover");
