@@ -1,0 +1,19 @@
+# OpenCode server plugin
+
+## Status
+
+Accepted for Phase 7.
+
+## Decision
+
+Ship the first agent integration as a server-only plugin for OpenCode 2.x in `packages/opencode-plugin`. The plugin depends on `@opencode/plugin` 2.x and `@agent-trace/sdk`, registers tools through `ctx.tool.transform`, and keeps no TUI or GUI part. The initial target is OpenCode 2.4.x.
+
+Expose the domain in eight tools with the `agent_trace` namespace: `context`, `workspace`, `board`, `list`, `card`, `knowledge`, `template` and `automation`. Each tool accepts a discriminated `action` validated by a public Zod schema before execution, and every tool is available to Code Mode. The `card` and `knowledge` groups cover the long tail of card content, checklists, comments, dependencies, attachments, timeline revisions, checkpoints, artifacts, search and durable events; `card command` accepts any raw contract command as an escape hatch. New SDK capabilities must be added to the matching tool instead of creating a parallel HTTP path.
+
+Resolve the workspace from an explicit `workspaceId`, the `workspaceId` option, or the Agent Trace binding for the project directory. Start Agent Trace sessions lazily on the first write, persist the binding in OpenCode storage, and reuse it for later calls. Reads never open sessions. End the bound sessions when OpenCode emits `session.deleted`, and recreate them on the next write if they were ended manually. Send the session on every mutation so events carry authorship and session scope.
+
+Use a Host or agent credential exactly as the server defines it. The plugin never bypasses capabilities, never exposes permanent deletion, and translates API failures into `Tool.Error` with status, code and recovery guidance. Connection and credential errors are actionable because the server may start after OpenCode.
+
+## Consequences
+
+Agents get the same typed domain as the SDK without a separate MCP server. Tool schemas are the validation boundary for models and Code Mode; the tests execute through the same `executeTool` path and validate defaults and error translation. The plugin stays local-only, keeps credentials out of the repository, and requires `AGENT_TRACE_TOKEN` in the OpenCode process environment unless the token is supplied in options. Every write creates or reuses an Agent Trace session, so the workspace history remains the source of truth for what an agent did.

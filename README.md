@@ -121,6 +121,23 @@ await workspace.timeline.note("discovery", "API inspecionada", `${cards.items.le
 
 O SDK é apenas a biblioteca de domínio; plugins fazem a ponte com as ferramentas dos agentes. `GET /api/v1/capabilities` informa as permissões do ator. Apenas o Host pode excluir recursos definitivamente ou moderar conteúdo de outros autores; agentes podem criar workspaces e arquivar recursos. Consulte o [ADR 0012](docs/adr/0012-automation-sdk.md) e o [README do SDK](packages/sdk/README.md).
 
+## Plugin do OpenCode
+
+O pacote `@agent-trace/opencode-plugin` expõe o domínio completo como ferramentas server-only do OpenCode 2.x: contexto e sessões, workspaces, quadros, listas, cartões, checklists, comentários, anexos, timeline, checkpoints, artefatos, templates, automações, busca e histórico de eventos. A vinculação de workspace e sessão é automática, e toda escrita passa por uma sessão do Agent Trace.
+
+```jsonc title="opencode.jsonc"
+{
+  "plugins": [
+    {
+      "package": "./packages/opencode-plugin",
+      "options": { "autoSession": true },
+    },
+  ],
+}
+```
+
+Use `AGENT_TRACE_TOKEN` no ambiente do OpenCode para a credencial. Consulte o [README do plugin](packages/opencode-plugin/README.md) para instalação, opções, ferramentas, exemplos e tratamento de erros.
+
 ### Rotas do Kanban
 
 - `GET /api/v1/workspaces/{workspaceId}/kanban` devolve um snapshot compacto e a sequência correspondente. Use `?boardId={boardId}` para escolher o quadro exibido.
