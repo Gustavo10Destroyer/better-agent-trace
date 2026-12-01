@@ -24,7 +24,7 @@
 }
 .shell {
   display: grid;
-  grid-template-columns: 214px minmax(0, 1fr);
+  grid-template-columns: 228px minmax(0, 1fr);
   min-height: 100dvh;
 }
 .skip-link {
@@ -291,7 +291,7 @@
 
 @media (max-width: 1050px) {
   .shell {
-    grid-template-columns: 178px minmax(0, 1fr);
+    grid-template-columns: 188px minmax(0, 1fr);
   }
 }
 
