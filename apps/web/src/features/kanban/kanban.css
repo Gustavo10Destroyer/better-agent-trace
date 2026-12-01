@@ -48,7 +48,7 @@
   font-weight: 520;
   color: var(--ink-muted);
 }
-.board-name p span {
+.board-name p > [aria-hidden] {
   color: var(--accent);
   margin-inline: 3px;
 }
@@ -194,6 +194,40 @@
 }
 .filter-popover {
   width: min(230px, 100%);
+}
+.board-filter-options {
+  display: grid;
+  gap: var(--space-2);
+  width: min(240px, calc(100vw - 48px));
+}
+.board-filter-content {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.board-filter-content legend {
+  padding: 0;
+  margin-block-end: 3px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.board-filter-content label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  cursor: pointer;
+}
+.board-filter-content label:is(:hover, :focus-within) {
+  background: var(--surface-muted);
+}
+.board-filter-options > .action {
+  justify-self: start;
 }
 .kanban-view > .message-error {
   margin: var(--space-3) var(--space-6) 0;
@@ -694,6 +728,15 @@
   }
   .card-body {
     padding-right: 45px;
+  }
+}
+
+@media (max-width: 480px) {
+  .board-tools {
+    flex-wrap: wrap;
+  }
+  .board-search {
+    flex-basis: 100%;
   }
 }
 

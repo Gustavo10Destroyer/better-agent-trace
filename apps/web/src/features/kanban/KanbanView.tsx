@@ -5,7 +5,6 @@ import {
   Archive,
   Bookmark,
   BookmarkPlus,
-  ChevronDown,
   Copy,
   Ellipsis,
   LayoutGrid,
@@ -13,14 +12,12 @@ import {
   MousePointer2,
   Pencil,
   Search,
-  SlidersHorizontal,
-  X,
   Zap,
 } from "lucide-react";
 import { lazy, Suspense, useDeferredValue, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { AutomationsPanel } from "../automations/AutomationsPanel";
-import { IconButton, Menu, MenuItem, MenuSeparator, Popover } from "../../ui/primitives";
+import { IconButton, Menu, MenuItem, MenuSeparator } from "../../ui/primitives";
 import { RequestError } from "../workspaces/Feedback";
 import { AgentCursors } from "./AgentCursors";
 import { ArchivePanel } from "./ArchivePanel";
@@ -31,6 +28,9 @@ import type { MoveTarget } from "./board-order";
 import { useBoardMotion } from "./use-board-motion";
 import { useWorkspaceFeed } from "../workspaces/WorkspaceFeed";
 import { BulkToolbar } from "./BulkToolbar";
+import { BoardFiltersPopover } from "./BoardFiltersPopover";
+import { boardCardPredicate, countBoardFilters, emptyBoardFilters } from "./board-filters";
+import type { BoardFilters } from "./board-filters";
 import { TemplatesDialog } from "./TemplatesDialog";
 import type { TemplateMode } from "./TemplatesDialog";
 
@@ -45,12 +45,6 @@ const connectionLabels: Record<WorkspaceConnection, string> = {
   resetting: "Atualizando quadro…",
   unauthorized: "Assinatura indisponível",
 };
-
-const normalize = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase("pt-BR");
 
 export function KanbanView({
   workspaceId,
@@ -90,8 +84,7 @@ export function KanbanView({
     }
   });
   const [search, setSearch] = useState("");
-  const [completion, setCompletion] = useState("all");
-  const [labelId, setLabelId] = useState("");
+  const [filters, setFilters] = useState(emptyBoardFilters);
   const [moving, setMoving] = useState<MoveTarget>();
   const deferredSearch = useDeferredValue(search.trim());
   const client = useQueryClient();
@@ -159,23 +152,14 @@ export function KanbanView({
   ].sort((a, b) => a.title.localeCompare(b.title, "pt-BR"));
   const scope: KanbanScope = { workspaceId, kind: "board" };
   const frozen = readOnly || snapshot.isPlaceholderData;
-  const activeFilters = Number(completion !== "all") + Number(Boolean(labelId));
+  const activeFilters = countBoardFilters(filters);
   const filtered = Boolean(deferredSearch || activeFilters);
-  const term = normalize(deferredSearch);
-  const shown = filtered
-    ? lanes.map((lane) => ({
-        ...lane,
-        cards: lane.cards.filter(
-          (card) =>
-            (!term ||
-              normalize(card.title).includes(term) ||
-              card.id.startsWith(term) ||
-              card.preview?.labels.some((label) => normalize(label.title).includes(term))) &&
-            (completion === "all" || card.completed === (completion === "done")) &&
-            (!labelId || card.preview?.labels.some((label) => label.id === labelId)),
-        ),
-      }))
-    : lanes;
+  const matches = filtered ? boardCardPredicate(deferredSearch, filters) : undefined;
+  const shown = matches ? lanes.map((lane) => ({ ...lane, cards: lane.cards.filter(matches) })) : lanes;
+  const visibleCards = shown.flatMap((lane) => lane.cards);
+  const visibleIds = visibleCards.map(({ id }) => id);
+  const selectedCards = bulkSelection ? visibleCards.filter(({ id }) => bulkSelection.has(id)) : [];
+  const checked = bulkSelection && new Set(selectedCards.map(({ id }) => id));
 
   function scopeOf(item: KanbanItem): KanbanScope {
     if (item.kind === "board") return scope;
@@ -232,27 +216,26 @@ export function KanbanView({
   }
 
   function created(item: KanbanItem) {
-    if (item.kind === "board") {
-      select(item.id);
-      setShowArchive(false);
-    }
+    if (item.kind === "board") selectBoard(item.id);
     void refresh();
   }
 
   function selectBoard(id: string) {
     select(id);
     setSearch("");
-    setCompletion("all");
-    setLabelId("");
+    setFilters(emptyBoardFilters);
     setShowArchive(false);
     setBulkSelection(undefined);
+  }
+
+  function updateFilters(value: BoardFilters) {
+    setFilters(value);
+    setBulkSelection((current) => current && new Set());
   }
 
   const initialCard = opened?.id === linkedCard?.id ? linkedCard : undefined;
   const detailBoardId = initialCard?.boardId ?? board?.id;
   const detailBoardTitle = initialCard?.boardTitle ?? board?.title;
-  const checked = bulkSelection && new Set(cards.filter(({ id }) => bulkSelection.has(id)).map(({ id }) => id));
-  const visibleIds = shown.flatMap((lane) => lane.cards.map(({ id }) => id));
 
   return (
     <section className="kanban-view" ref={motion.root} aria-label="Kanban">
@@ -266,8 +249,11 @@ export function KanbanView({
               <h2 tabIndex={-1}>{board?.title ?? "Quadros"}</h2>
               {board && (
                 <p>
-                  {lists.length} {lists.length === 1 ? "lista" : "listas"} <span>·</span> {cards.length}{" "}
-                  {cards.length === 1 ? "cartão" : "cartões"}
+                  {lists.length} {lists.length === 1 ? "lista" : "listas"} <span aria-hidden="true">·</span>{" "}
+                  <span className="board-result-count" aria-live="polite">
+                    {filtered && !showArchive ? `${visibleCards.length} de ` : ""}
+                    {cards.length} {cards.length === 1 ? "cartão" : "cartões"}
+                  </span>
                 </p>
               )}
             </div>
@@ -338,52 +324,18 @@ export function KanbanView({
                   aria-label="Buscar cartões"
                   placeholder="Buscar cartões"
                   value={search}
-                  onChange={(event) => setSearch(event.currentTarget.value)}
+                  onChange={(event) => {
+                    setSearch(event.currentTarget.value);
+                    setBulkSelection((current) => current && new Set());
+                  }}
                 />
               </label>
-              <Popover
-                label="Filtros do quadro"
-                align="end"
-                trigger={
-                  <button className="action secondary filter-trigger" data-active={activeFilters > 0}>
-                    <SlidersHorizontal /> Filtros{" "}
-                    {activeFilters > 0 ? <span className="filter-number">{activeFilters}</span> : <ChevronDown />}
-                  </button>
-                }
-              >
-                <div className="stack filter-popover">
-                  <label className="field">
-                    Conclusão
-                    <select value={completion} onChange={(event) => setCompletion(event.currentTarget.value)}>
-                      <option value="all">Todos os cartões</option>
-                      <option value="open">Em aberto</option>
-                      <option value="done">Concluídos</option>
-                    </select>
-                  </label>
-                  <label className="field">
-                    Etiqueta
-                    <select value={labelId} onChange={(event) => setLabelId(event.currentTarget.value)}>
-                      <option value="">Todas as etiquetas</option>
-                      {labels.map((label) => (
-                        <option key={label.id} value={label.id}>
-                          {label.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {activeFilters > 0 && (
-                    <button
-                      className="action quiet"
-                      onClick={() => {
-                        setCompletion("all");
-                        setLabelId("");
-                      }}
-                    >
-                      <X /> Limpar filtros
-                    </button>
-                  )}
-                </div>
-              </Popover>
+              <BoardFiltersPopover
+                value={filters}
+                labels={labels}
+                activeCount={activeFilters}
+                onChange={updateFilters}
+              />
             </>
           )}
           <IconButton
@@ -433,7 +385,7 @@ export function KanbanView({
           key={board.id}
           workspaceId={workspaceId}
           boardId={board.id}
-          cards={cards.filter(({ id }) => checked.has(id))}
+          cards={selectedCards}
           lists={lists}
           visibleIds={visibleIds}
           onSelect={() => setBulkSelection(new Set(visibleIds.slice(0, 100)))}
@@ -481,7 +433,7 @@ export function KanbanView({
           onSelectCard={({ id }) =>
             setBulkSelection((current) => {
               if (!current) return current;
-              const next = new Set([...current].filter((item) => cards.some((card) => card.id === item)));
+              const next = new Set(visibleIds.filter((item) => current.has(item)));
               if (next.has(id)) next.delete(id);
               else if (next.size < 100) next.add(id);
               return next;

@@ -132,5 +132,41 @@ test("captures the visual review in a dense, sparse, and mobile workspace", asyn
   const darkLabels = detail.getByRole("dialog", { name: "Etiquetas" });
   await expect(darkLabels).toHaveCSS("background-color", "rgb(32, 36, 52)");
   await capture("11-propriedades-escuras-mobile.png");
+
+  await page.keyboard.press("Escape");
+  await detail.getByRole("button", { name: "Fechar cartão" }).click();
+  await expect(detail).toBeHidden();
+  const filterTrigger = page
+    .getByRole("region", { name: "Kanban" })
+    .getByRole("button", { name: /^Filtros(?: \d+)?$/ });
+  const filters = page.getByRole("dialog", { name: "Filtros do quadro" });
+  await page.setViewportSize({ width: 1440, height: 980 });
+  await page.getByRole("button", { name: "Alterar tema" }).click();
+  await page.getByRole("menuitemradio", { name: "Claro" }).click();
+  await filterTrigger.click();
+  await filters.getByRole("combobox", { name: "Conclusão" }).selectOption("open");
+  await expect(page.locator(".board-result-count")).toHaveText("29 de 34 cartões");
+  await page.mouse.move(1390, 220);
+  await capture("23-filtros-kanban.png");
+  await filters.getByRole("checkbox", { name: "Anexos" }).check();
+  await filters.getByRole("checkbox", { name: "Itens de checklist pendentes" }).check();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".board-result-count")).toHaveText("1 de 34 cartões");
+  await expect(mainCard).toBeVisible();
+  await capture("24-resultado-filtros-kanban.png");
+
+  await boardNav.getByRole("button", { name: "Pesquisa", exact: true }).click();
+  await expect(page.locator(".board-result-count")).toHaveText("1 cartão");
+  await page.getByRole("button", { name: "Alterar tema" }).click();
+  await page.getByRole("menuitemradio", { name: "Escuro" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await boardNav.getByRole("button", { name: "Pesquisa", exact: true }).scrollIntoViewIfNeeded();
+  await page.getByRole("searchbox", { name: "Buscar cartões" }).fill("Entrevistar");
+  await expect(page.locator(".board-result-count")).toHaveText("1 de 1 cartão");
+  await filterTrigger.click();
+  await filters.getByRole("checkbox", { name: "Anexos" }).check();
+  await expect(page.locator(".board-result-count")).toHaveText("0 de 1 cartão");
+  await expect(filters.getByRole("button", { name: "Limpar filtros" })).toBeInViewport();
+  await capture("25-filtros-mobile-escuro.png");
   expect(failures).toEqual([]);
 });

@@ -1,6 +1,7 @@
 import type { KanbanCard, KanbanList } from "@agent-trace/contracts";
 import { CalendarDays, CalendarRange, CheckSquare, Link2, MessageSquare, Paperclip } from "lucide-react";
 import { api } from "../../lib/api";
+import { calendarDay } from "../../lib/calendar-day";
 
 export function CardCover({ card, list }: { card: KanbanCard; list: KanbanList }) {
   const cover = card.preview?.cover;
@@ -33,7 +34,6 @@ export function CardBadge({ card }: { card: KanbanCard }) {
   const summary = card.preview;
   if (!summary) return null;
   const { labels, startDate, dueDate, progress, counts } = summary;
-  const today = new Date().toLocaleDateString("sv-SE");
   return (
     <>
       {labels.length > 0 && (
@@ -52,7 +52,10 @@ export function CardBadge({ card }: { card: KanbanCard }) {
             </span>
           )}
           {dueDate && (
-            <span data-overdue={dueDate < today && !card.completed} title={`Vencimento: ${formatDate(dueDate, true)}`}>
+            <span
+              data-overdue={!card.completed && dueDate < calendarDay()}
+              title={`Vencimento: ${formatDate(dueDate, true)}`}
+            >
               <CalendarDays />
               <time dateTime={dueDate}>{formatDate(dueDate)}</time>
             </span>

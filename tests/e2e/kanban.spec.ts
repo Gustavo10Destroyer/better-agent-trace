@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Locator, Page, WebSocketRoute } from "@playwright/test";
+import { AgentTraceClient } from "../../packages/client/src/index.js";
 
 async function signIn(page: Page) {
   const dir = process.env.AGENT_TRACE_E2E_DATA_DIR!;
@@ -235,4 +236,102 @@ test("updates card order optimistically and rolls back a rejected move", async (
   await source.getByRole("textbox", { name: "Renomear lista Entrada" }).fill("A fazer");
   await source.getByRole("textbox", { name: "Renomear lista Entrada" }).press("Enter");
   await expect(page.getByRole("region", { name: "A fazer" })).toBeVisible();
+});
+
+test("combines date, content, label, and text filters and limits bulk changes to visible cards", async ({
+  page,
+  baseURL,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 10, 12));
+  const token = readFileSync(join(process.env.AGENT_TRACE_E2E_DATA_DIR!, "host-token"), "utf8").trim();
+  const api = new AgentTraceClient(baseURL!, token);
+  const { id: workspaceId } = await api.createWorkspace({ name: "Filtros do Kanban" });
+  const { id: boardId } = await api.createKanbanItem({ workspaceId, kind: "board" }, "Entregas");
+  const board = { workspaceId, boardId };
+  const { id: listId } = await api.createKanbanItem({ ...board, kind: "list" }, "Entrada");
+  const scope = { ...board, listId, kind: "card" } as const;
+  const label = await api.createDefinition(board, { kind: "label", title: "Qualidade", color: "#5874b0" });
+
+  async function createCard(title: string, dueDate: string | null) {
+    const card = await api.createKanbanItem(scope, title);
+    const address = { ...board, cardId: card.id };
+    if (!dueDate) return { ...card, address };
+    return {
+      ...(await api.changeCard(address, card.revision, { type: "dates.set", startDate: null, dueDate })),
+      address,
+    };
+  }
+  const late = await createCard("Ação de revisão", "2026-12-09");
+  const done = await createCard("Envio finalizado", "2026-12-09");
+  await api.completeCard(scope, done.id, done.revision, true);
+  await createCard("Publicação de hoje", "2026-12-10");
+  await createCard("Encontro da semana", "2026-12-17");
+  await createCard("Entrega posterior", "2026-12-18");
+  const unscheduled = await createCard("Ideia sem prazo", null);
+  const tagged = await api.changeCard(late.address, late.revision, {
+    type: "label.set",
+    labelId: label.id,
+    selected: true,
+  });
+  const noted = await api.changeCard(late.address, tagged.revision, {
+    type: "comment.create",
+    body: "Aguardando revisão.",
+    mentionIds: [],
+  });
+  await api.uploadAttachment(late.address, noted.revision, new File(["evidência"], "evidencia.txt"));
+
+  await signIn(page);
+  await page.getByRole("navigation", { name: "Workspaces" }).getByRole("button", { name: "Filtros do Kanban" }).click();
+  const lane = page.getByRole("region", { name: "Entrada" });
+  const titles = lane.locator(".kanban-card-title");
+  await expect(titles).toHaveCount(6);
+  const boardCount = page.locator(".board-result-count");
+  const trigger = page.getByRole("region", { name: "Kanban" }).getByRole("button", { name: /^Filtros(?: \d+)?$/ });
+  const filters = page.getByRole("dialog", { name: "Filtros do quadro" });
+  const due = filters.getByRole("combobox", { name: "Vencimento" });
+
+  await trigger.focus();
+  await trigger.press("Enter");
+  await expect(filters.getByRole("combobox", { name: "Conclusão" })).toBeFocused();
+  await due.selectOption("today");
+  await expect(titles).toHaveText(["Publicação de hoje"]);
+  await due.selectOption("upcoming");
+  await expect(titles).toHaveText(["Encontro da semana"]);
+  await due.selectOption("none");
+  await expect(titles).toHaveText(["Ideia sem prazo"]);
+  await due.selectOption("overdue");
+  await expect(titles).toHaveText(["Ação de revisão"]);
+  await filters.getByRole("checkbox", { name: "Comentários" }).check();
+  await filters.getByRole("checkbox", { name: "Anexos" }).check();
+  await filters.getByRole("combobox", { name: "Etiqueta" }).selectOption(label.id);
+  await expect(trigger).toHaveAccessibleName("Filtros 4");
+  await expect(boardCount).toHaveText("1 de 6 cartões");
+  await expect(lane.getByRole("button", { name: "Arrastar cartão Ação de revisão" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(filters).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  const search = page.getByRole("searchbox", { name: "Buscar cartões" });
+  await search.fill("ideia");
+  await expect(lane.getByText("Nenhum resultado")).toBeVisible();
+  await search.fill("acao");
+  await expect(titles).toHaveText(["Ação de revisão"]);
+  await search.clear();
+  await page.getByRole("button", { name: "Selecionar cartões" }).click();
+  await page.getByRole("button", { name: "Selecionar visíveis" }).click();
+  const bulk = page.getByRole("group", { name: "Ações em lote" });
+  await expect(bulk.getByRole("status")).toHaveText("1 selecionado");
+  await bulk.getByRole("button", { name: "Editar seleção" }).click();
+  const edit = page.getByRole("dialog", { name: "Editar seleção" });
+  await edit.getByRole("combobox", { name: "Ação" }).selectOption("complete");
+  await edit.getByRole("button", { name: "Aplicar a 1 cartão" }).click();
+  await expect(titles).toHaveCount(0);
+  expect((await api.card(unscheduled.address)).card.completed).toBe(false);
+
+  await trigger.click();
+  await filters.getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(filters).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(boardCount).toHaveText("6 cartões");
+  await expect(titles).toHaveCount(6);
 });
