@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { DescriptionDocument } from "@agent-trace/contracts";
+import { descriptionText } from "@agent-trace/editor";
 import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -40,6 +42,9 @@ export function openDatabase(dataDir: string) {
         .normalize("NFD")
         .replace(/\p{Diacritic}/gu, "")
         .toLowerCase(),
+    );
+    sqlite.function("description_text", { deterministic: true }, (value: string | null) =>
+      value === null ? "" : descriptionText(JSON.parse(value) as DescriptionDocument),
     );
     sqlite.pragma("journal_mode = WAL");
     const migrations = readMigrationFiles({ migrationsFolder });

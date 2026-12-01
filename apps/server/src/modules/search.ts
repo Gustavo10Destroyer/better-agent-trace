@@ -58,8 +58,8 @@ export class Search {
         SELECT c.id, c."workspaceId", c.title, 'card', b.id, b.title, l.id, c.archived OR l.archived OR b.archived,
                c.completed, (
                  EXISTS (
-                   SELECT 1 FROM card_profiles p, json_tree(p.description, '$.document') t
-                   WHERE p."cardId" = c.id AND t.key = 'text' AND t.type = 'text' AND instr(fold_text(t.value), ${term}) > 0
+                   SELECT 1 FROM card_profiles p
+                   WHERE p."cardId" = c.id AND instr(fold_text(description_text(p.description)), ${term}) > 0
                  ) OR EXISTS (
                    SELECT 1 FROM card_comments cm
                    WHERE cm."cardId" = c.id AND cm."archivedAt" IS NULL AND instr(fold_text(cm.body), ${term}) > 0

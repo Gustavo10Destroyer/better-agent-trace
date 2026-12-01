@@ -22,7 +22,7 @@ it("finds text and titles across the requested scope with stable pagination and 
     const address = { workspaceId, boardId: board.id, cardId: card.id };
     await api.changeCard(address, card.revision, {
       type: "description.set",
-      value: { format: "markdown", markdown: "## Avaliação da hipótese" },
+      value: { format: "markdown", markdown: "## Avaliação da **hipótese**" },
     });
     const trace = await api.createTrace(workspaceId, {
       title: "Avaliação",
@@ -41,6 +41,7 @@ it("finds text and titles across the requested scope with stable pagination and 
       card.id,
     ]);
     expect((await api.search({ q: "avaliacao" })).items).toHaveLength(3);
+    expect((await api.search({ q: "avaliacao da hipotese", workspaceId })).items[0]?.id).toBe(card.id);
     expect((await api.search({ q: "%", workspaceId })).items).toEqual([]);
     await expect(api.search({ q: "revisao", boardId: board.id })).rejects.toMatchObject({ status: 400 });
     await api.archiveKanbanItem({ workspaceId, boardId: board.id, kind: "list" }, lane.id, lane.revision, true);

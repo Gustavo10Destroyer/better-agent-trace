@@ -195,6 +195,14 @@ export function descriptionMarkdown(value: DescriptionDocument) {
   return markdown.serialize(value.document);
 }
 
+export function descriptionText(value: DescriptionDocument) {
+  const node = schema.nodeFromJSON(value.document);
+  return node.textBetween(0, node.content.size, " ", (leaf) => {
+    if (leaf.type.name === "hardBreak") return " ";
+    return typeof leaf.attrs.alt === "string" ? leaf.attrs.alt : "";
+  });
+}
+
 export function publishDescription(input: DescriptionInput): DescriptionDocument {
   try {
     let node: Node;
