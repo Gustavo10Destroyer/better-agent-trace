@@ -6,6 +6,8 @@ import type { WorkspaceStreamMessage } from "@agent-trace/contracts";
 import { WebSocket } from "ws";
 import type { RawData } from "ws";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { AgentTraceClient } from "../../../packages/client/src/index.js";
+import type { WorkspaceConnection } from "../../../packages/client/src/index.js";
 import { createApp } from "../src/app.js";
 import { readHostToken } from "../src/infra/database.js";
 
@@ -134,4 +136,63 @@ it("requires a credential and an allowed browser origin and resets a cursor ahea
   const reset = receive(socket, (frame) => frame.type === "reset");
   socket.send(JSON.stringify({ type: "subscribe", after: 999, token }));
   expect(await reset).toEqual([{ type: "reset", sequence: 1 }]);
+});
+
+it("exposes paginated REST history for the same committed events delivered over the stream", async () => {
+  const client = new AgentTraceClient(`http://${host}`, token);
+  const a = await client.createWorkspace({ name: "Audit" });
+  const b = await client.createWorkspace({ name: "Another workspace" });
+  const scope = { workspaceId: a.id, kind: "board" } as const;
+  const snapshot = await client.kanbanSnapshot(a.id);
+  const first = await client.createKanbanItem(scope, "First");
+  const second = await client.createKanbanItem(scope, "Second");
+  await client.createKanbanItem({ ...scope, workspaceId: b.id }, "Different scope");
+  const socket = await ws(`/workspaces/${a.id}`);
+  const replay = events(await start(socket, snapshot.sequence));
+  expect(replay.map(({ entityId }) => entityId)).toEqual([first.id, second.id]);
+
+  const query = { type: "board.created", actorId: replay[0]!.actorId, limit: 1 };
+  const page = await client.workspaceHistory(a.id, query);
+  const next = await client.workspaceHistory(a.id, { ...query, before: page.nextCursor! });
+  expect(page.items.map(({ eventId }) => eventId)).toEqual([replay[1]!.eventId]);
+  expect(next.items.map(({ eventId }) => eventId)).toEqual([replay[0]!.eventId]);
+  expect(page.items[0]).not.toHaveProperty("payload");
+  expect(next.nextCursor).toBeNull();
+  expect(await client.workspaceEvent(a.id, replay[0]!.eventId)).toEqual(replay[0]);
+  await expect(client.workspaceEvent(b.id, replay[0]!.eventId)).rejects.toMatchObject({ status: 404 });
+});
+
+it("resynchronizes from REST if the event consumer fails to apply a batch", async () => {
+  const client = new AgentTraceClient(`http://${host}`, token);
+  const workspace = await client.createWorkspace({ name: "Recover the consumer" });
+  const scope = { workspaceId: workspace.id, kind: "board" } as const;
+  const { sequence } = await client.kanbanSnapshot(workspace.id);
+  const states: WorkspaceConnection[] = [];
+  const delivered: string[] = [];
+  const recovered: string[] = [];
+  let attempts = 0;
+  const stop = client.watchWorkspace(workspace.id, {
+    after: sequence,
+    onEvents: (batch) => {
+      if (++attempts === 1) throw new Error("The consumer failed to apply the first batch.");
+      delivered.push(...batch.map(({ entityId }) => entityId));
+    },
+    onReset: async () => {
+      const snapshot = await client.kanbanSnapshot(workspace.id);
+      recovered.push(...snapshot.boards.map(({ id }) => id));
+      return snapshot.sequence;
+    },
+    onState: (state) => states.push(state),
+  });
+  try {
+    await expect.poll(() => states.at(-1)).toBe("live");
+    const first = await client.createKanbanItem(scope, "Requires a reset");
+    await expect.poll(() => recovered).toEqual([first.id]);
+    await expect.poll(() => states.filter((state) => state === "live")).toHaveLength(2);
+    expect(states).toContain("resetting");
+    const second = await client.createKanbanItem(scope, "After reset");
+    await expect.poll(() => delivered).toEqual([second.id]);
+  } finally {
+    stop();
+  }
 });

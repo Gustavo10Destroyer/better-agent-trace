@@ -109,6 +109,12 @@ export function watchWorkspaceEvents(
       }
       const last = next.at(-1);
       if (last) {
+        try {
+          options.onEvents(next);
+        } catch {
+          reset(connection);
+          return;
+        }
         for (const id of batchIds) seen.add(id);
         while (seen.size > 512) {
           const first = seen.values().next().value;
@@ -116,7 +122,6 @@ export function watchWorkspaceEvents(
           seen.delete(first);
         }
         sequence = last.sequence;
-        options.onEvents(next);
       }
     });
 
