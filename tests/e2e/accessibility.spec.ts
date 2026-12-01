@@ -23,6 +23,21 @@ async function scan(page: Page) {
   })) as AxeResults;
 }
 
+async function expectSidebarLayout(page: Page) {
+  const metrics = await page.locator(".sidebar").evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const row = element.querySelector('.workspace-links button[aria-current="page"]')?.getBoundingClientRect();
+    return {
+      overflow: element.scrollWidth - element.clientWidth,
+      left: row ? row.left - bounds.left : null,
+      right: row ? bounds.right - row.right : null,
+    };
+  });
+  expect(metrics.overflow, "sidebar horizontal overflow").toBeLessThanOrEqual(1);
+  expect(metrics.left, "sidebar active workspace").not.toBeNull();
+  expect(Math.abs((metrics.left ?? 0) - (metrics.right ?? 0)), "balanced sidebar gutters").toBeLessThanOrEqual(2);
+}
+
 async function expectAccessible(page: Page, name: string) {
   const results = await scan(page);
   const violations = results.violations.map((violation) => ({
@@ -66,6 +81,7 @@ test("keeps the main flows keyboard and screen reader accessible", async ({ page
     .click();
   await expect(page.getByRole("heading", { name: demo.boardTitle })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Sincronizado" })).toBeVisible();
+  await expectSidebarLayout(page);
   await expectAccessible(page, "kanban light");
 
   const filterTrigger = page.getByRole("region", { name: "Kanban" }).getByRole("button", { name: /^Filtros/ });
@@ -184,6 +200,12 @@ test("keeps the main flows keyboard and screen reader accessible", async ({ page
   await page.keyboard.press("Escape");
   await expect(detail).toBeHidden();
 
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expectSidebarLayout(page);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+  ).toBeLessThanOrEqual(0);
+
   await page.setViewportSize({ width: 390, height: 844 });
   await expectAccessible(page, "kanban mobile dark");
   for (const target of [".card-completion", ".card-quick-actions .icon-button", ".card-quick-actions .drag-handle"]) {
@@ -196,6 +218,7 @@ test("keeps the main flows keyboard and screen reader accessible", async ({ page
   await openNavigation.click();
   await expect(openNavigation).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("button", { name: "Fechar menu" })).toBeFocused();
+  await expectSidebarLayout(page);
   await capture("27-gaveta-mobile-escura.png");
   await expect(page.locator("main#main-content")).toHaveAttribute("inert", "");
   await expectAccessible(page, "mobile navigation");

@@ -195,6 +195,7 @@ export function WorkspaceShell({
               <li key={item.id}>
                 <button
                   type="button"
+                  title={item.name}
                   aria-current={!creating && selectedId === item.id ? "page" : undefined}
                   onClick={() => show(item.id, filter)}
                 >
