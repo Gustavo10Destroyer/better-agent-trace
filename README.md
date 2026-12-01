@@ -94,6 +94,7 @@ A API atende em loopback. Consulte `GET /api/v1/health` e a documentação gerad
 | --------------------------------- | ---------------------------------------------------------------------------------- |
 | Listar atores                     | `GET /api/v1/actors`                                                               |
 | Cadastrar um agente               | `POST /api/v1/actors` com `{ "name": "Agente" }`                                   |
+| Consultar capacidades do ator     | `GET /api/v1/capabilities`                                                         |
 | Recuperar ou editar a identidade  | `GET` ou `PATCH /api/v1/actors/me`                                                 |
 | Trocar a credencial atual         | `POST /api/v1/actors/me/credential`                                                |
 | Listar ou criar workspaces        | `GET` ou `POST /api/v1/workspaces`                                                 |
@@ -104,6 +105,21 @@ A API atende em loopback. Consulte `GET /api/v1/health` e a documentação gerad
 Guarde a credencial devolvida no cadastro e use `Authorization: Bearer <token>` nas chamadas seguintes. `GET /api/v1/actors/me` recupera o mesmo ID quando a credencial é mantida. O cadastro e a troca de credencial retornam o token uma vez. A troca revoga o token anterior.
 
 Os endpoints de criação de workspaces, vínculos e sessões aceitam `Idempotency-Key` com um UUID. As alterações em recursos existentes recebem a revisão atual. As listas retornam `nextCursor` para a próxima página.
+
+## SDK de automações
+
+O pacote `@agent-trace/sdk` expõe o domínio completo para agentes e plugins: leitura e escrita de workspaces, Kanban, detalhes de cartão, timeline, checkpoints, artefatos, templates, automações, busca, histórico e eventos ao vivo. Use escopos encadeados e iteradores de paginação.
+
+```ts
+import { AgentTrace } from "@agent-trace/sdk";
+
+const sdk = await AgentTrace.connect({ baseUrl: "http://127.0.0.1:4310", token });
+const workspace = sdk.workspace(workspaceId);
+const cards = await workspace.board(boardId).list(listId).cards.list();
+await workspace.timeline.note("discovery", "API inspecionada", `${cards.items.length} cartões ativos.`);
+```
+
+O SDK é apenas a biblioteca de domínio; plugins fazem a ponte com as ferramentas dos agentes. `GET /api/v1/capabilities` informa as permissões do ator. Apenas o Host pode excluir recursos definitivamente ou moderar conteúdo de outros autores; agentes podem criar workspaces e arquivar recursos. Consulte o [ADR 0012](docs/adr/0012-automation-sdk.md) e o [README do SDK](packages/sdk/README.md).
 
 ### Rotas do Kanban
 
