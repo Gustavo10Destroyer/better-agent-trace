@@ -119,7 +119,7 @@ async function coverImage(page: Page) {
   }
 }
 
-export async function seedVisualWorkspace(page: Page) {
+export async function seedVisualWorkspace(page: Page, workspaceName = "Atlas Studio") {
   const token = readFileSync(join(process.env.AGENT_TRACE_E2E_DATA_DIR!, "host-token"), "utf8").trim();
   async function send<T>(path: string, method = "GET", data?: object, credential = token): Promise<T> {
     const response = await page.request.fetch(`/api/v1${path}`, {
@@ -138,7 +138,7 @@ export async function seedVisualWorkspace(page: Page) {
   await create("/workspaces", { name: "Laboratório" });
   await create("/workspaces", { name: "Estúdio" });
   const workspace = await create("/workspaces", {
-    name: "Atlas Studio",
+    name: workspaceName,
     description: "Interface, documentação e planejamento do produto.",
   });
   const workspaces = `/workspaces/${workspace.id}`;
@@ -279,7 +279,7 @@ export async function seedVisualWorkspace(page: Page) {
   );
   return {
     token,
-    workspaceName: "Atlas Studio",
+    workspaceName,
     boardTitle: "Lançamento · Produto",
     cardTitle: "Consolidar o design system",
   };
