@@ -8,6 +8,8 @@ import { eventsAfter, latestSequence } from "../modules/events.js";
 import { getWorkspace } from "../modules/workspaces.js";
 
 const batchSize = 128;
+const maxBatchesPerPublish = 16;
+const publishBudgetMs = 25;
 
 export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access: LocalAccess) {
   type Peer = { actor: EventActor; sendPresence: ((agents: EventActor[]) => void) | null };
@@ -102,17 +104,30 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
             if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 256 * 1024) return;
             try {
               flushPresence();
-              const events = eventsAfter(db, workspaceId, sequence, batchSize);
-              if (events.some((event, index) => event.sequence !== sequence + index + 1)) {
-                reset();
-                return;
-              }
-              const last = events.at(-1);
-              if (last) {
+              const deadline = Date.now() + publishBudgetMs;
+              let caughtUp = false;
+              let batches = 0;
+              while (batches < maxBatchesPerPublish && Date.now() <= deadline) {
+                const events = eventsAfter(db, workspaceId, sequence, batchSize);
+                if (events.some((event, index) => event.sequence !== sequence + index + 1)) {
+                  reset();
+                  return;
+                }
+                const last = events.at(-1);
+                if (!last) {
+                  caughtUp = true;
+                  break;
+                }
                 send({ type: "events", events });
                 sequence = last.sequence;
+                batches += 1;
+                if (events.length < batchSize) {
+                  caughtUp = true;
+                  break;
+                }
+                if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 256 * 1024) break;
               }
-              if (!ready && events.length < batchSize) {
+              if (!ready && caughtUp) {
                 ready = true;
                 send({ type: "ready", sequence });
               }

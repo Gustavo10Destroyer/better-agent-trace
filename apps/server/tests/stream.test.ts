@@ -72,6 +72,26 @@ function receive(socket: WebSocket, until: (message: WorkspaceStreamMessage) => 
   });
 }
 
+function receiveTimed(socket: WebSocket, until: (message: WorkspaceStreamMessage) => boolean) {
+  return new Promise<{ at: number; frame: WorkspaceStreamMessage }[]>((resolve, reject) => {
+    const frames: { at: number; frame: WorkspaceStreamMessage }[] = [];
+    function onClose() {
+      socket.off("message", onMessage);
+      reject(new Error("Stream closed before the expected message."));
+    }
+    function onMessage(raw: RawData) {
+      const frame = workspaceStreamMessageSchema.parse(JSON.parse(raw.toString()));
+      frames.push({ at: performance.now(), frame });
+      if (!until(frame)) return;
+      socket.off("message", onMessage);
+      socket.off("close", onClose);
+      resolve(frames);
+    }
+    socket.on("message", onMessage);
+    socket.once("close", onClose);
+  });
+}
+
 function start(socket: WebSocket, after: number, credential = token) {
   const ready = receive(socket, (frame) => frame.type === "ready");
   socket.send(JSON.stringify({ type: "subscribe", after, token: credential }));
@@ -120,6 +140,31 @@ it("sends committed workspace events to two subscribers and replays intervening 
   expect(replayed.map((entry) => entry.type)).toEqual(["list.created", "list.created", "card.created", "card.moved"]);
   expect(replayed[3]).toMatchObject({ entityId: card.id, payload: { fromParentId: todo.id, parentId: done.id } });
   expect(new Set(replayed.map((entry) => entry.eventId)).size).toBe(replayed.length);
+});
+
+it("drains a replay backlog larger than one batch without waiting for the polling interval", async () => {
+  const workspace = await post("/workspaces", { name: "Replay" });
+  const path = `/workspaces/${workspace.id}`;
+  const board = await post(`${path}/boards`, { title: "Backlog" });
+  const list = await post(`${path}/boards/${board.id}/lists`, { title: "Cards" });
+  const snapshot = await app.inject({
+    url: `/api/v1${path}/kanban`,
+    headers: { host, authorization: `Bearer ${token}` },
+  });
+  const { sequence } = kanbanSnapshotSchema.parse(snapshot.json());
+  for (let index = 0; index < 140; index += 1) {
+    await post(`${path}/boards/${board.id}/lists/${list.id}/cards`, { title: `Card ${index}` });
+  }
+
+  const socket = await ws(path);
+  const timed = receiveTimed(socket, (frame) => frame.type === "ready");
+  socket.send(JSON.stringify({ type: "subscribe", after: sequence, token }));
+  const frames = await timed;
+  const replayed = events(frames.map(({ frame }) => frame));
+  const firstEvent = frames.find(({ frame }) => frame.type === "events");
+  expect(replayed).toHaveLength(140);
+  expect(frames.at(-1)!.frame).toEqual({ type: "ready", sequence: sequence + 140 });
+  expect(frames.at(-1)!.at - firstEvent!.at).toBeLessThan(100);
 });
 
 it("requires a credential and an allowed browser origin and resets a cursor ahead of the snapshot", async () => {
