@@ -795,6 +795,8 @@
   margin-inline-start: auto;
 }
 .card-select {
+  position: relative;
+  z-index: 2;
   flex: none;
   cursor: pointer;
   accent-color: var(--accent);
