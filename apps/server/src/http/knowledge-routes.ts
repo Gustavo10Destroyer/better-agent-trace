@@ -12,7 +12,10 @@ import {
   createCheckpointSchema,
   createTraceSchema,
   editTraceSchema,
+  eventEnvelopeSchema,
   workspaceCursorSchema,
+  workspaceHistoryPageSchema,
+  workspaceHistoryQuerySchema,
   referencePageQuerySchema,
   referencePageSchema,
   resourceIdSchema,
@@ -26,7 +29,8 @@ import {
 import type { Knowledge } from "../modules/knowledge.js";
 import type { KnowledgeReferences } from "../modules/knowledge-references.js";
 import type { AgentTraceDb } from "../infra/database.js";
-import { latestSequence } from "../modules/events.js";
+import { DomainError } from "../modules/errors.js";
+import { latestSequence, workspaceEvent, workspaceHistory } from "../modules/events.js";
 import { getWorkspace } from "../modules/workspaces.js";
 import { idempotencyHeaders } from "./card-detail-routes.js";
 import type { LocalAccess, LocalApp } from "./local-access.js";
@@ -54,6 +58,29 @@ export function registerKnowledgeRoutes(
       return { sequence: latestSequence(db, req.params.workspaceId) };
     },
   );
+
+  app.get(
+    `${root}/history`,
+    {
+      schema: {
+        params: workspace,
+        querystring: workspaceHistoryQuerySchema,
+        response: response(workspaceHistoryPageSchema),
+      },
+    },
+    async (req) => {
+      auth(req);
+      getWorkspace(db, req.params.workspaceId);
+      return workspaceHistory(db, req.params.workspaceId, req.query);
+    },
+  );
+  app.get(`${root}/history/:id`, { schema: { params: item, response: response(eventEnvelopeSchema) } }, async (req) => {
+    auth(req);
+    getWorkspace(db, req.params.workspaceId);
+    const event = workspaceEvent(db, req.params.workspaceId, req.params.id);
+    if (!event) throw new DomainError(404, "EVENT_NOT_FOUND", "The event was not found in this workspace.");
+    return event;
+  });
 
   const timeline = `${root}/timeline`;
   app.get(

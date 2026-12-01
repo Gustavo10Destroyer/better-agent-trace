@@ -28,3 +28,4 @@ export const healthSchema = z.object({ status: z.literal("ok") });
 export type ApiError = z.infer<typeof apiErrorSchema>;
 export type Health = z.infer<typeof healthSchema>;
 export * from "./automations.js";
+export * from "./card-resources.js";

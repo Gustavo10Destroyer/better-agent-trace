@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, lt } from "drizzle-orm";
 import { DescriptionError, descriptionMarkdown, publishDescription } from "@agent-trace/editor";
-import { cardDetailsSchema, cardSchema } from "@agent-trace/contracts";
-import type { Actor, CardAddress, CardCommand } from "@agent-trace/contracts";
+import { cardDetailsSchema, cardExpansionSchema, cardSchema } from "@agent-trace/contracts";
+import type { Actor, CardAddress, CardCommand, CardProjection, CardProjectionQuery } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import {
   actors,
@@ -174,102 +174,135 @@ function applyCardCommand(tx: DbTransaction, address: CardAddress, actor: Actor,
   }
 }
 
+function readChecklists(tx: DbTransaction, cardId: string) {
+  const checklists = tx
+    .select()
+    .from(cardChecklists)
+    .where(eq(cardChecklists.cardId, cardId))
+    .orderBy(asc(cardChecklists.createdAt), asc(cardChecklists.id))
+    .all();
+  const items = group(
+    tx
+      .select({ item: checklistItems })
+      .from(checklistItems)
+      .innerJoin(cardChecklists, eq(checklistItems.checklistId, cardChecklists.id))
+      .where(eq(cardChecklists.cardId, cardId))
+      .orderBy(asc(checklistItems.rank), asc(checklistItems.id))
+      .all()
+      .map(({ item }) => item),
+    (item) => item.checklistId,
+  );
+  return checklists.map((list) => ({ ...list, items: items.get(list.id) ?? [] }));
+}
+
+export function readComments(tx: DbTransaction, cardId: string, commentId?: string) {
+  const scope = and(eq(cardComments.cardId, cardId), commentId ? eq(cardComments.id, commentId) : undefined);
+  const comments = tx
+    .select({ comment: cardComments, actorName: actors.name })
+    .from(cardComments)
+    .innerJoin(actors, eq(cardComments.actorId, actors.id))
+    .where(scope)
+    .orderBy(asc(cardComments.createdAt), asc(cardComments.id))
+    .all();
+  const mentions = group(
+    tx
+      .select({ commentId: commentMentions.commentId, actorId: commentMentions.actorId, name: actors.name })
+      .from(commentMentions)
+      .innerJoin(cardComments, eq(cardComments.id, commentMentions.commentId))
+      .innerJoin(actors, eq(commentMentions.actorId, actors.id))
+      .where(scope)
+      .orderBy(asc(commentMentions.actorId))
+      .all(),
+    (item) => item.commentId,
+  );
+  return comments.map(({ comment, actorName }) => ({
+    ...comment,
+    actorName,
+    mentionIds: (mentions.get(comment.id) ?? []).map(({ actorId }) => actorId),
+    mentions: (mentions.get(comment.id) ?? []).map(({ actorId, name }) => ({ id: actorId, name })),
+  }));
+}
+
 export class CardDetailService {
   constructor(private readonly db: AgentTraceDb) {}
 
   get(address: CardAddress) {
+    return cardDetailsSchema.parse(this.project(address, { view: "full" }));
+  }
+
+  project(address: CardAddress, { include, view = "compact" }: CardProjectionQuery) {
+    const selected = new Set(view === "full" ? cardExpansionSchema.options : include?.split(","));
     return this.db.transaction((tx) => {
       const { cardId } = address;
       const card = requireCard(tx, address);
-      const settings = profile(tx, cardId);
-      const checklists = tx
-        .select()
-        .from(cardChecklists)
-        .where(eq(cardChecklists.cardId, cardId))
-        .orderBy(asc(cardChecklists.createdAt), asc(cardChecklists.id))
-        .all();
-      const items = group(
-        tx
-          .select({ item: checklistItems })
-          .from(checklistItems)
-          .innerJoin(cardChecklists, eq(checklistItems.checklistId, cardChecklists.id))
-          .where(eq(cardChecklists.cardId, cardId))
-          .orderBy(asc(checklistItems.rank), asc(checklistItems.id))
-          .all()
-          .map(({ item }) => item),
-        (item) => item.checklistId,
-      );
-      const comments = tx
-        .select({ comment: cardComments, actorName: actors.name })
-        .from(cardComments)
-        .innerJoin(actors, eq(cardComments.actorId, actors.id))
-        .where(eq(cardComments.cardId, cardId))
-        .orderBy(asc(cardComments.createdAt), asc(cardComments.id))
-        .all();
-      const mentions = group(
-        tx
-          .select({ commentId: commentMentions.commentId, actorId: commentMentions.actorId, name: actors.name })
-          .from(commentMentions)
-          .innerJoin(cardComments, eq(cardComments.id, commentMentions.commentId))
-          .innerJoin(actors, eq(commentMentions.actorId, actors.id))
-          .where(eq(cardComments.cardId, cardId))
-          .orderBy(asc(commentMentions.actorId))
-          .all(),
-        (item) => item.commentId,
-      );
-      const dependencies = tx
-        .select({ dependency: cardDependencies, targetTitle: kanbanItems.title })
-        .from(cardDependencies)
-        .innerJoin(kanbanItems, eq(cardDependencies.targetId, kanbanItems.id))
-        .where(eq(cardDependencies.cardId, cardId))
-        .orderBy(asc(cardDependencies.createdAt), asc(cardDependencies.id))
-        .all();
-
-      return cardDetailsSchema.parse({
+      const description = selected.has("description");
+      const content = description ? profile(tx, cardId) : undefined;
+      const settings = description
+        ? content
+        : tx
+            .select({ startDate: cardProfiles.startDate, dueDate: cardProfiles.dueDate, cover: cardProfiles.cover })
+            .from(cardProfiles)
+            .where(eq(cardProfiles.cardId, cardId))
+            .get();
+      const result: CardProjection = {
         card,
-        description: settings?.description
-          ? { ...settings.description, markdown: descriptionMarkdown(settings.description) }
-          : null,
         startDate: settings?.startDate ?? null,
         dueDate: settings?.dueDate ?? null,
         cover: settings?.cover ?? null,
-        labelIds: tx
+      };
+      if (description) {
+        const stored = content?.description;
+        result.description = stored ? { ...stored, markdown: descriptionMarkdown(stored) } : null;
+      }
+      if (selected.has("labels")) {
+        result.labelIds = tx
           .select({ id: cardLabels.labelId })
           .from(cardLabels)
           .where(eq(cardLabels.cardId, cardId))
           .all()
-          .map(({ id }) => id),
-        fields: Object.fromEntries(
+          .map(({ id }) => id);
+      }
+      if (selected.has("fields")) {
+        result.fields = Object.fromEntries(
           tx
             .select({ id: cardFields.fieldId, value: cardFields.value })
             .from(cardFields)
             .where(eq(cardFields.cardId, cardId))
             .all()
             .map(({ id, value }) => [id, value]),
-        ),
-        checklists: checklists.map((list) => ({ ...list, items: items.get(list.id) ?? [] })),
-        comments: comments.map(({ comment, actorName }) => ({
-          ...comment,
-          actorName,
-          mentionIds: (mentions.get(comment.id) ?? []).map(({ actorId }) => actorId),
-          mentions: (mentions.get(comment.id) ?? []).map(({ actorId, name }) => ({ id: actorId, name })),
-        })),
-        dependencies: dependencies.map(({ dependency, targetTitle }) => ({ ...dependency, targetTitle })),
-        artifacts: tx
+        );
+      }
+      if (selected.has("checklists")) result.checklists = readChecklists(tx, cardId);
+      if (selected.has("comments")) result.comments = readComments(tx, cardId);
+      if (selected.has("dependencies")) {
+        result.dependencies = tx
+          .select({ dependency: cardDependencies, targetTitle: kanbanItems.title })
+          .from(cardDependencies)
+          .innerJoin(kanbanItems, eq(cardDependencies.targetId, kanbanItems.id))
+          .where(eq(cardDependencies.cardId, cardId))
+          .orderBy(asc(cardDependencies.createdAt), asc(cardDependencies.id))
+          .all()
+          .map(({ dependency, targetTitle }) => ({ ...dependency, targetTitle }));
+      }
+      if (selected.has("artifacts")) {
+        result.artifacts = tx
           .select({ id: artifacts.id, title: artifacts.title })
           .from(cardArtifacts)
           .innerJoin(artifacts, eq(artifacts.id, cardArtifacts.artifactId))
           .where(eq(cardArtifacts.cardId, cardId))
           .orderBy(asc(artifacts.createdAt), asc(artifacts.id))
           .all()
-          .map((row) => ({ ...row, kind: "artifact", archived: false })),
-        attachments: tx
+          .map((row) => ({ ...row, kind: "artifact", archived: false }));
+      }
+      if (selected.has("attachments")) {
+        result.attachments = tx
           .select()
           .from(cardAttachments)
           .where(eq(cardAttachments.cardId, cardId))
           .orderBy(asc(cardAttachments.createdAt), asc(cardAttachments.id))
-          .all(),
-      });
+          .all();
+      }
+      return result;
     });
   }
 

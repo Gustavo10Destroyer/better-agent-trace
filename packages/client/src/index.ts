@@ -5,6 +5,7 @@ import {
   apiErrorSchema,
   artifactPageSchema,
   artifactSchema,
+  attachmentSchema,
   attachmentUploadSchema,
   automationPageSchema,
   automationRunPageSchema,
@@ -13,13 +14,26 @@ import {
   browserLogoutSchema,
   bulkCardsResultSchema,
   cardActivityPageSchema,
+  cardAttachmentPageSchema,
+  cardCommentPageSchema,
+  cardCommentSchema,
+  cardDependencyPageSchema,
+  cardDependencySchema,
   cardDetailsSchema,
+  cardFieldSchema,
+  cardProjectionSchema,
   cardSchema,
   catalogEntrySchema,
+  catalogPageSchema,
   catalogSchema,
   checkpointPageSchema,
   checkpointSchema,
+  checklistItemSchema,
+  checklistItemsPageSchema,
+  checklistPageSchema,
+  checklistSummarySchema,
   directoryBindingSchema,
+  eventEnvelopeSchema,
   healthSchema,
   kanbanItemSchema,
   kanbanPageSchema,
@@ -35,6 +49,7 @@ import {
   traceRevisionPageSchema,
   traceSchema,
   workspaceCursorSchema,
+  workspaceHistoryPageSchema,
   workspacePageSchema,
   workspaceSchema,
 } from "@agent-trace/contracts";
@@ -47,6 +62,8 @@ import type {
   BulkCardsInput,
   CardAddress,
   CardCommand,
+  CardProjectionQuery,
+  CardResourcesQuery,
   CatalogInput,
   CheckpointPageQuery,
   CreateArtifact,
@@ -69,6 +86,7 @@ import type {
   TemplatePageQuery,
   TracePageQuery,
   UseTemplate,
+  WorkspaceHistoryQuery,
   WorkspacePageQuery,
 } from "@agent-trace/contracts";
 
@@ -177,6 +195,91 @@ export class AgentTraceClient {
 
   cardDetails(address: CardAddress, signal?: AbortSignal) {
     return this.request(`${cardDetailsPath(address)}/details`, cardDetailsSchema, { signal });
+  }
+
+  card(address: CardAddress, query: CardProjectionQuery = {}, signal?: AbortSignal) {
+    return this.request(cardDetailsPath(address), cardProjectionSchema, { query, signal });
+  }
+
+  cardChecklists(address: CardAddress, query: CardResourcesQuery = {}, signal?: AbortSignal) {
+    return this.request(`${cardDetailsPath(address)}/checklists`, checklistPageSchema, { query, signal });
+  }
+
+  cardChecklist(address: CardAddress, id: string, signal?: AbortSignal) {
+    return this.request(`${cardDetailsPath(address)}/checklists/${encodeURIComponent(id)}`, checklistSummarySchema, {
+      signal,
+    });
+  }
+
+  checklistItems(address: CardAddress, checklistId: string, query: CardResourcesQuery = {}, signal?: AbortSignal) {
+    const path = `${cardDetailsPath(address)}/checklists/${encodeURIComponent(checklistId)}/items`;
+    return this.request(path, checklistItemsPageSchema, { query, signal });
+  }
+
+  checklistItem(address: CardAddress, checklistId: string, itemId: string, signal?: AbortSignal) {
+    const path = `${cardDetailsPath(address)}/checklists/${encodeURIComponent(checklistId)}/items/${encodeURIComponent(itemId)}`;
+    return this.request(path, checklistItemSchema, { signal });
+  }
+
+  cardComments(address: CardAddress, query: CardResourcesQuery = {}, signal?: AbortSignal) {
+    return this.request(`${cardDetailsPath(address)}/comments`, cardCommentPageSchema, { query, signal });
+  }
+
+  cardComment(address: CardAddress, id: string, signal?: AbortSignal) {
+    return this.request(`${cardDetailsPath(address)}/comments/${encodeURIComponent(id)}`, cardCommentSchema, {
+      signal,
+    });
+  }
+
+  cardDependencies(address: CardAddress, query: CardResourcesQuery = {}, signal?: AbortSignal) {
+    return this.request(`${cardDetailsPath(address)}/dependencies`, cardDependencyPageSchema, { query, signal });
+  }
+
+  cardDependency(address: CardAddress, id: string, signal?: AbortSignal) {
+    return this.request(`${cardDetailsPath(address)}/dependencies/${encodeURIComponent(id)}`, cardDependencySchema, {
+      signal,
+    });
+  }
+
+  cardAttachments(address: CardAddress, query: CardResourcesQuery = {}, signal?: AbortSignal) {
+    return this.request(`${cardDetailsPath(address)}/attachments`, cardAttachmentPageSchema, { query, signal });
+  }
+
+  cardAttachment(address: CardAddress, id: string, signal?: AbortSignal) {
+    return this.request(
+      `${cardDetailsPath(address)}/attachments/${encodeURIComponent(id)}/metadata`,
+      attachmentSchema,
+      { signal },
+    );
+  }
+
+  definitions(
+    address: BoardAddress | CardAddress,
+    kind: "labels" | "fields",
+    query: CardResourcesQuery = {},
+    signal?: AbortSignal,
+  ) {
+    const base = "cardId" in address ? cardDetailsPath(address) : boardPath(address);
+    return this.request(`${base}/${kind}`, catalogPageSchema, { query, signal });
+  }
+
+  definition(
+    address: CardAddress,
+    kind: "fields",
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<ReturnType<typeof cardFieldSchema.parse>>;
+  definition(
+    address: BoardAddress | CardAddress,
+    kind: "labels" | "fields",
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<ReturnType<typeof catalogEntrySchema.parse>>;
+  definition(address: BoardAddress | CardAddress, kind: "labels" | "fields", id: string, signal?: AbortSignal) {
+    const base = "cardId" in address ? cardDetailsPath(address) : boardPath(address);
+    const path = `${base}/${kind}/${encodeURIComponent(id)}`;
+    if ("cardId" in address && kind === "fields") return this.request(path, cardFieldSchema, { signal });
+    return this.request(path, catalogEntrySchema, { signal });
   }
 
   cardActivity(address: CardAddress, before?: number, signal?: AbortSignal) {
@@ -346,6 +449,16 @@ export class AgentTraceClient {
 
   workspaceCursor(workspaceId: string, signal?: AbortSignal) {
     return this.request(`${workspacePath(workspaceId)}/events/cursor`, workspaceCursorSchema, { signal });
+  }
+
+  workspaceHistory(workspaceId: string, query: WorkspaceHistoryQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/history`, workspaceHistoryPageSchema, { query, signal });
+  }
+
+  workspaceEvent(workspaceId: string, id: string, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/history/${encodeURIComponent(id)}`, eventEnvelopeSchema, {
+      signal,
+    });
   }
 
   traces(workspaceId: string, query: TracePageQuery = {}, signal?: AbortSignal) {

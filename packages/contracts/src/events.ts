@@ -21,6 +21,19 @@ export const eventEnvelopeSchema = z.object({
   payload: z.record(z.string(), z.json()),
 });
 
+export const workspaceHistoryQuerySchema = z.object({
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  actorId: resourceIdSchema.optional(),
+  entityId: resourceIdSchema.optional(),
+  sessionId: resourceIdSchema.optional(),
+  type: z.string().trim().min(1).max(100).optional(),
+});
+export const workspaceHistoryPageSchema = z.object({
+  items: z.array(eventEnvelopeSchema.omit({ payload: true })),
+  nextCursor: eventCursorSchema.positive().nullable(),
+});
+
 export const workspaceSubscriptionSchema = z.strictObject({
   type: z.literal("subscribe"),
   after: eventCursorSchema,
@@ -38,3 +51,4 @@ export const workspaceStreamMessageSchema = z.discriminatedUnion("type", [
 export type EventActor = z.infer<typeof eventActorSchema>;
 export type EventEnvelope = z.infer<typeof eventEnvelopeSchema>;
 export type WorkspaceStreamMessage = z.infer<typeof workspaceStreamMessageSchema>;
+export type WorkspaceHistoryQuery = Partial<z.output<typeof workspaceHistoryQuerySchema>>;
