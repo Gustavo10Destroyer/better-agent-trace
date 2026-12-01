@@ -34,6 +34,24 @@ Abra **Quadros** em um workspace para criar quadros, listas e cartões. Use as a
 
 O **Arquivo** permite restaurar quadros, listas e cartões. Arquivar um quadro ou uma lista preserva seus filhos. Restaurar um item o coloca no fim da coleção ativa. Duas abas no mesmo workspace podem acompanhar as mudanças em tempo real.
 
+Os menus do quadro, da lista e do cartão oferecem duplicação. **Salvar como template** guarda o conteúdo atual de um quadro ou cartão para uso posterior. Abra **Templates** ao lado de **Novo quadro** para criar um quadro ou inserir um cartão do modelo no quadro atual. As regras incluídas em um novo quadro começam pausadas.
+
+Use **Selecionar cartões** na toolbar, marque os cartões e abra **Editar seleção**. É possível mover, concluir, reabrir, etiquetar, remover etiquetas ou arquivar até 100 cartões em uma única operação. Um conflito mantém a seleção e deixa o lote sem alterações.
+
+### Busca e teclado
+
+- **Busca global** começa no workspace atual, com opção para pesquisar em todos os workspaces. Ela encontra títulos, conteúdo de cartões, registros e outros recursos. Filtre por quadro, tipo, estado e conclusão conforme o escopo.
+- **Ctrl+K** ou **⌘K** abre a busca. Use as setas para navegar, **Enter** para abrir e **Esc** para fechar.
+- Dentro do Kanban, **/** foca a busca de cartões e **N** abre a criação rápida na primeira lista visível.
+
+### Automações
+
+Abra **Automações do quadro** na toolbar para criar uma regra. Combine um gatilho, condições e ações sobre cartões. Os gatilhos cobrem criação, movimentação, conclusão, alteração de campo, alteração de datas e vencimento. O vencimento segue a data UTC.
+
+Em **Execuções**, consulte o resultado e abra o cartão associado. As atividades geradas por regras não iniciam novas automações. O menu permite pausar ou arquivar uma regra. Ao restaurá-la, ative-a quando estiver pronta para voltar a executar.
+
+Veja as [capturas e a revisão da Fase 5](docs/ui/revisao-fase-5.md).
+
 ## Detalhes dos cartões
 
 Selecione um cartão para abrir seus detalhes. A descrição alterna entre texto rico e Markdown. Você pode inserir tabelas, links, imagens e blocos de código com linguagem, destaque e cópia. A validação informa quando o conteúdo não pode ser convertido sem perda.
@@ -137,6 +155,19 @@ Na criação de um registro ou checkpoint, envie `sessionId` para vinculá-lo a 
 ### Simulação local
 
 Com o servidor rodando, execute `pnpm simulate` em outro terminal para criar um workspace de demonstração com três agentes, sessões, registros, checkpoints e operações concorrentes no Kanban. O relatório ao final confirma que o cliente recuperou os eventos após reconectar. Use `--workspace <UUID>` para criar o quadro de demonstração num workspace existente, `--pace-ms 600` para acompanhar as ações e `--url http://127.0.0.1:4310` para indicar outra instância local. O comando lê a credencial do host no diretório de dados da instância ou em `AGENT_TRACE_HOST_TOKEN`.
+
+### Rotas de templates, busca, lotes e automações
+
+| Operação                      | Rota                                                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Busca global                  | `GET /api/v1/search?q=...` com `workspaceId`, `boardId`, `kind`, `status`, `completion` e `cursor` opcionais                         |
+| Templates                     | `GET` e `POST /api/v1/workspaces/{workspaceId}/templates`. O detalhe usa o ID e as ações `apply`, `archive` e `restore` usam `POST`. |
+| Duplicação de quadro ou lista | `POST /api/v1/workspaces/{workspaceId}/boards/{boardId}/duplicate` ou `POST …/boards/{boardId}/lists/{listId}/duplicate`             |
+| Ações em lote                 | `POST …/boards/{boardId}/cards/bulk` com `action` e `cards`, cada cartão com `id` e `revision`                                       |
+| Regras de quadro              | `GET` e `POST …/boards/{boardId}/automations`. Use o ID para ler ou editar com `PATCH`, e `POST` para `archive` e `restore`.         |
+| Execuções de quadro           | `GET …/boards/{boardId}/automations/runs` com filtro `ruleId` e cursor `before`                                                      |
+
+A busca com `boardId` exige o `workspaceId` do quadro. Criação de templates e regras, aplicação de templates, duplicação e lotes aceitam `Idempotency-Key`. Consulte o OpenAPI local para os contratos das ações e condições.
 
 ## Verificação
 
