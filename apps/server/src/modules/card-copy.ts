@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import {
   boardCatalog,
+  cardArtifacts,
   cardAttachments,
   cardChecklists,
   cardDependencies,
@@ -13,6 +14,11 @@ import {
 import type { DbTransaction } from "../infra/database.js";
 
 export function copyCardContent(tx: DbTransaction, source: string, cardId: string, actorId: string, createdAt: string) {
+  const references = tx.select().from(cardArtifacts).where(eq(cardArtifacts.cardId, source)).all();
+  if (references.length)
+    tx.insert(cardArtifacts)
+      .values(references.map((row) => ({ ...row, cardId })))
+      .run();
   const copiedAttachments = new Map<string, string>();
   for (const file of tx
     .select()

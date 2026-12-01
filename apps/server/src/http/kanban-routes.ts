@@ -26,7 +26,8 @@ const paths = [
   { kind: "card", path: "/api/v1/workspaces/:workspaceId/boards/:boardId/lists/:listId/cards", params: list },
 ] as const;
 const cardPath = paths[2];
-const newItemHeaders = z.object({ "idempotency-key": resourceIdSchema.optional() });
+const sessionHeaders = z.object({ "agent-trace-session": resourceIdSchema.optional() });
+const newItemHeaders = sessionHeaders.extend({ "idempotency-key": resourceIdSchema.optional() });
 const itemResponse = { 200: kanbanItemSchema, default: apiErrorSchema };
 
 function toScope(
@@ -90,6 +91,7 @@ export function registerKanbanRoutes(app: LocalApp, kanban: Kanban, { auth }: Lo
           toScope(kind, req.params),
           req.body.title,
           req.headers["idempotency-key"],
+          req.headers["agent-trace-session"],
         );
         return reply.code(201).send(item);
       },
@@ -109,17 +111,24 @@ export function registerKanbanRoutes(app: LocalApp, kanban: Kanban, { auth }: Lo
     app.patch(
       itemPath,
       {
-        schema: { params: itemParams, body: editKanbanItemSchema, response: itemResponse },
+        schema: { params: itemParams, headers: sessionHeaders, body: editKanbanItemSchema, response: itemResponse },
       },
       async (req) =>
-        kanban.edit(auth(req).id, toScope(kind, req.params), req.params.itemId, req.body.revision, req.body.title),
+        kanban.edit(
+          auth(req).id,
+          toScope(kind, req.params),
+          req.params.itemId,
+          req.body.revision,
+          req.body.title,
+          req.headers["agent-trace-session"],
+        ),
     );
 
     for (const action of ["archive", "restore"] as const) {
       app.post(
         `${itemPath}/${action}`,
         {
-          schema: { params: itemParams, body: versionInputSchema, response: itemResponse },
+          schema: { params: itemParams, headers: sessionHeaders, body: versionInputSchema, response: itemResponse },
         },
         async (req) =>
           kanban.archive(
@@ -128,6 +137,7 @@ export function registerKanbanRoutes(app: LocalApp, kanban: Kanban, { auth }: Lo
             req.params.itemId,
             req.body.revision,
             action === "archive",
+            req.headers["agent-trace-session"],
           ),
       );
     }
@@ -137,6 +147,7 @@ export function registerKanbanRoutes(app: LocalApp, kanban: Kanban, { auth }: Lo
       {
         schema: {
           params: itemParams,
+          headers: sessionHeaders,
           body: kind === "card" ? moveCardSchema : reorderKanbanItemSchema,
           response: itemResponse,
         },
@@ -151,6 +162,7 @@ export function registerKanbanRoutes(app: LocalApp, kanban: Kanban, { auth }: Lo
           "destinationListId" in req.body && typeof req.body.destinationListId === "string"
             ? req.body.destinationListId
             : undefined,
+          req.headers["agent-trace-session"],
         ),
     );
   }
@@ -160,6 +172,7 @@ export function registerKanbanRoutes(app: LocalApp, kanban: Kanban, { auth }: Lo
     {
       schema: {
         params: cardPath.params.extend({ itemId: resourceIdSchema }),
+        headers: sessionHeaders,
         body: completeCardSchema,
         response: itemResponse,
       },
@@ -171,6 +184,7 @@ export function registerKanbanRoutes(app: LocalApp, kanban: Kanban, { auth }: Lo
         req.params.itemId,
         req.body.revision,
         req.body.completed,
+        req.headers["agent-trace-session"],
       ),
   );
 }

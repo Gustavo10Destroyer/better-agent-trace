@@ -1,5 +1,5 @@
 import { resourceIdSchema, workspaceSubscriptionSchema } from "@agent-trace/contracts";
-import type { WorkspaceStreamMessage } from "@agent-trace/contracts";
+import type { EventActor, WorkspaceStreamMessage } from "@agent-trace/contracts";
 import { z } from "zod";
 import type { LocalAccess, LocalApp } from "../http/local-access.js";
 import type { AgentTraceDb } from "../infra/database.js";
@@ -10,6 +10,17 @@ import { getWorkspace } from "../modules/workspaces.js";
 const batchSize = 128;
 
 export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access: LocalAccess) {
+  type Peer = { actor: EventActor; sendPresence: ((agents: EventActor[]) => void) | null };
+  const peers = new Map<string, Set<Peer>>();
+  function publishPresence(workspacePeers: Set<Peer>) {
+    const agents = [
+      ...new Map(
+        [...workspacePeers].filter(({ actor }) => actor.type === "agent").map(({ actor }) => [actor.id, actor]),
+      ).values(),
+    ];
+    for (const peer of workspacePeers) peer.sendPresence?.(agents);
+  }
+
   app.get(
     "/api/v1/workspaces/:workspaceId/events",
     {
@@ -22,6 +33,8 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
       let polling: ReturnType<typeof setInterval> | undefined;
       let heartbeat: ReturnType<typeof setInterval> | undefined;
       let pong = true;
+      let peer: Peer | undefined;
+      let pendingPresence: EventActor[] | undefined;
 
       socket.on("error", () => socket.terminate());
       socket.on("pong", () => {
@@ -31,6 +44,11 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
         clearTimeout(authenticationTimeout);
         clearInterval(polling);
         clearInterval(heartbeat);
+        const workspacePeers = peers.get(workspaceId);
+        if (peer && workspacePeers?.delete(peer)) {
+          if (workspacePeers.size === 0) peers.delete(workspaceId);
+          else publishPresence(workspacePeers);
+        }
       });
 
       function send(message: WorkspaceStreamMessage) {
@@ -42,14 +60,21 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
         socket.close(4409, "Snapshot required");
       }
 
+      function flushPresence() {
+        if (pendingPresence && socket.readyState === socket.OPEN && socket.bufferedAmount <= 256 * 1024) {
+          send({ type: "presence", agents: pendingPresence });
+          pendingPresence = undefined;
+        }
+      }
+
       socket.once("message", (raw, binary) => {
         clearTimeout(authenticationTimeout);
         try {
           if (binary) throw new SyntaxError("Text subscription required");
           const subscription = workspaceSubscriptionSchema.safeParse(JSON.parse(raw.toString()));
           if (!subscription.success) throw new SyntaxError("Invalid subscription");
-          const { token, after } = subscription.data;
-          access.authSocket(request, token);
+          const { token, after, presence } = subscription.data;
+          const { id, type, name, avatar } = access.authSocket(request, token);
           getWorkspace(db, workspaceId);
           let sequence = after;
           let ready = false;
@@ -59,9 +84,24 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
             return;
           }
 
+          const workspacePeers = peers.get(workspaceId) ?? new Set<Peer>();
+          peers.set(workspaceId, workspacePeers);
+          peer = {
+            actor: { id, type, name, avatar },
+            sendPresence: presence
+              ? (agents) => {
+                  pendingPresence = agents;
+                  flushPresence();
+                }
+              : null,
+          };
+          workspacePeers.add(peer);
+          publishPresence(workspacePeers);
+
           function publish() {
             if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 256 * 1024) return;
             try {
+              flushPresence();
               const events = eventsAfter(db, workspaceId, sequence, batchSize);
               if (events.some((event, index) => event.sequence !== sequence + index + 1)) {
                 reset();
@@ -89,7 +129,11 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
             }
             if (socket.readyState !== socket.OPEN) return;
             try {
-              access.authSocket(request, token);
+              const current = access.authSocket(request, token);
+              if (peer && (current.name !== peer.actor.name || current.avatar !== peer.actor.avatar)) {
+                peer.actor = { id: current.id, type: current.type, name: current.name, avatar: current.avatar };
+                publishPresence(workspacePeers);
+              }
               pong = false;
               socket.ping();
             } catch {

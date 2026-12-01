@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt } from "drizzle-orm";
 import type { EventEnvelope } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
-import { events } from "../infra/schema.js";
+import { actors, events } from "../infra/schema.js";
 
-type EventInput = Omit<EventEnvelope, "eventId" | "sequence" | "version" | "sessionId"> & { sessionId?: string };
+type EventInput = Omit<EventEnvelope, "eventId" | "sequence" | "version" | "sessionId" | "actor"> & {
+  sessionId?: string;
+};
 
 export function latestSequence(db: AgentTraceDb | DbTransaction, workspaceId: string) {
   const last = db
@@ -18,8 +20,17 @@ export function latestSequence(db: AgentTraceDb | DbTransaction, workspaceId: st
 
 export function eventsAfter(db: AgentTraceDb, workspaceId: string, sequence: number, limit: number) {
   return db
-    .select()
+    .select({
+      ...getTableColumns(events),
+      actor: {
+        id: actors.id,
+        type: actors.type,
+        name: actors.name,
+        avatar: actors.avatar,
+      },
+    })
     .from(events)
+    .innerJoin(actors, eq(actors.id, events.actorId))
     .where(and(eq(events.workspaceId, workspaceId), gt(events.sequence, sequence)))
     .orderBy(asc(events.sequence))
     .limit(limit)

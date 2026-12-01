@@ -35,6 +35,12 @@ export function openDatabase(dataDir: string) {
 
   try {
     sqlite.pragma("foreign_keys = ON");
+    sqlite.function("fold_text", { deterministic: true }, (value: string) =>
+      value
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
+        .toLowerCase(),
+    );
     sqlite.pragma("journal_mode = WAL");
     const migrations = readMigrationFiles({ migrationsFolder });
     const hostToken = sqlite

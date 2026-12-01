@@ -1,5 +1,5 @@
 import { workspaceStreamMessageSchema } from "@agent-trace/contracts";
-import type { EventEnvelope } from "@agent-trace/contracts";
+import type { EventActor, EventEnvelope } from "@agent-trace/contracts";
 
 export type WorkspaceConnection = "connecting" | "live" | "reconnecting" | "resetting" | "unauthorized";
 
@@ -7,6 +7,7 @@ export interface WatchWorkspaceOptions {
   after: number;
   onEvents: (events: EventEnvelope[]) => void;
   onReset: () => Promise<number>;
+  onPresence?: (agents: EventActor[]) => void;
   onState?: (status: WorkspaceConnection) => void;
 }
 
@@ -59,7 +60,14 @@ export function watchWorkspaceEvents(
 
     connection.addEventListener("open", () => {
       if (stopped || socket !== connection) return;
-      connection.send(JSON.stringify({ type: "subscribe", after: sequence, ...(token ? { token } : {}) }));
+      connection.send(
+        JSON.stringify({
+          type: "subscribe",
+          after: sequence,
+          ...(token ? { token } : {}),
+          ...(options.onPresence ? { presence: true } : {}),
+        }),
+      );
     });
 
     connection.addEventListener("message", (message) => {
@@ -81,6 +89,10 @@ export function watchWorkspaceEvents(
         return;
       }
 
+      if (frame.type === "presence") {
+        options.onPresence?.(frame.agents);
+        return;
+      }
       const next = frame.events.filter((event) => event.sequence > sequence);
       const batchIds = new Set<string>();
       for (const [index, event] of next.entries()) {

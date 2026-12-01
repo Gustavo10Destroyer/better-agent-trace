@@ -5,6 +5,8 @@ import type { Actor, CardAddress, CardCommand } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import {
   actors,
+  artifacts,
+  cardArtifacts,
   cardAttachments,
   cardChecklists,
   cardComments,
@@ -23,6 +25,7 @@ import { applyChecklist } from "./card-checklists.js";
 import { applyComment, applyDependency } from "./card-relations.js";
 import { requireCard, reviseCard } from "./card-scope.js";
 import type { CardConnection } from "./card-scope.js";
+import { setCardArtifact } from "./knowledge-references.js";
 import { createOnce } from "./idempotency.js";
 
 function group<T>(rows: T[], key: (row: T) => string) {
@@ -136,6 +139,9 @@ function applyCardCommand(tx: DbTransaction, address: CardAddress, actor: Actor,
     case "dependency.create":
     case "dependency.archive":
       return applyDependency(tx, address, cmd, at);
+    case "artifact.set":
+      setCardArtifact(tx, address.workspaceId, cardId, cmd.artifactId, cmd.selected);
+      return cmd.artifactId;
     case "attachment.archive": {
       const attachment = requireAttachment(tx, cardId, cmd.attachmentId);
       tx.update(cardAttachments)
@@ -232,6 +238,14 @@ export class CardDetailService {
           mentions: (mentions.get(comment.id) ?? []).map(({ actorId, name }) => ({ id: actorId, name })),
         })),
         dependencies: dependencies.map(({ dependency, targetTitle }) => ({ ...dependency, targetTitle })),
+        artifacts: tx
+          .select({ id: artifacts.id, title: artifacts.title })
+          .from(cardArtifacts)
+          .innerJoin(artifacts, eq(artifacts.id, cardArtifacts.artifactId))
+          .where(eq(cardArtifacts.cardId, cardId))
+          .orderBy(asc(artifacts.createdAt), asc(artifacts.id))
+          .all()
+          .map((row) => ({ ...row, kind: "artifact", archived: false })),
         attachments: tx
           .select()
           .from(cardAttachments)

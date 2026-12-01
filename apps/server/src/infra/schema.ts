@@ -1,6 +1,14 @@
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { CardCover, CatalogInput, DescriptionDocument, EventEnvelope, FieldValue } from "@agent-trace/contracts";
+import type {
+  CardCover,
+  CatalogInput,
+  DescriptionDocument,
+  EventEnvelope,
+  FieldValue,
+  Reference,
+  TraceKind,
+} from "@agent-trace/contracts";
 
 export const actors = sqliteTable(
   "actors",
@@ -343,5 +351,124 @@ export const cardAttachments = sqliteTable(
   (t) => [
     index("card_attachment_order").on(t.cardId, t.createdAt, t.id),
     foreignKey({ columns: [t.sourceAttachmentId], foreignColumns: [t.id] }),
+  ],
+);
+
+export const artifacts = sqliteTable(
+  "artifacts",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    namespace: text().notNull(),
+    type: text().notNull(),
+    externalId: text().notNull(),
+    title: text().notNull(),
+    metadataVersion: integer().notNull(),
+    metadata: text({ mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    createdAt: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex("artifact_external_identity").on(t.workspaceId, t.namespace, t.type, t.externalId, t.metadataVersion),
+    uniqueIndex("artifact_workspace_identity").on(t.id, t.workspaceId),
+    index("artifacts_workspace_order").on(t.workspaceId, t.id),
+  ],
+);
+
+export const traceEntries = sqliteTable(
+  "trace_entries",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    sessionId: text(),
+    createdSequence: integer().notNull(),
+    kind: text().$type<TraceKind>().notNull(),
+    title: text().notNull(),
+    body: text().notNull(),
+    references: text({ mode: "json" }).$type<Reference[]>().notNull(),
+    revision: integer().notNull(),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+    archivedAt: text(),
+  },
+  (t) => [
+    uniqueIndex("trace_workspace_sequence").on(t.workspaceId, t.createdSequence),
+    index("trace_workspace_archive").on(t.workspaceId, t.archivedAt, t.createdSequence),
+    foreignKey({ columns: [t.sessionId, t.workspaceId], foreignColumns: [sessions.id, sessions.workspaceId] }),
+  ],
+);
+
+export const traceRevisions = sqliteTable(
+  "trace_revisions",
+  {
+    traceId: text()
+      .notNull()
+      .references(() => traceEntries.id),
+    revision: integer().notNull(),
+    editorId: text()
+      .notNull()
+      .references(() => actors.id),
+    kind: text().$type<TraceKind>().notNull(),
+    title: text().notNull(),
+    body: text().notNull(),
+    references: text({ mode: "json" }).$type<Reference[]>().notNull(),
+    archivedAt: text(),
+    recordedAt: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.traceId, t.revision] })],
+);
+
+export const checkpoints = sqliteTable(
+  "checkpoints",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    sessionId: text(),
+    createdSequence: integer().notNull(),
+    objective: text().notNull(),
+    currentStatus: text().notNull(),
+    nextSteps: text().notNull(),
+    blockers: text().notNull(),
+    references: text({ mode: "json" }).$type<Reference[]>().notNull(),
+    createdAt: text().notNull(),
+    version: integer().$type<1>().notNull(),
+  },
+  (t) => [
+    uniqueIndex("checkpoint_workspace_sequence").on(t.workspaceId, t.createdSequence),
+    index("checkpoints_workspace_session").on(t.workspaceId, t.sessionId, t.createdSequence),
+    foreignKey({ columns: [t.sessionId, t.workspaceId], foreignColumns: [sessions.id, sessions.workspaceId] }),
+  ],
+);
+
+export const cardArtifacts = sqliteTable(
+  "card_artifacts",
+  {
+    cardId: text().notNull(),
+    workspaceId: text().notNull(),
+    cardKind: text().$type<"card">().notNull().default("card"),
+    artifactId: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.cardId, t.artifactId] }),
+    check("card_artifact_kind", sql`${t.cardKind} = 'card'`),
+    foreignKey({
+      columns: [t.cardId, t.workspaceId, t.cardKind],
+      foreignColumns: [kanbanItems.id, kanbanItems.workspaceId, kanbanItems.kind],
+    }),
+    foreignKey({ columns: [t.artifactId, t.workspaceId], foreignColumns: [artifacts.id, artifacts.workspaceId] }),
   ],
 );

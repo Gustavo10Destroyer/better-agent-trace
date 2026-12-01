@@ -3,39 +3,56 @@ import {
   actorSchema,
   agentRegistrationSchema,
   apiErrorSchema,
+  artifactPageSchema,
+  artifactSchema,
   attachmentUploadSchema,
   bindingPageSchema,
   browserLogoutSchema,
-  cardDetailsSchema,
   cardActivityPageSchema,
+  cardDetailsSchema,
   cardSchema,
   catalogEntrySchema,
   catalogSchema,
+  checkpointPageSchema,
+  checkpointSchema,
   directoryBindingSchema,
   healthSchema,
   kanbanItemSchema,
   kanbanPageSchema,
   kanbanSnapshotSchema,
+  referencePageSchema,
   resolvedWorkspaceSchema,
   sessionPageSchema,
   sessionSchema,
+  tracePageSchema,
+  traceRevisionPageSchema,
+  traceSchema,
+  workspaceCursorSchema,
   workspacePageSchema,
   workspaceSchema,
 } from "@agent-trace/contracts";
 import type {
   ApiError,
+  ArtifactPageQuery,
   BoardAddress,
   CardAddress,
   CardCommand,
   CatalogInput,
+  CheckpointPageQuery,
+  CreateArtifact,
+  CreateCheckpoint,
+  CreateTrace,
   CreateWorkspace,
   EditActor,
+  EditTrace,
   EditWorkspace,
   KanbanPageQuery,
   KanbanScope,
   PageQuery,
+  ReferencePageQuery,
   RegisterAgent,
   SessionPageQuery,
+  TracePageQuery,
   WorkspacePageQuery,
 } from "@agent-trace/contracts";
 
@@ -59,6 +76,7 @@ type RequestOptions = {
   body?: unknown;
   query?: object;
   key?: string | undefined;
+  sessionId?: string | undefined;
   signal?: AbortSignal | undefined;
 };
 
@@ -73,10 +91,11 @@ export class AgentTraceClient {
   }
 
   private async request<T>(path: string, decoder: { parse: (value: unknown) => T }, options: RequestOptions = {}) {
-    const { method = "GET", signal, body, key, query } = options;
+    const { method = "GET", signal, body, key, query, sessionId } = options;
     const headers = new Headers({ Accept: "application/json" });
     if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
     if (key) headers.set("Idempotency-Key", key);
+    if (sessionId) headers.set("Agent-Trace-Session", sessionId);
     const form = body instanceof FormData;
     if (body !== undefined && !form) headers.set("Content-Type", "application/json");
 
@@ -225,17 +244,21 @@ export class AgentTraceClient {
     return this.request(kanbanItemPath(scope, id), kanbanItemSchema, { signal });
   }
 
-  createKanbanItem(scope: KanbanScope, title: string, key?: string) {
-    return this.request(kanbanPath(scope), kanbanItemSchema, { method: "POST", body: { title }, key });
+  createKanbanItem(scope: KanbanScope, title: string, key?: string, sessionId?: string) {
+    return this.request(kanbanPath(scope), kanbanItemSchema, { method: "POST", body: { title }, key, sessionId });
   }
 
-  editKanbanItem(scope: KanbanScope, id: string, revision: number, title: string) {
-    return this.request(kanbanItemPath(scope, id), kanbanItemSchema, { method: "PATCH", body: { title, revision } });
+  editKanbanItem(scope: KanbanScope, id: string, revision: number, title: string, sessionId?: string) {
+    return this.request(kanbanItemPath(scope, id), kanbanItemSchema, {
+      method: "PATCH",
+      body: { title, revision },
+      sessionId,
+    });
   }
 
-  archiveKanbanItem(scope: KanbanScope, id: string, revision: number, archive: boolean) {
+  archiveKanbanItem(scope: KanbanScope, id: string, revision: number, archive: boolean, sessionId?: string) {
     const path = `${kanbanItemPath(scope, id)}/${archive ? "archive" : "restore"}`;
-    return this.request(path, kanbanItemSchema, { method: "POST", body: { revision } });
+    return this.request(path, kanbanItemSchema, { method: "POST", body: { revision }, sessionId });
   }
 
   moveKanbanItem(
@@ -244,20 +267,113 @@ export class AgentTraceClient {
     revision: number,
     beforeId: string | null,
     destinationListId?: string,
+    sessionId?: string,
   ) {
     const path = `${kanbanItemPath(scope, id)}/${scope.kind === "card" ? "move" : "reorder"}`;
     const body =
       scope.kind === "card"
         ? { revision, beforeId, destinationListId: destinationListId ?? scope.listId }
         : { revision, beforeId };
-    return this.request(path, kanbanItemSchema, { method: "POST", body });
+    return this.request(path, kanbanItemSchema, { method: "POST", body, sessionId });
   }
 
-  completeCard(scope: Extract<KanbanScope, { kind: "card" }>, id: string, revision: number, completed: boolean) {
+  completeCard(
+    scope: Extract<KanbanScope, { kind: "card" }>,
+    id: string,
+    revision: number,
+    completed: boolean,
+    sessionId?: string,
+  ) {
     return this.request(`${kanbanItemPath(scope, id)}/complete`, kanbanItemSchema, {
       method: "POST",
       body: { revision, completed },
+      sessionId,
     });
+  }
+
+  workspaceCursor(workspaceId: string, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/events/cursor`, workspaceCursorSchema, { signal });
+  }
+
+  traces(workspaceId: string, query: TracePageQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/timeline`, tracePageSchema, { query, signal });
+  }
+
+  trace(workspaceId: string, id: string, signal?: AbortSignal) {
+    return this.request(knowledgePath(workspaceId, "timeline", id), traceSchema, { signal });
+  }
+
+  createTrace(workspaceId: string, input: CreateTrace, key?: string) {
+    return this.request(`${workspacePath(workspaceId)}/timeline`, traceSchema, { method: "POST", body: input, key });
+  }
+
+  editTrace(workspaceId: string, id: string, input: EditTrace) {
+    return this.request(knowledgePath(workspaceId, "timeline", id), traceSchema, { method: "PATCH", body: input });
+  }
+
+  archiveTrace(workspaceId: string, id: string, revision: number, archived: boolean) {
+    return this.request(
+      `${knowledgePath(workspaceId, "timeline", id)}/${archived ? "archive" : "restore"}`,
+      traceSchema,
+      {
+        method: "POST",
+        body: { revision },
+      },
+    );
+  }
+
+  traceRevisions(workspaceId: string, id: string, before?: number, signal?: AbortSignal) {
+    return this.request(`${knowledgePath(workspaceId, "timeline", id)}/revisions`, traceRevisionPageSchema, {
+      query: { before },
+      signal,
+    });
+  }
+
+  checkpoints(workspaceId: string, query: CheckpointPageQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/checkpoints`, checkpointPageSchema, { query, signal });
+  }
+
+  checkpoint(workspaceId: string, id: string, signal?: AbortSignal) {
+    return this.request(knowledgePath(workspaceId, "checkpoints", id), checkpointSchema, { signal });
+  }
+
+  latestCheckpoint(
+    workspaceId: string,
+    query: Pick<CheckpointPageQuery, "actorId" | "sessionId"> = {},
+    signal?: AbortSignal,
+  ) {
+    return this.request(`${workspacePath(workspaceId)}/checkpoints/latest`, checkpointSchema.nullable(), {
+      query,
+      signal,
+    });
+  }
+
+  createCheckpoint(workspaceId: string, input: CreateCheckpoint, key?: string) {
+    return this.request(`${workspacePath(workspaceId)}/checkpoints`, checkpointSchema, {
+      method: "POST",
+      body: input,
+      key,
+    });
+  }
+
+  artifacts(workspaceId: string, query: ArtifactPageQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/artifacts`, artifactPageSchema, { query, signal });
+  }
+
+  artifact(workspaceId: string, id: string, signal?: AbortSignal) {
+    return this.request(knowledgePath(workspaceId, "artifacts", id), artifactSchema, { signal });
+  }
+
+  createArtifact(workspaceId: string, input: CreateArtifact, key?: string) {
+    return this.request(`${workspacePath(workspaceId)}/artifacts`, artifactSchema, {
+      method: "POST",
+      body: input,
+      key,
+    });
+  }
+
+  references(workspaceId: string, query: ReferencePageQuery, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/references`, referencePageSchema, { query, signal });
   }
 
   watchWorkspace(workspaceId: string, options: WatchWorkspaceOptions) {
@@ -328,6 +444,10 @@ export class AgentTraceClient {
       body: { revision },
     });
   }
+}
+
+function knowledgePath(workspaceId: string, collection: "timeline" | "checkpoints" | "artifacts", id: string) {
+  return `${workspacePath(workspaceId)}/${collection}/${encodeURIComponent(id)}`;
 }
 
 function boardPath({ workspaceId, boardId }: BoardAddress) {

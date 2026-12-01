@@ -11,6 +11,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { registerActorRoutes } from "./http/actor-routes.js";
 import { registerAttachmentRoutes } from "./http/attachment-routes.js";
 import { registerCardDetailRoutes } from "./http/card-detail-routes.js";
+import { registerKnowledgeRoutes } from "./http/knowledge-routes.js";
 import { registerKanbanRoutes } from "./http/kanban-routes.js";
 import { protectLocalAccess } from "./http/local-access.js";
 import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
@@ -20,6 +21,8 @@ import { Actors } from "./modules/actors.js";
 import { BoardCatalog } from "./modules/board-catalog.js";
 import { CardDetailService } from "./modules/card-details.js";
 import { DomainError } from "./modules/errors.js";
+import { Knowledge } from "./modules/knowledge.js";
+import { KnowledgeReferences } from "./modules/knowledge-references.js";
 import { Kanban } from "./modules/kanban.js";
 import { Sessions } from "./modules/sessions.js";
 import { Workspaces } from "./modules/workspaces.js";
@@ -121,6 +124,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
     const kanban = new Kanban(store.db);
     registerKanbanRoutes(app, kanban, access);
     registerWorkspaceStream(app, store.db, access);
+    registerKnowledgeRoutes(app, store.db, new Knowledge(store.db), new KnowledgeReferences(store.db), access);
     registerCardDetailRoutes(app, new CardDetailService(store.db), new BoardCatalog(store.db), kanban, access);
 
     registerAttachmentRoutes(app, new Attachments(store.db, dataDir, uploadLimit), access);

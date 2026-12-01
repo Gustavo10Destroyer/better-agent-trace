@@ -6,6 +6,7 @@ export * from "./workspaces.js";
 export * from "./sessions.js";
 export * from "./kanban.js";
 export * from "./events.js";
+export * from "./knowledge.js";
 export * from "./description.js";
 export * from "./card-details.js";
 export * from "./card-appearance.js";

@@ -12,6 +12,7 @@ import { checkRevision, DomainError } from "./errors.js";
 import { appendEvent, latestSequence } from "./events.js";
 import { createOnce } from "./idempotency.js";
 import { planInsertion, rankBetween } from "./ranks.js";
+import { assertSessionOwner } from "./sessions.js";
 import { getWorkspace } from "./workspaces.js";
 
 type Connection = AgentTraceDb | DbTransaction;
@@ -208,7 +209,7 @@ export class Kanban {
     });
   }
 
-  create(actorId: string, scope: KanbanScope, title: string, key?: string) {
+  create(actorId: string, scope: KanbanScope, title: string, key?: string, sessionId?: string) {
     return this.db.transaction(
       (tx) => {
         const collection = resolveCollection(tx, scope);
@@ -218,11 +219,12 @@ export class Kanban {
             actorId,
             scope: `kanban:${scope.kind}:${scope.workspaceId}:${collection.parentId ?? ""}`,
             key,
-            input: { title },
+            input: { title, ...(sessionId ? { sessionId } : {}) },
           },
           (value) => kanbanItemSchema.parse(value),
           () => {
             resolveCollection(tx, scope, true);
+            assertSessionOwner(tx, scope.workspaceId, actorId, sessionId, true);
             const at = new Date().toISOString();
             const item = tx
               .insert(kanbanItems)
@@ -241,6 +243,7 @@ export class Kanban {
               type: `${scope.kind}.created`,
               workspaceId: scope.workspaceId,
               actorId,
+              ...(sessionId ? { sessionId } : {}),
               entityId: item.id,
               occurredAt: at,
               payload: {
@@ -307,8 +310,16 @@ export class Kanban {
     );
   }
 
-  edit(actorId: string, scope: KanbanScope, id: string, revision: number, title: string) {
-    return this.change(actorId, scope, id, revision, "updated", (item) => (item.title === title ? null : { title }));
+  edit(actorId: string, scope: KanbanScope, id: string, revision: number, title: string, sessionId?: string) {
+    return this.change(
+      actorId,
+      scope,
+      id,
+      revision,
+      "updated",
+      (item) => (item.title === title ? null : { title }),
+      sessionId,
+    );
   }
 
   complete(
@@ -317,13 +328,20 @@ export class Kanban {
     id: string,
     revision: number,
     completed: boolean,
+    sessionId?: string,
   ) {
-    return this.change(actorId, scope, id, revision, "completion_changed", (item) =>
-      item.completed === completed ? null : { completed },
+    return this.change(
+      actorId,
+      scope,
+      id,
+      revision,
+      "completion_changed",
+      (item) => (item.completed === completed ? null : { completed }),
+      sessionId,
     );
   }
 
-  archive(actorId: string, scope: KanbanScope, id: string, revision: number, archived: boolean) {
+  archive(actorId: string, scope: KanbanScope, id: string, revision: number, archived: boolean, sessionId?: string) {
     return this.change(
       actorId,
       scope,
@@ -334,6 +352,7 @@ export class Kanban {
         if (Boolean(item.archivedAt) === archived) return null;
         return archived ? { archivedAt: at } : { archivedAt: null, rank: reserveRank(tx, collection, null) };
       },
+      sessionId,
       true,
     );
   }
@@ -345,6 +364,7 @@ export class Kanban {
     revision: number,
     beforeId: string | null,
     destinationListId?: string,
+    sessionId?: string,
   ) {
     return this.change(
       actorId,
@@ -361,6 +381,7 @@ export class Kanban {
         const rank = reserveRank(tx, destination, beforeId, item.id);
         return { rank, parentId: destination.parentId };
       },
+      sessionId,
       false,
       beforeId,
     );
@@ -378,12 +399,14 @@ export class Kanban {
       collection: Collection,
       at: string,
     ) => Partial<Pick<Row, "title" | "completed" | "archivedAt" | "rank" | "parentId">> | null,
+    sessionId?: string,
     allowArchived = false,
     beforeId?: string | null,
   ) {
     return this.db.transaction(
       (tx) => {
         const collection = resolveCollection(tx, scope, true);
+        assertSessionOwner(tx, scope.workspaceId, actorId, sessionId, true);
         const current = getItem(tx, collection, id, !allowArchived, scope.kind === "card" ? scope.boardId : undefined);
         checkRevision(current, revision);
         const at = new Date().toISOString();
@@ -401,6 +424,7 @@ export class Kanban {
           workspaceId: scope.workspaceId,
           entityId: id,
           actorId,
+          ...(sessionId ? { sessionId } : {}),
           occurredAt: at,
           payload: {
             boardId: boardIdOf(scope, id),

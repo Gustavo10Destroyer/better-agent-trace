@@ -3,6 +3,7 @@ import { resourceIdSchema, revisionSchema, utcTimestampSchema } from "./common.j
 import { descriptionInputSchema, descriptionViewSchema } from "./description.js";
 import { colorSchema, coverSchema } from "./card-appearance.js";
 import { eventCursorSchema } from "./events.js";
+import { referenceViewSchema } from "./knowledge.js";
 import { cardSchema } from "./kanban.js";
 
 const name = z.string().trim().min(1).max(200);
@@ -98,6 +99,7 @@ const cardCommand = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("comment.archive"), ...commentId, ...status }),
   z.strictObject({ type: z.literal("dependency.create"), targetId: resourceIdSchema, relationship: dependencyType }),
   z.strictObject({ type: z.literal("dependency.archive"), dependencyId: resourceIdSchema, ...status }),
+  z.strictObject({ type: z.literal("artifact.set"), artifactId: resourceIdSchema, selected: z.boolean() }),
   z.strictObject({ type: z.literal("attachment.archive"), attachmentId: resourceIdSchema, ...status }),
 ]);
 export const cardCommandSchema = z.strictObject({ revision: revisionSchema, command: cardCommand });
@@ -113,6 +115,7 @@ export const cardDetailsSchema = z.object({
   comments: z.array(comment),
   dependencies: z.array(dependency),
   attachments: z.array(attachmentSchema),
+  artifacts: z.array(referenceViewSchema).optional(),
 });
 export const cardActivityQuerySchema = z.object({
   before: z.coerce.number().int().positive().optional(),
