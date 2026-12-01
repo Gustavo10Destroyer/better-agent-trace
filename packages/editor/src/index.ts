@@ -26,23 +26,39 @@ export const FencedCodeBlock = CodeBlock.extend({
   },
 });
 
-const InlineImage = Image.extend({ name: "inlineImage" }).configure({ inline: true });
-const BlockImage = Image.extend({
-  parseHTML() {
-    return [{ tag: "img[data-block-image][src]" }];
+const DescriptionImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      width: { default: null, parseHTML: () => null },
+      height: { default: null, parseHTML: () => null },
+    };
   },
-}).configure({ HTMLAttributes: { "data-block-image": "" } });
+  parseHTML() {
+    return [
+      {
+        tag: this.options.inline ? "img[src]:not([data-block-image])" : "img[data-block-image][src]",
+        getAttrs: (element) => (safeDescriptionUrl(element.getAttribute("src") ?? "", true) ? null : false),
+      },
+    ];
+  },
+});
+const InlineImage = DescriptionImage.extend({ name: "inlineImage" }).configure({ inline: true });
+const BlockImage = DescriptionImage.configure({ HTMLAttributes: { "data-block-image": "" } });
 
-function normalizeImages(node: JSONContent): JSONContent {
-  const content = node.content?.map(normalizeImages);
+function normalizeImages(node: JSONContent, requiresParagraph = false): JSONContent {
+  const content = node.content?.map((child, index) => normalizeImages(child, node.type === "listItem" && index === 0));
   if (!content) return node;
-  if (node.type === "paragraph") {
+  if (node.type === "paragraph" || node.type === "heading") {
+    const image = content[0];
     if (
+      !requiresParagraph &&
+      node.type === "paragraph" &&
       content.length === 1 &&
-      (content[0]?.type === "image" || content[0]?.type === "inlineImage") &&
-      !content[0].marks?.length
+      (image?.type === "image" || image?.type === "inlineImage") &&
+      !image.marks?.length
     ) {
-      return { ...content[0], type: "image" };
+      return { ...image, type: "image" };
     }
     return {
       ...node,

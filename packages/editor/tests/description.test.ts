@@ -46,6 +46,8 @@ describe("editable description round-trips", () => {
     "````markdown\n```\n````",
     "~~~md caption=`example`\n```\n~~~",
     "Texto com ![Mapa](https://example.org/map.png) inline.",
+    "- ![Mapa](https://example.org/map.png)",
+    "## Título com ![Mapa](https://example.org/map.png)",
   ])("round-trips %s", (markdown) => {
     const rich = publishDescription({ format: "markdown", markdown });
     expect(publishDescription({ format: "markdown", markdown: descriptionMarkdown(rich) })).toEqual(rich);
