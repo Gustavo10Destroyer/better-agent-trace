@@ -71,7 +71,7 @@ function resolveCollection(db: Connection, scope: KanbanScope, active = false): 
   return { workspaceId, kind, parentId: scope.listId };
 }
 
-function reserveRank(tx: DbTransaction, collection: Collection, beforeId: string | null, movingId?: string) {
+export function reserveRank(tx: DbTransaction, collection: Collection, beforeId: string | null, movingId?: string) {
   const activeSiblings = and(
     matches(collection),
     isNull(kanbanItems.archivedAt),
@@ -287,7 +287,7 @@ export class Kanban {
               })
               .returning()
               .get();
-            copyCardContent(tx, source.id, item.id, actorId, at);
+            copyCardContent(tx, address, item.id, actorId, at);
             appendEvent(tx, {
               workspaceId: address.workspaceId,
               actorId,

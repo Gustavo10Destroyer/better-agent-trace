@@ -1,12 +1,57 @@
+import * as Dialog from "@radix-ui/react-dialog";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { createContext, useContext, useRef, useState } from "react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { X } from "lucide-react";
 
 const Surface = createContext<HTMLElement | undefined>(undefined);
 export const SurfaceProvider = Surface.Provider;
 export const TooltipProvider = Tooltip.Provider;
+
+export function DialogPanel({
+  title,
+  children,
+  onClose,
+  className = "",
+}: {
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+  className?: string;
+}) {
+  const previous = useRef<HTMLElement | null>(null);
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="kanban-overlay" />
+        <Dialog.Content
+          className={`panel kanban-dialog ${className}`}
+          aria-describedby={undefined}
+          onOpenAutoFocus={() => {
+            previous.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            if (!previous.current?.isConnected) return;
+            event.preventDefault();
+            previous.current.focus();
+          }}
+        >
+          <div className="section-heading">
+            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Close asChild>
+              <IconButton label="Fechar">
+                <X />
+              </IconButton>
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
 
 export function IconButton({
   label,

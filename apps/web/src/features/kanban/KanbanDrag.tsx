@@ -32,6 +32,7 @@ import {
   GripVertical,
   LayoutGrid,
   Pencil,
+  BookmarkPlus,
 } from "lucide-react";
 import { IconButton, InlineTitle, Menu, MenuItem, MenuLabel, MenuSeparator } from "../../ui/primitives";
 import { CSS } from "@dnd-kit/utilities";
@@ -220,7 +221,8 @@ type Actions = {
   onComplete: (card: KanbanCard) => void;
   onArchive: (item: KanbanCard | KanbanList) => void;
   onRename: (list: KanbanList, title: string) => Promise<boolean>;
-  onDuplicate: (card: KanbanCard) => void;
+  onDuplicate: (item: KanbanCard | KanbanList) => void;
+  onSaveTemplate: (card: KanbanCard) => void;
   onCreated: (item: KanbanItem) => void;
   onMove: Move;
 };
@@ -425,6 +427,9 @@ function LaneColumn({
                   Mover para a direita
                 </MenuItem>
                 <MenuSeparator />
+                <MenuItem icon={<Copy />} onSelect={() => actions.onDuplicate(list)}>
+                  Duplicar lista
+                </MenuItem>
                 <MenuItem icon={<Archive />} danger onSelect={() => actions.onArchive(list)}>
                   Arquivar lista
                 </MenuItem>
@@ -470,6 +475,7 @@ function CardRow({
   onComplete,
   onArchive,
   onDuplicate,
+  onSaveTemplate,
   onMove,
 }: {
   card: KanbanCard;
@@ -532,6 +538,9 @@ function CardRow({
               </MenuItem>
               <MenuItem icon={<Copy />} onSelect={() => onDuplicate(card)}>
                 Duplicar cartão
+              </MenuItem>
+              <MenuItem icon={<BookmarkPlus />} onSelect={() => onSaveTemplate(card)}>
+                Salvar como template
               </MenuItem>
               <MenuItem icon={<Check />} onSelect={() => onComplete(card)}>
                 {card.completed ? "Reabrir cartão" : "Concluir cartão"}

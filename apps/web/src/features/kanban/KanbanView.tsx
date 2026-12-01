@@ -3,7 +3,10 @@ import type { KanbanBoard, KanbanCard, KanbanItem, KanbanScope, ReferenceView } 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
+  Bookmark,
+  BookmarkPlus,
   ChevronDown,
+  Copy,
   Ellipsis,
   LayoutGrid,
   MousePointer2,
@@ -24,6 +27,8 @@ import { optimisticMove } from "./board-order";
 import type { MoveTarget } from "./board-order";
 import { useBoardMotion } from "./use-board-motion";
 import { useWorkspaceFeed } from "../workspaces/WorkspaceFeed";
+import { TemplatesDialog } from "./TemplatesDialog";
+import type { TemplateMode } from "./TemplatesDialog";
 
 const CardDetails = lazy(() =>
   import("../cards/CardDetailsPanel").then((module) => ({ default: module.CardDetailsPanel })),
@@ -58,6 +63,7 @@ export function KanbanView({
 }) {
   const [selection, select] = useState(linkedCard?.boardId);
   const [editing, setEditing] = useState<KanbanBoard>();
+  const [templates, setTemplates] = useState<TemplateMode>();
   const [opened, setOpened] = useState<{ id: string; focusTitle?: boolean } | undefined>(
     linkedCard && { id: linkedCard.id },
   );
@@ -153,12 +159,27 @@ export function KanbanView({
     run(() => api.editKanbanItem(scopeOf(item), item.id, item.revision, title));
   const archive = (item: KanbanItem) => run(() => api.archiveKanbanItem(scopeOf(item), item.id, item.revision, true));
 
-  function duplicate(card: KanbanCard) {
+  function duplicate(item: KanbanItem) {
     if (!board) return;
-    const title = Array.from(card.title).slice(0, 180).join("") + " (cópia)";
-    void run(() =>
-      api.duplicateCard({ workspaceId, boardId: board.id, cardId: card.id }, card.revision, title, crypto.randomUUID()),
-    );
+    const title =
+      item.title
+        .slice(0, 190)
+        .replace(/\p{Surrogate}$/u, "")
+        .trimEnd() + " (cópia)";
+    const address = { workspaceId, boardId: board.id };
+    void run(async () => {
+      const key = crypto.randomUUID();
+      const copy =
+        item.kind === "card"
+          ? await api.duplicateCard({ ...address, cardId: item.id }, item.revision, title, key)
+          : await api.duplicateCollection(
+              address,
+              { revision: item.revision, title },
+              { key, ...(item.kind === "list" ? { listId: item.id } : {}) },
+            );
+      if (copy.kind === "board") created(copy);
+      return copy;
+    });
   }
 
   function created(item: KanbanItem) {
@@ -215,6 +236,12 @@ export function KanbanView({
                 >
                   Editar quadro
                 </MenuItem>
+                <MenuItem icon={<Copy />} onSelect={() => duplicate(board)}>
+                  Duplicar quadro
+                </MenuItem>
+                <MenuItem icon={<BookmarkPlus />} onSelect={() => setTemplates({ source: board, boardId: board.id })}>
+                  Salvar como template
+                </MenuItem>
                 <MenuSeparator />
                 <MenuItem danger icon={<Archive />} onSelect={() => void archive(board)}>
                   Arquivar quadro
@@ -235,7 +262,14 @@ export function KanbanView({
             onSelect={selectBoard}
             onMove={move}
           />
-          {!frozen && <CreateItem scope={scope} onCreated={created} primary />}
+          {!frozen && (
+            <div className="row">
+              <IconButton label="Templates" onClick={() => setTemplates("browse")}>
+                <Bookmark />
+              </IconButton>
+              <CreateItem scope={scope} onCreated={created} primary />
+            </div>
+          )}
         </div>
       </div>
       <div className="kanban-toolbar">
@@ -358,6 +392,7 @@ export function KanbanView({
           onArchive={(item) => void archive(item)}
           onRename={rename}
           onDuplicate={duplicate}
+          onSaveTemplate={(card) => setTemplates({ source: card, boardId: board.id })}
           onCreated={created}
         />
       ) : (
@@ -385,6 +420,18 @@ export function KanbanView({
           error={mutation.error}
           onClose={() => setEditing(undefined)}
           onSave={(title) => rename(editing, title)}
+        />
+      )}
+      {templates && (
+        <TemplatesDialog
+          workspaceId={workspaceId}
+          current={board ? { board, lists } : undefined}
+          mode={templates}
+          onClose={() => setTemplates(undefined)}
+          onCreated={(item) => {
+            setTemplates(undefined);
+            created(item);
+          }}
         />
       )}
       {opened && detailBoardId && detailBoardTitle && (

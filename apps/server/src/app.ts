@@ -14,6 +14,7 @@ import { registerCardDetailRoutes } from "./http/card-detail-routes.js";
 import { registerKnowledgeRoutes } from "./http/knowledge-routes.js";
 import { registerKanbanRoutes } from "./http/kanban-routes.js";
 import { protectLocalAccess } from "./http/local-access.js";
+import { registerTemplateRoutes } from "./http/template-routes.js";
 import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
 import { openDatabase } from "./infra/database.js";
 import { Attachments, maxUploadBytes } from "./modules/attachments.js";
@@ -25,6 +26,7 @@ import { Knowledge } from "./modules/knowledge.js";
 import { KnowledgeReferences } from "./modules/knowledge-references.js";
 import { Kanban } from "./modules/kanban.js";
 import { Sessions } from "./modules/sessions.js";
+import { Templates } from "./modules/templates.js";
 import { Workspaces } from "./modules/workspaces.js";
 
 import { registerWorkspaceStream } from "./realtime/workspace-stream.js";
@@ -125,6 +127,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
     registerKanbanRoutes(app, kanban, access);
     registerWorkspaceStream(app, store.db, access);
     registerKnowledgeRoutes(app, store.db, new Knowledge(store.db), new KnowledgeReferences(store.db), access);
+    registerTemplateRoutes(app, new Templates(store.db), access);
     registerCardDetailRoutes(app, new CardDetailService(store.db), new BoardCatalog(store.db), kanban, access);
 
     registerAttachmentRoutes(app, new Attachments(store.db, dataDir, uploadLimit), access);

@@ -765,3 +765,19 @@
   border-radius: 50%;
   opacity: 0;
 }
+
+.template-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.template-row .record-row {
+  flex: 1;
+}
+.template-row .record-row[aria-pressed="true"] {
+  background: var(--accent-dim);
+}
+.template-form {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+}

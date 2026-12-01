@@ -472,3 +472,24 @@ export const cardArtifacts = sqliteTable(
     foreignKey({ columns: [t.artifactId, t.workspaceId], foreignColumns: [artifacts.id, artifacts.workspaceId] }),
   ],
 );
+
+export const templates = sqliteTable(
+  "templates",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    kind: text({ enum: ["board", "card"] }).notNull(),
+    title: text().notNull(),
+    version: integer().$type<1>().notNull(),
+    snapshot: text({ mode: "json" }).notNull(),
+    revision: integer().notNull().default(1),
+    createdAt: text().notNull(),
+    archivedAt: text(),
+  },
+  (t) => [index("templates_workspace_order").on(t.workspaceId, t.archivedAt, t.id)],
+);

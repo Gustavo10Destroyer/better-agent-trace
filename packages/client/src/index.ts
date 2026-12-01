@@ -24,6 +24,8 @@ import {
   resolvedWorkspaceSchema,
   sessionPageSchema,
   sessionSchema,
+  templatePageSchema,
+  templateSchema,
   tracePageSchema,
   traceRevisionPageSchema,
   traceSchema,
@@ -42,6 +44,7 @@ import type {
   CreateArtifact,
   CreateCheckpoint,
   CreateTrace,
+  CreateTemplate,
   CreateWorkspace,
   EditActor,
   EditTrace,
@@ -52,7 +55,9 @@ import type {
   ReferencePageQuery,
   RegisterAgent,
   SessionPageQuery,
+  TemplatePageQuery,
   TracePageQuery,
+  UseTemplate,
   WorkspacePageQuery,
 } from "@agent-trace/contracts";
 
@@ -378,6 +383,47 @@ export class AgentTraceClient {
 
   watchWorkspace(workspaceId: string, options: WatchWorkspaceOptions) {
     return watchWorkspaceEvents(this.apiRoot, workspaceId, options, this.token);
+  }
+
+  duplicateCollection(
+    address: BoardAddress,
+    input: { revision: number; title: string },
+    options: { listId?: string; key?: string } = {},
+  ) {
+    const base = boardPath(address);
+    const path = options.listId ? `${base}/lists/${encodeURIComponent(options.listId)}` : base;
+    return this.request(`${path}/duplicate`, kanbanItemSchema, { method: "POST", body: input, key: options.key });
+  }
+
+  templates(workspaceId: string, query: TemplatePageQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/templates`, templatePageSchema, { query, signal });
+  }
+
+  template(workspaceId: string, id: string, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/templates/${encodeURIComponent(id)}`, templateSchema, {
+      signal,
+    });
+  }
+
+  saveTemplate(workspaceId: string, input: CreateTemplate, key?: string) {
+    return this.request(`${workspacePath(workspaceId)}/templates`, templateSchema, {
+      method: "POST",
+      body: input,
+      key,
+    });
+  }
+
+  applyTemplate(workspaceId: string, id: string, input: UseTemplate, key?: string) {
+    return this.request(`${workspacePath(workspaceId)}/templates/${encodeURIComponent(id)}/apply`, kanbanItemSchema, {
+      method: "POST",
+      body: input,
+      key,
+    });
+  }
+
+  archiveTemplate(workspaceId: string, id: string, revision: number, archive: boolean) {
+    const path = `${workspacePath(workspaceId)}/templates/${encodeURIComponent(id)}/${archive ? "archive" : "restore"}`;
+    return this.request(path, templateSchema, { method: "POST", body: { revision } });
   }
 
   workspaces(query: WorkspacePageQuery = {}, signal?: AbortSignal) {
