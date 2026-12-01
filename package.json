@@ -17,7 +17,10 @@
     "test:e2e": "node scripts/playwright.mjs",
     "host:token": "pnpm --filter @agent-trace/server host:token",
     "db:generate": "pnpm --filter @agent-trace/server db:generate",
-    "simulate": "node --conditions=development --import tsx scripts/simulate-agents.mjs"
+    "simulate": "node --conditions=development --import tsx scripts/simulate-agents.mjs",
+    "backup": "node --conditions=development --import tsx apps/server/src/backup-cli.ts create",
+    "backup:verify": "node --conditions=development --import tsx apps/server/src/backup-cli.ts verify",
+    "restore": "node --conditions=development --import tsx apps/server/src/backup-cli.ts restore"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -3,6 +3,7 @@
 .env
 .env.*
 /data/
+/backups/
 
 # Dependencies and build output
 node_modules/

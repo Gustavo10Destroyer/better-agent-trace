@@ -8,7 +8,7 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 
-const migrationsFolder = fileURLToPath(new URL("../../drizzle/", import.meta.url));
+export const migrationsFolder = fileURLToPath(new URL("../../drizzle/", import.meta.url));
 export const defaultDataDir = fileURLToPath(new URL("../../../../data/", import.meta.url));
 
 export function configuredDataDir() {
