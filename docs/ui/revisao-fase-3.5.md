@@ -25,6 +25,14 @@ O clone limpo passou em instalação com lockfile, tipos, lint, formatação, bu
 
 Na paleta, a leitura principal em branco tem contraste de 15,27:1. O texto auxiliar na superfície neutra alcançou 4,79:1 após o ajuste de cor.
 
+## Tema escuro e checklists
+
+A revisão complementar passou em 47 testes Vitest e 13 cenários Chromium, incluindo tema persistido após recarga, sincronização entre abas e estabilidade do checklist durante gravação e rejeição. No tema escuro, o texto do cartão e o texto auxiliar na superfície principal apresentaram contrastes de 13,55:1 e 6,85:1.
+
+- [Kanban escuro](screenshots/09-kanban-escuro.png)
+- [Detalhe do cartão escuro](screenshots/10-detalhes-escuros.png)
+- [Propriedades e popover escuros no celular](screenshots/11-propriedades-escuras-mobile.png)
+
 ## Reproduzir
 
 ```bash

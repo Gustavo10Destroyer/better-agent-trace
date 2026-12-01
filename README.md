@@ -78,6 +78,8 @@ Clique em um cartão para abrir o documento completo. Edite o título no própri
 
 A aba **Histórico** mostra alterações persistidas do cartão. A API oferece `GET …/cards/{cardId}/activity` com paginação por `before` e limite opcional. O menu do cartão também permite duplicá-lo via `POST …/cards/{cardId}/duplicate`, com `revision`, `title` e chave de idempotência opcional. A duplicação copia o conteúdo e as propriedades ativas. Comentários e histórico continuam associados ao original.
 
+Use **Alterar tema** junto ao perfil ou na tela de conexão para escolher Claro, Escuro ou Sistema. A preferência fica salva no navegador.
+
 Consulte o [design system](docs/ui/design-system.md) e as [capturas da Fase 3.5](docs/ui/revisao-fase-3.5.md).
 
 Use `GET /api/v1/workspaces/{workspaceId}/boards/{boardId}/cards/{cardId}/details` para ler o detalhe completo. Na mesma rota, `PATCH` recebe a revisão e um comando de edição. Por exemplo, uma descrição Markdown tem este corpo.

@@ -1,6 +1,6 @@
 # Design system do Agent Trace
 
-O Agent Trace usa uma superfície de trabalho clara, navegação em índigo e cores semânticas reservadas para comunicar estado. O roxo marca foco, seleção e ações primárias. O verde indica sucesso ou conclusão. O vermelho indica falha, atraso ou arquivamento em menus. As etiquetas têm cores próprias e mantêm o nome legível.
+O Agent Trace usa superfícies claras e escuras, navegação em índigo e cores semânticas para comunicar estado. O roxo marca foco, seleção e ações primárias. O verde indica sucesso ou conclusão. O vermelho indica falha, atraso ou arquivamento em menus. As etiquetas têm cores próprias e mantêm o nome legível.
 
 ## Fundamentos
 
@@ -14,6 +14,12 @@ O Agent Trace usa uma superfície de trabalho clara, navegação em índigo e co
 | Movimento        | Use transições de 140 ms para estados de interação e cerca de 200 ms para FLIP. Respeite `prefers-reduced-motion` e interrompa a animação ao iniciar outra interação.                                          |
 
 A fonte dos tokens é [tokens.css](../../apps/web/src/ui/tokens.css). O estilo de controles compartilhados está em [primitives.css](../../apps/web/src/ui/primitives.css). Os componentes React estão em [primitives.tsx](../../apps/web/src/ui/primitives.tsx).
+
+## Aparência
+
+O seletor de tema fica junto ao perfil na navegação e na tela de conexão. A opção **Sistema** segue o esquema do navegador. **Claro** e **Escuro** substituem essa preferência. A escolha é local ao navegador, sincroniza abas da mesma origem e é aplicada antes da renderização.
+
+Use tokens semânticos para superfícies, texto, bordas, foco e estados. Inspecione as duas aparências em diálogos, popovers, formulários, cartões e estados de carregamento e erro. Os blocos de código usam a mesma superfície de alto contraste nos dois esquemas.
 
 ## Componentes e comportamentos
 

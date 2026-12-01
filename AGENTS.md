@@ -17,6 +17,7 @@
 ## UI and UX
 
 - Use the Agent Trace design system in `docs/ui/design-system.md`. Reuse the tokens and primitives in `apps/web/src/ui` across workspaces, cards, timeline, agents, checkpoints, and automations.
+- Apply this design system to every new or changed interface. Build palettes from semantic tokens, support light, dark, and system appearance, and check both color schemes before approval. Apply the stored appearance at the document root before rendering.
 - Surface primary actions close to their content. Prefer direct editing and accessible contextual menus or popovers for secondary actions. Keep related controls in the same view and preserve existing behavior when reorganizing a flow.
 - Keep cards dense and legible. Open the complete document on the first interaction and keep status and properties within reach. Add controls only when they convey information, allow an action, or give necessary feedback.
 - Use Lucide icons with accessible names and tooltips for icon-only buttons. Keep keyboard navigation, visible focus, Escape behavior, and sufficient contrast across states and viewport sizes.
