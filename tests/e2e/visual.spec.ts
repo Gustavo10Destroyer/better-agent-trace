@@ -1,0 +1,113 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import { seedVisualWorkspace } from "../fixtures/visual-workspace.js";
+
+const destination = process.env.AGENT_TRACE_VISUAL_DIR;
+test.skip(!destination, "Set AGENT_TRACE_VISUAL_DIR to capture the seeded review.");
+
+test("captures the visual review in a dense, sparse, and mobile workspace", async ({ page }) => {
+  test.setTimeout(60_000);
+  const directory = destination!;
+  mkdirSync(directory, { recursive: true });
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 980 });
+  const demo = await seedVisualWorkspace(page);
+  await page.goto("/");
+  await page.getByLabel("Credencial local").fill(demo.token);
+  await page.getByRole("button", { name: "Conectar", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Workspaces" })
+    .getByRole("button", { name: demo.workspaceName, exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: demo.boardTitle })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Sincronizado" })).toBeVisible();
+  const backlog = page.getByRole("region", { name: "Backlog" }).locator(".kanban-cards");
+  expect(await backlog.evaluate((node) => node.scrollHeight > node.clientHeight)).toBeTruthy();
+
+  async function capture(name: string) {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    await page.screenshot({ path: join(directory, name), animations: "disabled" });
+  }
+
+  await expect(
+    page.getByRole("region", { name: "Backlog" }).getByRole("button", { name: "Novo cartão" }),
+  ).toBeInViewport();
+  await capture("01-kanban-denso.png");
+  const dragCard = page.getByRole("button", { name: "Organizar a biblioteca de ícones", exact: true });
+  await dragCard.hover();
+  const handle = page.getByRole("button", { name: "Arrastar cartão Organizar a biblioteca de ícones" });
+  const dropCard = page.getByRole("button", { name: "Revisar edição direta de propriedades", exact: true });
+  const from = (await handle.boundingBox())!;
+  const to = (await dropCard.boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 9, from.y + from.height / 2, { steps: 3 });
+  await page.mouse.move(to.x + to.width / 2, to.y, { steps: 18 });
+  await expect(page.locator(".drag-card-preview")).toBeVisible();
+  await expect(page.locator(".card-sortable[data-drop]")).toBeVisible();
+  await capture("07-arraste.png");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.locator(".drag-card-preview")).toHaveCount(0);
+
+  await page.getByRole("button", { name: demo.cardTitle, exact: true }).click();
+  const detail = page.locator(".detail-dialog");
+  await expect(detail.locator(".syntax-token").first()).toBeVisible();
+  await expect(detail.getByRole("heading", { name: "Propriedades" })).toBeVisible();
+  await page.mouse.move(1180, 118);
+  await capture("02-detalhes.png");
+  const editor = detail.getByRole("textbox", { name: "Descrição rica" });
+  await editor.locator("p").first().click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  await expect(detail.getByRole("toolbar", { name: "Formatação do texto" })).toBeVisible();
+  await capture("08-formatacao-inline.png");
+  await page.keyboard.press("ArrowRight");
+  await detail.getByRole("heading", { name: "Propriedades" }).click();
+
+  const checklists = detail.getByRole("region", { name: "Checklists" });
+  await checklists.scrollIntoViewIfNeeded();
+  await expect(checklists.getByRole("progressbar")).toHaveCount(2);
+  await expect(detail.getByRole("img", { name: "referencia-visual.png" })).toBeVisible();
+  await detail.getByRole("region", { name: "Atividade" }).scrollIntoViewIfNeeded();
+  await detail.locator(".detail-scroll").evaluate((element) => {
+    const attachments = element.querySelector("#checklists-title")!;
+    element.scrollTop =
+      attachments.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop - 25;
+  });
+  await page.mouse.move(1160, 260);
+  await expect(detail.getByRole("heading", { name: "Propriedades" })).toBeInViewport();
+  await capture("03-checklists-anexos-comentarios.png");
+
+  await detail.getByRole("button", { name: "Histórico" }).click();
+  const event = detail.getByText("editou a descrição.", { exact: false }).first();
+  await expect(event).toBeAttached();
+  await detail.getByRole("region", { name: "Atividade" }).scrollIntoViewIfNeeded();
+  await page.mouse.move(1160, 260);
+  await capture("04-historico.png");
+
+  await detail.getByRole("button", { name: "Fechar cartão" }).click();
+  const boardNav = page.getByRole("navigation", { name: "Quadros do workspace" });
+  await boardNav.getByRole("button", { name: "Pesquisa", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pesquisa" })).toBeVisible();
+  await capture("05-quadro-esparso.png");
+
+  await boardNav.getByRole("button", { name: demo.boardTitle, exact: true }).click();
+  await expect(page.getByRole("button", { name: demo.cardTitle, exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: demo.cardTitle, exact: true }).click();
+  await expect(detail.getByRole("button", { name: "Ir para propriedades" })).toBeVisible();
+  await expect(detail.locator(".syntax-token").first()).toBeVisible();
+  await capture("06-detalhes-mobile.png");
+  await detail.getByRole("button", { name: "Ir para propriedades" }).click();
+  await expect(detail.getByRole("heading", { name: "Propriedades" })).toBeInViewport();
+  await detail.getByRole("button", { name: "Etiquetas", exact: true }).click();
+  await expect(detail.getByRole("checkbox", { name: "Design system" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(detail.getByRole("button", { name: "Fechar cartão" })).toBeVisible();
+  expect(failures).toEqual([]);
+});
