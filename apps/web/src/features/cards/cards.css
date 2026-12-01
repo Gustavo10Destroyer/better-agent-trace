@@ -1,5 +1,5 @@
 .detail-overlay {
-  background: #171d3b53;
+  background: var(--backdrop);
 }
 .detail-dialog {
   position: fixed;
@@ -169,7 +169,7 @@
   min-height: 82px;
   outline: none;
   border-radius: 7px;
-  color: #35405a;
+  color: var(--ink-body);
   font-size: 14px;
   line-height: 1.62;
   overflow-wrap: anywhere;
@@ -212,8 +212,8 @@
 }
 .card-rich-editor .tiptap blockquote {
   margin: 13px 0;
-  border-left: 3px solid #a8a2ef;
-  background: #f5f4fd;
+  border-left: 3px solid var(--accent-ring);
+  background: var(--accent-dim);
   border-radius: 0 6px 6px 0;
   padding: 5px 12px;
 }
@@ -239,7 +239,7 @@
   border-radius: 4px;
   padding: 2px 4px;
   background: var(--surface-muted);
-  color: #494193;
+  color: var(--accent-strong);
   font-size: 0.9em;
 }
 .card-rich-editor .tableWrapper {
@@ -269,7 +269,7 @@
   content: "";
   pointer-events: none;
   inset: 0;
-  background: #aeabfa4a;
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
 }
 .description-rich[data-empty="true"][data-readonly="false"] .tiptap > p:first-child::before {
   content: "Escreva uma descrição ou use / para inserir um bloco…";
@@ -311,12 +311,12 @@
   display: flex;
   padding: 3px;
   border-radius: var(--radius);
-  background: var(--ink);
-  color: white;
+  background: var(--floating-surface);
+  color: var(--floating-ink);
   box-shadow: var(--elevation-menu);
 }
 .editor-bubble .icon-button {
-  color: #e8eaff;
+  color: var(--floating-ink);
   width: 28px;
   min-width: 28px;
   height: 28px;
@@ -324,8 +324,8 @@
 }
 .editor-bubble .icon-button:hover,
 .editor-bubble .icon-button[aria-pressed="true"] {
-  color: white;
-  background: #474578;
+  color: var(--floating-ink);
+  background: var(--floating-hover);
 }
 .editor-bubble [role="tooltip"] {
   display: none;
@@ -361,7 +361,7 @@ textarea.markdown-source {
   flex-wrap: wrap;
   border-radius: var(--radius);
   background: var(--accent-soft);
-  color: #423d99;
+  color: var(--accent-strong);
   padding: 7px 9px;
   margin-top: 10px;
   font-size: 11.5px;
@@ -390,19 +390,19 @@ textarea.markdown-source {
   gap: 5px;
   border-radius: 4px;
   padding: 2px 4px;
-  color: #ccd1e7;
+  color: var(--code-control);
   font: 11.5px/1.4 var(--font-mono);
 }
 button.code-language:hover {
-  background: #343954;
-  color: white;
+  background: var(--code-control-hover);
+  color: var(--code-ink);
 }
 .code-language svg {
   width: 12px;
   height: 12px;
 }
 .card-code .code-copy {
-  color: #c4cae5;
+  color: var(--code-control);
   height: 27px;
   min-height: 27px;
   width: 27px;
@@ -411,9 +411,9 @@ button.code-language:hover {
 }
 .card-code .code-copy:hover,
 .card-code .code-copy:focus-visible {
-  color: white;
+  color: var(--code-ink);
   opacity: 1;
-  background: #343954;
+  background: var(--code-control-hover);
 }
 .card-code pre {
   white-space: pre;
@@ -455,7 +455,7 @@ button.code-language:hover {
 }
 
 .card-properties {
-  background: #f7f8fc;
+  background: var(--canvas);
   border-left: 1px solid var(--line);
   min-width: 0;
 }
@@ -490,7 +490,7 @@ button.code-language:hover {
 }
 button.property-row:hover,
 button.property-row[data-state="open"] {
-  background: #eaeef8;
+  background: var(--surface-hover);
 }
 .property-label {
   display: flex;
@@ -504,7 +504,7 @@ button.property-row[data-state="open"] {
 .property-label svg {
   width: 14px;
   height: 14px;
-  color: #657093;
+  color: var(--ink-subtle);
 }
 .property-value {
   display: flex;
@@ -541,7 +541,7 @@ button.property-row[data-state="open"] {
 }
 .property-count {
   min-width: 20px;
-  background: #e6e9f5;
+  background: var(--surface-inset);
   color: var(--ink-muted);
   font-size: 11px;
   text-align: center;
@@ -694,10 +694,10 @@ button.property-row[data-state="open"] {
   border-radius: 99px;
   overflow: hidden;
   color: var(--accent);
-  background: #dedff0;
+  background: var(--surface-inset);
 }
 .checklist progress::-webkit-progress-bar {
-  background: #dedff0;
+  background: var(--surface-inset);
 }
 .checklist progress::-webkit-progress-value {
   background: var(--accent);

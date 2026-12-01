@@ -27,8 +27,8 @@
 }
 .action.primary {
   background: var(--accent);
-  color: white;
-  box-shadow: 0 1px 2px #342c8960;
+  color: var(--accent-ink);
+  box-shadow: var(--elevation-low);
 }
 .action.primary:hover:not(:disabled) {
   background: var(--accent-strong);
@@ -56,7 +56,7 @@
 }
 .action:active:not(:disabled),
 .icon-button:active:not(:disabled) {
-  box-shadow: inset 0 0 0 1px #2c32650b;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .icon-button {
   width: 31px;
@@ -220,10 +220,10 @@ input[type="color"] {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #ce923e;
+  background: var(--lane-waiting);
 }
 .service-dot.online {
-  background: #25805c;
+  background: var(--lane-finished);
   box-shadow: 0 0 0 3px var(--positive-soft);
 }
 .sr-only {
@@ -251,8 +251,8 @@ input[type="color"] {
 .tooltip {
   z-index: 45;
   padding: 4px 8px;
-  color: white;
-  background: var(--ink);
+  color: var(--floating-ink);
+  background: var(--floating-surface);
   border: 0;
   border-radius: 5px;
   font-size: 11px;
@@ -379,7 +379,7 @@ textarea.inline-title:focus {
 .kanban-overlay {
   position: fixed;
   inset: 0;
-  background: #171d394f;
+  background: var(--backdrop);
   z-index: 20;
 }
 .kanban-dialog {
@@ -404,4 +404,9 @@ textarea.inline-title:focus {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.theme-selected {
+  margin-inline-start: auto;
+  color: var(--accent-strong);
 }

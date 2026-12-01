@@ -3,6 +3,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import { useState } from "react";
 import { Activity, FolderSearch, LogOut, PanelLeft, Plus, X } from "lucide-react";
 import { IconButton } from "../../ui/primitives";
+import { ThemeControl } from "../../ui/ThemeControl";
 import { api, useCursorPage } from "../../lib/api";
 import { RequestError, LoadMore } from "./Feedback";
 import { WorkspaceOverview } from "./WorkspaceOverview";
@@ -131,7 +132,10 @@ export function WorkspaceShell({
         </nav>
         <ResolveDirectory onResolve={show} />
         <div className="sidebar-footer">
-          <HostProfile actor={actor} />
+          <div className="sidebar-controls">
+            <HostProfile actor={actor} />
+            <ThemeControl />
+          </div>
           <button className="action quiet sign-out" type="button" onClick={onSignOut} disabled={signingOut}>
             <LogOut /> Desconectar
           </button>

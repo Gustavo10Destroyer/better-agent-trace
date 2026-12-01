@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RequestError } from "../features/workspaces/Feedback";
 import { WorkspaceShell } from "../features/workspaces/WorkspaceShell";
 import { api } from "../lib/api";
+import { ThemeControl } from "../ui/ThemeControl";
 
 export function App() {
   const queryClient = useQueryClient();
@@ -103,6 +104,9 @@ export function App() {
               <RequestError error={actor.error} />
             </>
           ))}
+        <div className="connect-theme">
+          <ThemeControl />
+        </div>
       </section>
     </main>
   );
