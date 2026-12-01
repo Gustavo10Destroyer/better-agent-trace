@@ -14,7 +14,7 @@ export function normalizeDirectory(path: string) {
     throw new DomainError(400, "INVALID_DIRECTORY", "Use an absolute directory path on this machine.");
   }
 
-  // Try the original path first so the system resolves existing symlinks before '..'.
+  // Keep original prefixes so the system resolves symlinks before '..'.
   let prefix = path;
   const suffix: string[] = [];
   for (;;) {
@@ -30,7 +30,6 @@ export function normalizeDirectory(path: string) {
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
         throw new DomainError(400, "INVALID_DIRECTORY", "The path could not be read as a directory.");
       }
-      if (suffix.length === 0) prefix = resolve(path);
       const parent = dirname(prefix);
       if (parent === prefix) {
         const normalized = join(prefix, ...suffix);

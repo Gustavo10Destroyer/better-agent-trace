@@ -67,6 +67,12 @@ describe("SQLite foundations", () => {
     const binding = workspaces.addBinding(host.id, second.id, nested);
     expect(workspaces.resolve(shortcut)).toMatchObject({ workspace: { id: second.id }, match: "exact" });
     expect(workspaces.resolve(join(shortcut, "new-folder"))).toMatchObject({ binding, match: "ancestor" });
+    if (process.platform !== "win32") {
+      expect(workspaces.resolve(`${shortcut}/../new-folder`)).toMatchObject({
+        workspace: { id: first.id },
+        match: "ancestor",
+      });
+    }
     expect(() => workspaces.resolve(join(directory, "project2"))).toThrow(
       expect.objectContaining({ code: "WORKSPACE_NOT_BOUND" }),
     );
