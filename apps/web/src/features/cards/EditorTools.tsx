@@ -19,8 +19,9 @@ import {
   Table2,
   Type,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ComponentProps, RefObject } from "react";
+import type { Transaction } from "@tiptap/pm/state";
 import { safeDescriptionUrl } from "@agent-trace/editor";
 import { IconButton, Menu, MenuItem } from "../../ui/primitives";
 
@@ -57,6 +58,10 @@ const formatting = [
 
 type Slash = Range & { text: string; top: number; left: number };
 
+const bubbleOptions = { placement: "top", offset: 10 } satisfies NonNullable<
+  ComponentProps<typeof BubbleMenu>["options"]
+>;
+
 export function EditorTools({
   editor,
   frame,
@@ -74,6 +79,24 @@ export function EditorTools({
   const [invalid, setInvalid] = useState(false);
   const slashList = useRef<HTMLDivElement>(null);
   const dismissed = useRef<number | undefined>(undefined);
+  const hasOverlay = useRef(false);
+  useLayoutEffect(() => {
+    hasOverlay.current = Boolean(control || slash);
+  }, [control, slash]);
+  const appendBubble = useCallback(
+    () => frame.current?.closest<HTMLElement>(".detail-dialog") ?? document.body,
+    [frame],
+  );
+  const showBubble: NonNullable<ComponentProps<typeof BubbleMenu>["shouldShow"]> = useCallback(
+    ({ editor: current, state, view, from, to }) =>
+      !hasOverlay.current &&
+      current.isEditable &&
+      view.hasFocus() &&
+      !state.selection.empty &&
+      state.doc.textBetween(from, to).length > 0 &&
+      !current.isActive("codeBlock"),
+    [],
+  );
 
   useEffect(() => {
     function update() {
@@ -102,12 +125,15 @@ export function EditorTools({
         left: coords.left - bounds.left,
       });
     }
-    editor.on("transaction", update);
+    function onEdit({ transaction }: { transaction: Transaction }) {
+      if (transaction.docChanged || transaction.selectionSet || transaction.storedMarksSet) update();
+    }
+    editor.on("transaction", onEdit);
     editor.on("focus", update);
     const blur = () => setSlash(undefined);
     editor.on("blur", blur);
     return () => {
-      editor.off("transaction", update);
+      editor.off("transaction", onEdit);
       editor.off("focus", update);
       editor.off("blur", blur);
     };
@@ -187,23 +213,14 @@ export function EditorTools({
     { title: "Excluir coluna", run: () => editor.chain().focus().deleteColumn().run() },
     { title: "Excluir tabela", run: () => editor.chain().focus().deleteTable().run() },
   ];
-  const body = frame.current?.closest<HTMLElement>(".detail-dialog");
   return (
     <>
       <BubbleMenu
         editor={editor}
-        appendTo={() => body ?? document.body}
+        appendTo={appendBubble}
         updateDelay={80}
-        shouldShow={({ editor: current, state, view, from, to }) =>
-          !control &&
-          !slash &&
-          current.isEditable &&
-          view.hasFocus() &&
-          !state.selection.empty &&
-          state.doc.textBetween(from, to).length > 0 &&
-          !current.isActive("codeBlock")
-        }
-        options={{ placement: "top", offset: 10 }}
+        shouldShow={showBubble}
+        options={bubbleOptions}
       >
         <div className="editor-bubble" role="toolbar" aria-label="Formatação do texto">
           {formatting.map(({ title, Icon, apply }, index) => (
