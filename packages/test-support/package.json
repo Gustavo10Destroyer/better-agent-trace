@@ -12,5 +12,8 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-trace/client": "workspace:*"
   }
 }

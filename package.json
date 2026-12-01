@@ -16,7 +16,8 @@
     "test": "node --conditions=development ./node_modules/vitest/vitest.mjs run",
     "test:e2e": "node scripts/playwright.mjs",
     "host:token": "pnpm --filter @agent-trace/server host:token",
-    "db:generate": "pnpm --filter @agent-trace/server db:generate"
+    "db:generate": "pnpm --filter @agent-trace/server db:generate",
+    "simulate": "node --conditions=development --import tsx scripts/simulate-agents.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -255,7 +255,11 @@ importers:
         specifier: workspace:*
         version: link:../test-support
 
-  packages/test-support: {}
+  packages/test-support:
+    dependencies:
+      '@agent-trace/client':
+        specifier: workspace:*
+        version: link:../client
 
 packages:
 
