@@ -8,6 +8,7 @@ import {
   attachmentUploadSchema,
   bindingPageSchema,
   browserLogoutSchema,
+  bulkCardsResultSchema,
   cardActivityPageSchema,
   cardDetailsSchema,
   cardSchema,
@@ -37,6 +38,7 @@ import type {
   ApiError,
   ArtifactPageQuery,
   BoardAddress,
+  BulkCardsInput,
   CardAddress,
   CardCommand,
   CatalogInput,
@@ -239,6 +241,14 @@ export class AgentTraceClient {
 
   kanbanSnapshot(workspaceId: string, boardId?: string, signal?: AbortSignal) {
     return this.request(`${workspacePath(workspaceId)}/kanban`, kanbanSnapshotSchema, { query: { boardId }, signal });
+  }
+
+  bulkCards(address: BoardAddress, input: BulkCardsInput, key?: string) {
+    return this.request(`${boardPath(address)}/cards/bulk`, bulkCardsResultSchema, {
+      method: "POST",
+      body: input,
+      key,
+    });
   }
 
   kanbanItems(scope: KanbanScope, query: KanbanPageQuery = {}, signal?: AbortSignal) {

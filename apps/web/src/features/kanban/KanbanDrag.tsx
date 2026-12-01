@@ -223,6 +223,8 @@ type Actions = {
   onRename: (list: KanbanList, title: string) => Promise<boolean>;
   onDuplicate: (item: KanbanCard | KanbanList) => void;
   onSaveTemplate: (card: KanbanCard) => void;
+  selection?: ReadonlySet<string> | undefined;
+  onSelectCard: (card: KanbanCard) => void;
   onCreated: (item: KanbanItem) => void;
   onMove: Move;
 };
@@ -477,6 +479,8 @@ function CardRow({
   onDuplicate,
   onSaveTemplate,
   onMove,
+  selection,
+  onSelectCard,
 }: {
   card: KanbanCard;
   list: KanbanList;
@@ -487,7 +491,7 @@ function CardRow({
 } & Actions) {
   const sortable = useSortable({
     id: card.id,
-    disabled: readOnly || filtered,
+    disabled: readOnly || filtered || Boolean(selection),
     data: { kind: "card", listId: list.id, title: card.title },
   });
   return (
@@ -498,7 +502,13 @@ function CardRow({
       data-dragging={sortable.isDragging}
       data-drop={target?.id === card.id ? target.edge : undefined}
     >
-      <div className="kanban-card" data-board-motion data-flip-id={card.id} data-completed={card.completed}>
+      <div
+        className="kanban-card"
+        data-board-motion
+        data-flip-id={card.id}
+        data-completed={card.completed}
+        data-selected={selection?.has(card.id)}
+      >
         <CardCover card={card} list={list} />
         <div className="card-body">
           <div className="card-primary-row">
@@ -507,7 +517,17 @@ function CardRow({
                 <CircleCheck />
               </span>
             )}
-            {!readOnly && (
+            {!readOnly && selection && (
+              <input
+                type="checkbox"
+                className="card-select"
+                aria-label={`Selecionar cartão ${card.title}`}
+                checked={selection.has(card.id)}
+                disabled={!selection.has(card.id) && selection.size >= 100}
+                onChange={() => onSelectCard(card)}
+              />
+            )}
+            {!readOnly && !selection && (
               <IconButton
                 className="card-completion"
                 label={`Concluir cartão ${card.title}`}
@@ -517,13 +537,17 @@ function CardRow({
                 {card.completed ? <CircleCheck /> : <Circle />}
               </IconButton>
             )}
-            <button className="kanban-card-title" type="button" onClick={() => onOpen(card)}>
+            <button
+              className="kanban-card-title"
+              type="button"
+              onClick={() => (selection ? onSelectCard(card) : onOpen(card))}
+            >
               {card.title}
             </button>
           </div>
           <CardBadge card={card} />
         </div>
-        {!readOnly && (
+        {!readOnly && !selection && (
           <div className="card-quick-actions">
             {!filtered && <Handle label={`Arrastar cartão ${card.title}`} sortable={sortable} />}
             <Menu

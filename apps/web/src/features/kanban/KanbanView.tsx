@@ -9,6 +9,7 @@ import {
   Copy,
   Ellipsis,
   LayoutGrid,
+  ListChecks,
   MousePointer2,
   Pencil,
   Search,
@@ -27,6 +28,7 @@ import { optimisticMove } from "./board-order";
 import type { MoveTarget } from "./board-order";
 import { useBoardMotion } from "./use-board-motion";
 import { useWorkspaceFeed } from "../workspaces/WorkspaceFeed";
+import { BulkToolbar } from "./BulkToolbar";
 import { TemplatesDialog } from "./TemplatesDialog";
 import type { TemplateMode } from "./TemplatesDialog";
 
@@ -64,6 +66,7 @@ export function KanbanView({
   const [selection, select] = useState(linkedCard?.boardId);
   const [editing, setEditing] = useState<KanbanBoard>();
   const [templates, setTemplates] = useState<TemplateMode>();
+  const [bulkSelection, setBulkSelection] = useState<Set<string>>();
   const [opened, setOpened] = useState<{ id: string; focusTitle?: boolean } | undefined>(
     linkedCard && { id: linkedCard.id },
   );
@@ -196,11 +199,14 @@ export function KanbanView({
     setCompletion("all");
     setLabelId("");
     setShowArchive(false);
+    setBulkSelection(undefined);
   }
 
   const initialCard = opened?.id === linkedCard?.id ? linkedCard : undefined;
   const detailBoardId = initialCard?.boardId ?? board?.id;
   const detailBoardTitle = initialCard?.boardTitle ?? board?.title;
+  const checked = bulkSelection && new Set(cards.filter(({ id }) => bulkSelection.has(id)).map(({ id }) => id));
+  const visibleIds = shown.flatMap((lane) => lane.cards.map(({ id }) => id));
 
   return (
     <section className="kanban-view" ref={motion.root} aria-label="Kanban">
@@ -335,6 +341,14 @@ export function KanbanView({
             </>
           )}
           <IconButton
+            label="Selecionar cartões"
+            aria-pressed={Boolean(checked)}
+            disabled={frozen || showArchive || !board}
+            onClick={() => setBulkSelection(checked ? undefined : new Set())}
+          >
+            <ListChecks />
+          </IconButton>
+          <IconButton
             label="Cursores de agentes"
             aria-pressed={showCursors}
             onClick={() => {
@@ -352,12 +366,28 @@ export function KanbanView({
           <button
             className="action quiet archive-trigger"
             aria-pressed={showArchive}
-            onClick={() => setShowArchive(!showArchive)}
+            onClick={() => {
+              setBulkSelection(undefined);
+              setShowArchive(!showArchive);
+            }}
           >
             <Archive /> <span>Arquivo</span>
           </button>
         </div>
       </div>
+      {checked && board && !frozen && !showArchive && (
+        <BulkToolbar
+          key={board.id}
+          workspaceId={workspaceId}
+          boardId={board.id}
+          cards={cards.filter(({ id }) => checked.has(id))}
+          lists={lists}
+          visibleIds={visibleIds}
+          onSelect={() => setBulkSelection(new Set(visibleIds.slice(0, 100)))}
+          onExit={() => setBulkSelection(undefined)}
+          onRefresh={refresh}
+        />
+      )}
       <RequestError
         error={snapshot.error ?? mutation.error}
         onRetry={async () => {
@@ -380,7 +410,7 @@ export function KanbanView({
           board={board}
           lanes={shown}
           readOnly={frozen}
-          filtered={filtered}
+          filtered={filtered || Boolean(checked)}
           onDragStart={motion.stop}
           onMove={move}
           onOpen={(card, focusTitle = false) => setOpened({ id: card.id, focusTitle })}
@@ -393,6 +423,16 @@ export function KanbanView({
           onRename={rename}
           onDuplicate={duplicate}
           onSaveTemplate={(card) => setTemplates({ source: card, boardId: board.id })}
+          selection={frozen ? undefined : checked}
+          onSelectCard={({ id }) =>
+            setBulkSelection((current) => {
+              if (!current) return current;
+              const next = new Set([...current].filter((item) => cards.some((card) => card.id === item)));
+              if (next.has(id)) next.delete(id);
+              else if (next.size < 100) next.add(id);
+              return next;
+            })
+          }
           onCreated={created}
         />
       ) : (
@@ -409,7 +449,14 @@ export function KanbanView({
           boardId={board.id}
           root={motion.root}
           active={
-            showCursors && connection === "live" && !showArchive && !opened && !editing && !snapshot.isPlaceholderData
+            showCursors &&
+            connection === "live" &&
+            !showArchive &&
+            !opened &&
+            !editing &&
+            !templates &&
+            !checked &&
+            !snapshot.isPlaceholderData
           }
           captureLayout={motion.capture}
         />

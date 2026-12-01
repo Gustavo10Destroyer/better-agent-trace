@@ -10,6 +10,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import { registerActorRoutes } from "./http/actor-routes.js";
 import { registerAttachmentRoutes } from "./http/attachment-routes.js";
+import { registerBulkRoutes } from "./http/bulk-routes.js";
 import { registerCardDetailRoutes } from "./http/card-detail-routes.js";
 import { registerKnowledgeRoutes } from "./http/knowledge-routes.js";
 import { registerKanbanRoutes } from "./http/kanban-routes.js";
@@ -20,6 +21,7 @@ import { openDatabase } from "./infra/database.js";
 import { Attachments, maxUploadBytes } from "./modules/attachments.js";
 import { Actors } from "./modules/actors.js";
 import { BoardCatalog } from "./modules/board-catalog.js";
+import { BulkCards } from "./modules/bulk-cards.js";
 import { CardDetailService } from "./modules/card-details.js";
 import { DomainError } from "./modules/errors.js";
 import { Knowledge } from "./modules/knowledge.js";
@@ -128,7 +130,9 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
     registerWorkspaceStream(app, store.db, access);
     registerKnowledgeRoutes(app, store.db, new Knowledge(store.db), new KnowledgeReferences(store.db), access);
     registerTemplateRoutes(app, new Templates(store.db), access);
-    registerCardDetailRoutes(app, new CardDetailService(store.db), new BoardCatalog(store.db), kanban, access);
+    const cardDetails = new CardDetailService(store.db);
+    registerCardDetailRoutes(app, cardDetails, new BoardCatalog(store.db), kanban, access);
+    registerBulkRoutes(app, new BulkCards(store.db, kanban, cardDetails), access);
 
     registerAttachmentRoutes(app, new Attachments(store.db, dataDir, uploadLimit), access);
 
