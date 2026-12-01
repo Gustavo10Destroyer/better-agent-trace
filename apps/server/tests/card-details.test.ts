@@ -7,6 +7,7 @@ import {
   apiErrorSchema,
   attachmentUploadSchema,
   cardDetailsSchema,
+  cardActivityPageSchema,
   cardSchema,
   catalogEntrySchema,
   kanbanItemSchema,
@@ -255,4 +256,88 @@ it("cleans a rejected upload and preserves the card revision at the configured s
   expect(apiErrorSchema.parse(rejected.json()).error.code).toBe("ATTACHMENT_TOO_LARGE");
   expect(readdirSync(join(dir, "attachments"))).toEqual([]);
   expect((await card.details()).card.revision).toBe(card.revision());
+});
+
+it("paginates card activity and atomically copies content with an independent attachment identity", async () => {
+  const board = await boardFixture();
+  const source = await board.create("Source");
+  const target = await board.create("Related");
+  const body = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+  const uploaded = attachmentUploadSchema.parse(
+    (
+      await send({
+        method: "POST",
+        url: `${source.path}/attachments?revision=${source.revision()}`,
+        headers: { "content-type": "multipart/form-data; boundary=attachment" },
+        payload: Buffer.concat([
+          Buffer.from('--attachment\r\nContent-Disposition: form-data; name="file"; filename="sample.gif"\r\n\r\n'),
+          body,
+          Buffer.from("\r\n--attachment--\r\n"),
+        ]),
+      })
+    ).json(),
+  );
+  let revision = uploaded.card.revision;
+  for (const command of [
+    { type: "cover.set", value: { kind: "image", attachmentId: uploaded.attachment.id } },
+    { type: "description.set", value: { format: "markdown", markdown: "A copied **description**" } },
+    { type: "checklist.create", title: "Verify" },
+    { type: "dependency.create", targetId: target.id, relationship: "relates" },
+    { type: "comment.create", body: "Original comment", mentionIds: [] },
+  ] satisfies CardCommand[]) {
+    const result = cardSchema.parse(await json("PATCH", `${source.path}/details`, { revision, command }));
+    revision = result.revision;
+  }
+
+  const history = cardActivityPageSchema.parse(await json("GET", `${source.path}/activity?limit=2`));
+  expect(history.items).toMatchObject([
+    { actorName: "Host", type: "card.comment.create" },
+    { type: "card.dependency.create" },
+  ]);
+  const next = cardActivityPageSchema.parse(
+    await json("GET", `${source.path}/activity?limit=2&before=${history.nextCursor}`),
+  );
+  expect(next.items.map(({ type }) => type)).toEqual(["card.checklist.create", "card.description.set"]);
+
+  const key = randomUUID();
+  const request = {
+    method: "POST",
+    url: `${source.path}/duplicate`,
+    payload: { revision, title: "Copy" },
+    headers: { "idempotency-key": key },
+  } satisfies InjectOptions;
+  const conflict = await send({ ...request, payload: { ...request.payload, revision: revision - 1 } });
+  expect(conflict.statusCode).toBe(409);
+  const created = await send(request);
+  expect(created.statusCode).toBe(201);
+  const duplicate = cardSchema.parse(created.json());
+  expect((await send(request)).json()).toEqual(duplicate);
+  const copyPath = `${board.boardRoot}/cards/${duplicate.id}`;
+  const copy = cardDetailsSchema.parse(await json("GET", `${copyPath}/details`));
+  expect(copy.description?.markdown).toContain("A copied **description**");
+  expect(copy.checklists.map(({ title }) => title)).toEqual(["Verify"]);
+  expect(copy.dependencies).toMatchObject([{ targetId: target.id, relationship: "relates" }]);
+  expect(copy.comments).toEqual([]);
+  const copyFile = copy.attachments[0]!;
+  expect(copyFile.id).not.toBe(uploaded.attachment.id);
+  expect(copy.cover).toEqual({ kind: "image", attachmentId: copyFile.id });
+  expect(readdirSync(join(dir, "attachments"))).toEqual([`${uploaded.attachment.id}.blob`]);
+  await json("PATCH", `${source.path}/details`, {
+    revision,
+    command: { type: "attachment.archive", attachmentId: uploaded.attachment.id, archived: true },
+  });
+  const copyBytes = await send({ url: `${copyPath}/attachments/${copyFile.id}?inline=1` });
+  expect(copyBytes.statusCode).toBe(200);
+  expect(copyBytes.rawPayload).toEqual(body);
+  const snapshot = kanbanSnapshotSchema.parse(await json("GET", `${board.root}/kanban`));
+  expect(snapshot.lanes[0]?.cards.find(({ id }) => id === source.id)?.preview?.counts).toEqual({
+    comments: 1,
+    attachments: 0,
+    dependencies: 1,
+  });
+  expect(snapshot.lanes[0]?.cards.find(({ id }) => id === duplicate.id)?.preview?.counts).toEqual({
+    comments: 0,
+    attachments: 1,
+    dependencies: 1,
+  });
 });
