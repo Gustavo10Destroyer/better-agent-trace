@@ -23,6 +23,15 @@ it("copies board and list structure and applies immutable, workspace-scoped temp
     const peer = await api.createKanbanItem(laneCards, "Segundo");
     const follow = await api.createKanbanItem({ ...laneCards, listId: later.id }, "Terceiro");
     const label = await api.createDefinition(address, { kind: "label", title: "Revisão", color: "#667788" });
+    const rule = await api.createAutomation(address, {
+      title: "Identificar cartões de revisão",
+      enabled: true,
+      definition: {
+        trigger: { type: "card_moved", listId: lane.id },
+        conditions: [{ type: "list", listId: lane.id }],
+        actions: [{ type: "label", labelId: label.id, selected: true }],
+      },
+    });
     const artifact = await api.createArtifact(workspaceId, {
       namespace: "test",
       type: "report",
@@ -32,6 +41,7 @@ it("copies board and list structure and applies immutable, workspace-scoped temp
     const bytes = new TextEncoder().encode("Conteúdo copiado");
     const addr = { ...address, cardId: card.id };
     const uploaded = await api.uploadAttachment(addr, card.revision, new File([bytes], "original.txt"));
+    const sourceLink = new URL(api.attachmentUrl(addr, uploaded.attachment.id)).pathname;
     card = uploaded.card;
     card = await api.changeCard(addr, card.revision, { type: "label.set", labelId: label.id, selected: true });
     card = await api.changeCard(addr, card.revision, { type: "artifact.set", artifactId: artifact.id, selected: true });
@@ -47,7 +57,7 @@ it("copies board and list structure and applies immutable, workspace-scoped temp
     });
     card = await api.changeCard(addr, card.revision, {
       type: "description.set",
-      value: { format: "markdown", markdown: "Original." },
+      value: { format: "markdown", markdown: `Original. [Anexo](${sourceLink})` },
     });
     card = await api.completeCard(laneCards, card.id, card.revision, true);
     const template = await api.saveTemplate(workspaceId, {
@@ -71,8 +81,20 @@ it("copies board and list structure and applies immutable, workspace-scoped temp
     const output = await api.cardDetails(copiedAddress);
     expect(output.labelIds).toHaveLength(1);
     expect(output.labelIds[0]).not.toBe(label.id);
+    const copiedRule = (await api.automations({ workspaceId, boardId: duplicate.id })).items[0]!;
+    expect(copiedRule.id).not.toBe(rule.id);
+    expect(copiedRule).toMatchObject({
+      enabled: false,
+      definition: {
+        trigger: { type: "card_moved", listId: copied.lanes[0]!.list.id },
+        conditions: [{ type: "list", listId: copied.lanes[0]!.list.id }],
+        actions: [{ type: "label", labelId: output.labelIds[0], selected: true }],
+      },
+    });
     expect(output.artifacts?.[0]?.id).toBe(artifact.id);
     expect(output.attachments[0]?.id).not.toBe(uploaded.attachment.id);
+    const copiedLink = new URL(api.attachmentUrl(copiedAddress, output.attachments[0]!.id)).pathname;
+    expect(output.description?.markdown).toContain(copiedLink);
     const download = await api.downloadAttachment(copiedAddress, output.attachments[0]!.id);
     expect(new Uint8Array(await download.arrayBuffer())).toEqual(bytes);
     expect(new Set(output.dependencies.map(({ targetId }) => targetId))).toEqual(
@@ -99,6 +121,10 @@ it("copies board and list structure and applies immutable, workspace-scoped temp
     const newlyCreated = await api.kanbanSnapshot(workspaceId, fromTemplate.id);
     const recreated = newlyCreated.lanes[0]!.cards[0]!;
     expect(recreated).toMatchObject({ title: "Primeiro", completed: false });
+    expect((await api.automations({ workspaceId, boardId: fromTemplate.id })).items[0]).toMatchObject({
+      enabled: false,
+      definition: { trigger: { type: "card_moved", listId: newlyCreated.lanes[0]!.list.id } },
+    });
     const single = await api.applyTemplate(workspaceId, cardTemplate.id, {
       title: "Reuso",
       revision: cardTemplate.revision,

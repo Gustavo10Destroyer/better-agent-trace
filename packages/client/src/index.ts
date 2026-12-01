@@ -6,6 +6,9 @@ import {
   artifactPageSchema,
   artifactSchema,
   attachmentUploadSchema,
+  automationPageSchema,
+  automationRunPageSchema,
+  automationSchema,
   bindingPageSchema,
   browserLogoutSchema,
   bulkCardsResultSchema,
@@ -38,6 +41,8 @@ import {
 import type {
   ApiError,
   ArtifactPageQuery,
+  AutomationPageQuery,
+  AutomationRunQuery,
   BoardAddress,
   BulkCardsInput,
   CardAddress,
@@ -50,10 +55,12 @@ import type {
   CreateTemplate,
   CreateWorkspace,
   EditActor,
+  EditAutomation,
   EditTrace,
   EditWorkspace,
   KanbanPageQuery,
   KanbanScope,
+  NewAutomation,
   PageQuery,
   ReferencePageQuery,
   RegisterAgent,
@@ -255,6 +262,31 @@ export class AgentTraceClient {
 
   search(query: SearchQuery, signal?: AbortSignal) {
     return this.request("/search", searchPageSchema, { query, signal });
+  }
+
+  automations(address: BoardAddress, query: AutomationPageQuery = {}, signal?: AbortSignal) {
+    return this.request(`${boardPath(address)}/automations`, automationPageSchema, { query, signal });
+  }
+
+  automation(address: BoardAddress, id: string, signal?: AbortSignal) {
+    return this.request(automationPath(address, id), automationSchema, { signal });
+  }
+
+  createAutomation(address: BoardAddress, input: NewAutomation, key?: string) {
+    return this.request(`${boardPath(address)}/automations`, automationSchema, { method: "POST", body: input, key });
+  }
+
+  editAutomation(address: BoardAddress, id: string, input: EditAutomation) {
+    return this.request(automationPath(address, id), automationSchema, { method: "PATCH", body: input });
+  }
+
+  archiveAutomation(address: BoardAddress, id: string, revision: number, archive: boolean) {
+    const path = `${automationPath(address, id)}/${archive ? "archive" : "restore"}`;
+    return this.request(path, automationSchema, { method: "POST", body: { revision } });
+  }
+
+  automationRuns(address: BoardAddress, query: AutomationRunQuery = {}, signal?: AbortSignal) {
+    return this.request(`${boardPath(address)}/automations/runs`, automationRunPageSchema, { query, signal });
   }
 
   kanbanItems(scope: KanbanScope, query: KanbanPageQuery = {}, signal?: AbortSignal) {
@@ -514,6 +546,10 @@ function knowledgePath(workspaceId: string, collection: "timeline" | "checkpoint
 
 function boardPath({ workspaceId, boardId }: BoardAddress) {
   return `${workspacePath(workspaceId)}/boards/${encodeURIComponent(boardId)}`;
+}
+
+function automationPath(address: BoardAddress, id: string) {
+  return `${boardPath(address)}/automations/${encodeURIComponent(id)}`;
 }
 
 function cardDetailsPath(address: CardAddress) {

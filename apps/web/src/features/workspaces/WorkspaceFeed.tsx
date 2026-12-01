@@ -32,7 +32,8 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
     const knowledge = ["knowledge", workspaceId];
     const workspace = ["workspace", workspaceId];
     const templates = ["templates", workspaceId];
-    const all = [kanban, knowledge, workspace, templates, ["workspaces"], ["actors"]];
+    const automations = ["automations", workspaceId];
+    const all = [kanban, knowledge, workspace, templates, automations, ["workspaces"], ["actors"], ["search"]];
 
     function refresh(keys: readonly string[][]) {
       if (controller.signal.aborted) return;
@@ -74,6 +75,11 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
               keys.push([...workspace, "sessions"], ["actors"]);
             if (events.some(({ type }) => type.startsWith("workspace."))) keys.push(workspace, ["workspaces"]);
             if (events.some(({ type }) => type.startsWith("template."))) keys.push(templates);
+            if (events.some(({ type }) => type.startsWith("automation."))) keys.push(automations);
+            if (
+              events.some(({ type }) => /^(board|list|card|trace|checkpoint|artifact|template|workspace)\./.test(type))
+            )
+              keys.push(["search"]);
             refresh(keys);
           },
           onReset: async () => {

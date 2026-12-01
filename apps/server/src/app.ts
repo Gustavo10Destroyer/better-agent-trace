@@ -10,6 +10,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import { registerActorRoutes } from "./http/actor-routes.js";
 import { registerAttachmentRoutes } from "./http/attachment-routes.js";
+import { registerAutomationRoutes } from "./http/automation-routes.js";
 import { registerBulkRoutes } from "./http/bulk-routes.js";
 import { registerCardDetailRoutes } from "./http/card-detail-routes.js";
 import { registerKnowledgeRoutes } from "./http/knowledge-routes.js";
@@ -21,6 +22,8 @@ import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
 import { openDatabase } from "./infra/database.js";
 import { Attachments, maxUploadBytes } from "./modules/attachments.js";
 import { Actors } from "./modules/actors.js";
+import { AutomationRules } from "./modules/automation-rules.js";
+import { AutomationRunner } from "./modules/automation-runner.js";
 import { BoardCatalog } from "./modules/board-catalog.js";
 import { BulkCards } from "./modules/bulk-cards.js";
 import { CardDetailService } from "./modules/card-details.js";
@@ -136,6 +139,19 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
     const cardDetails = new CardDetailService(store.db);
     registerCardDetailRoutes(app, cardDetails, new BoardCatalog(store.db), kanban, access);
     registerBulkRoutes(app, new BulkCards(store.db, kanban, cardDetails), access);
+    registerAutomationRoutes(app, new AutomationRules(store.db), access);
+    const automation = new AutomationRunner(store.db, kanban, cardDetails);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    app.addHook("onReady", async () => {
+      timer = setInterval(() => {
+        try {
+          automation.tick();
+        } catch {
+          app.log.warn("Automation processing will retry");
+        }
+      }, 500).unref();
+    });
+    app.addHook("preClose", async () => clearInterval(timer));
 
     registerAttachmentRoutes(app, new Attachments(store.db, dataDir, uploadLimit), access);
 

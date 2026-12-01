@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type {
+  AutomationDefinition,
   CardCover,
   CatalogInput,
   DescriptionDocument,
@@ -492,4 +493,60 @@ export const templates = sqliteTable(
     archivedAt: text(),
   },
   (t) => [index("templates_workspace_order").on(t.workspaceId, t.archivedAt, t.id)],
+);
+
+export const automationRules = sqliteTable(
+  "automation_rules",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    boardId: text().notNull(),
+    boardKind: text().$type<"board">().notNull().default("board"),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    title: text().notNull(),
+    definition: text({ mode: "json" }).$type<AutomationDefinition>().notNull(),
+    enabled: integer({ mode: "boolean" }).notNull(),
+    afterSequence: integer().notNull(),
+    archivedAt: text(),
+    revision: integer().notNull().default(1),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [
+    check("automation_board_kind", sql`${t.boardKind} = 'board'`),
+    foreignKey({
+      columns: [t.boardId, t.workspaceId, t.boardKind],
+      foreignColumns: [kanbanItems.id, kanbanItems.workspaceId, kanbanItems.kind],
+    }),
+    index("automation_board_collection").on(t.boardId, t.archivedAt, t.id),
+    index("automation_enabled").on(t.enabled, t.archivedAt, t.id),
+  ],
+);
+
+export const automationRuns = sqliteTable(
+  "automation_runs",
+  {
+    id: text().primaryKey(),
+    ruleId: text()
+      .notNull()
+      .references(() => automationRules.id),
+    cardId: text()
+      .notNull()
+      .references(() => kanbanItems.id),
+    ruleTitle: text().notNull(),
+    cardTitle: text().notNull(),
+    source: text().notNull(),
+    status: text({ enum: ["applied", "skipped", "failed"] }).notNull(),
+    reason: text(),
+    sequence: integer().notNull(),
+    createdAt: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex("automation_run_source").on(t.ruleId, t.cardId, t.source),
+    index("automation_run_order").on(t.ruleId, t.sequence),
+  ],
 );

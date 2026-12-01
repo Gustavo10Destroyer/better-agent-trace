@@ -30,6 +30,15 @@ const messages: Readonly<Record<string, string>> = {
   CHECKPOINT_NOT_FOUND: "Este checkpoint não está disponível.",
   ARTIFACT_NOT_FOUND: "Este artefato não está disponível.",
   ARTIFACT_EXISTS: "Já existe um artefato com esse identificador e versão.",
+  AUTOMATION_NOT_FOUND: "Essa regra não está disponível neste quadro.",
+  AUTOMATION_ARCHIVED: "Restaure a regra antes de editar.",
+  AUTOMATION_LIST_NOT_FOUND: "Uma lista usada na regra não está mais disponível.",
+  AUTOMATION_ARCHIVE_LAST: "Coloque o arquivamento no fim das ações.",
+  TEMPLATE_NOT_FOUND: "Este template não está disponível.",
+  TEMPLATE_ARCHIVED: "Restaure o template antes de usá-lo.",
+  TEMPLATE_DESTINATION: "Escolha um destino compatível com o template.",
+  TEMPLATE_REFERENCE_MISSING: "Uma referência interna do template está indisponível.",
+  BULK_DUPLICATE_CARD: "Selecione cada cartão uma vez.",
   SESSION_ENDED: "A sessão já foi encerrada.",
   SESSION_OWNER_REQUIRED: "Somente quem iniciou a sessão pode encerrá-la.",
   INVALID_REQUEST: "Confira os campos e tente novamente.",
@@ -37,6 +46,10 @@ const messages: Readonly<Record<string, string>> = {
 
 export function errorMessage(error: unknown) {
   const code = error instanceof ApiRequestError ? error.response?.error.code : undefined;
+  return messageForCode(code);
+}
+
+export function messageForCode(code?: string) {
   return (code && messages[code]) || "Não foi possível concluir a operação. Tente novamente.";
 }
 

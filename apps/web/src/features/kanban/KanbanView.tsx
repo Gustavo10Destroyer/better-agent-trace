@@ -1,5 +1,5 @@
 import type { WorkspaceConnection } from "@agent-trace/client";
-import type { KanbanBoard, KanbanCard, KanbanItem, KanbanScope, ReferenceView } from "@agent-trace/contracts";
+import type { KanbanBoard, KanbanItem, KanbanScope, ReferenceView } from "@agent-trace/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
@@ -15,9 +15,11 @@ import {
   Search,
   SlidersHorizontal,
   X,
+  Zap,
 } from "lucide-react";
 import { lazy, Suspense, useDeferredValue, useEffect, useState } from "react";
 import { api } from "../../lib/api";
+import { AutomationsPanel } from "../automations/AutomationsPanel";
 import { IconButton, Menu, MenuItem, MenuSeparator, Popover } from "../../ui/primitives";
 import { RequestError } from "../workspaces/Feedback";
 import { AgentCursors } from "./AgentCursors";
@@ -74,6 +76,7 @@ export function KanbanView({
   const [selection, select] = useState(linkedCard?.boardId ?? initialBoardId);
   const [editing, setEditing] = useState<KanbanBoard>();
   const [templates, setTemplates] = useState<TemplateMode | undefined>(initialTemplate ? "browse" : undefined);
+  const [automationBoard, setAutomationBoard] = useState<string>();
   const [bulkSelection, setBulkSelection] = useState<Set<string>>();
   const [opened, setOpened] = useState<{ id: string; focusTitle?: boolean } | undefined>(
     linkedCard && { id: linkedCard.id },
@@ -384,6 +387,13 @@ export function KanbanView({
             </>
           )}
           <IconButton
+            label="Automações do quadro"
+            disabled={!board || showArchive || snapshot.isPlaceholderData}
+            onClick={() => setAutomationBoard(board?.id)}
+          >
+            <Zap />
+          </IconButton>
+          <IconButton
             label="Selecionar cartões"
             aria-pressed={Boolean(checked)}
             disabled={frozen || showArchive || !board}
@@ -499,6 +509,7 @@ export function KanbanView({
             !opened &&
             !editing &&
             !templates &&
+            automationBoard !== board.id &&
             !checked &&
             !snapshot.isPlaceholderData
           }
@@ -525,6 +536,15 @@ export function KanbanView({
             setTemplates(undefined);
             created(item);
           }}
+        />
+      )}
+      {board && automationBoard === board.id && (
+        <AutomationsPanel
+          workspaceId={workspaceId}
+          board={board}
+          lists={lists}
+          readOnly={frozen}
+          onClose={() => setAutomationBoard(undefined)}
         />
       )}
       {opened && detailBoardId && detailBoardTitle && (

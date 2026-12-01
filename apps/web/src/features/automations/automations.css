@@ -1,0 +1,118 @@
+.automation-dialog {
+  width: min(900px, calc(100vw - 24px));
+}
+.automation-dialog-compact {
+  width: min(650px, calc(100vw - 24px));
+}
+.automation-dialog-compact .automation-list {
+  display: none;
+}
+.automation-toolbar {
+  margin-block: var(--space-4);
+}
+.automation-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+.automation-grid[data-editing="true"] {
+  grid-template-columns: minmax(215px, 2fr) minmax(0, 3fr);
+}
+.automation-list > .action,
+.automation-history > .action {
+  margin-top: var(--space-2);
+}
+.automation-row,
+.automation-run {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.automation-run {
+  flex-wrap: wrap;
+  padding: var(--space-3);
+}
+.automation-run .action {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.automation-row .record-row {
+  flex: 1;
+  min-width: 0;
+}
+.automation-row .knowledge-marker[data-enabled="false"] {
+  color: var(--ink-muted);
+  background: var(--surface-inset);
+}
+.automation-status {
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-muted);
+  background: var(--surface-inset);
+  font-size: 11px;
+}
+.automation-status[data-status="applied"] {
+  color: var(--positive);
+  background: var(--positive-soft);
+}
+.automation-status[data-status="failed"] {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.kanban-dialog .automation-form {
+  margin-top: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+.automation-form input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+.automation-step {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.automation-step legend {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-muted);
+}
+.automation-step > .action {
+  justify-self: start;
+}
+.automation-fields {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.automation-fields > .field {
+  min-width: 125px;
+  flex: 1;
+}
+.automation-fields .field select {
+  min-width: 0;
+}
+@media (max-width: 650px) {
+  .automation-grid[data-editing="true"] {
+    grid-template-columns: 1fr;
+  }
+  .automation-form {
+    grid-row: 1;
+  }
+  .automation-run {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .automation-run > .record-main {
+    grid-column: 1 / -1;
+  }
+  .automation-run .automation-status {
+    justify-self: start;
+  }
+}

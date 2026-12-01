@@ -65,6 +65,23 @@ function writeProfile(
     .run();
 }
 
+function commandChanges(tx: DbTransaction, cardId: string, command: CardCommand) {
+  if (command.type === "dates.set") {
+    const saved = profile(tx, cardId);
+    return {
+      valueChanged: (saved?.startDate ?? null) !== command.startDate || (saved?.dueDate ?? null) !== command.dueDate,
+    };
+  }
+  if (command.type === "field.set") {
+    const field = tx
+      .select({ value: cardFields.value })
+      .from(cardFields)
+      .where(and(eq(cardFields.cardId, cardId), eq(cardFields.fieldId, command.fieldId)))
+      .get();
+    return { valueChanged: (field?.value ?? null) !== command.value };
+  }
+}
+
 function applyCardCommand(tx: DbTransaction, address: CardAddress, actor: Actor, cmd: CardCommand, at: string) {
   const { cardId, boardId } = address;
   switch (cmd.type) {
@@ -297,8 +314,9 @@ export class CardDetailService {
           () => {
             const card = requireCard(tx, address, true);
             checkRevision(card, revision);
+            const changes = commandChanges(tx, address.cardId, command);
             const childId = applyCardCommand(tx, address, actor, command, new Date().toISOString());
-            return reviseCard(tx, address, actor.id, revision, `card.${command.type}`, childId);
+            return reviseCard(tx, address, actor.id, revision, `card.${command.type}`, childId, changes);
           },
         );
       },

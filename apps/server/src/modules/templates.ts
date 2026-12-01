@@ -1,9 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, isNotNull, isNull } from "drizzle-orm";
 import { boardSchema, cardSchema, kanbanItemSchema, listSchema, templateSchema } from "@agent-trace/contracts";
-import type { BoardAddress, CreateTemplate, TemplatePageQuery, UseTemplate } from "@agent-trace/contracts";
+import type {
+  AutomationDefinition,
+  BoardAddress,
+  CreateTemplate,
+  TemplatePageQuery,
+  UseTemplate,
+} from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
-import { boardCatalog, kanbanItems, templates } from "../infra/schema.js";
+import { automationRules, boardCatalog, kanbanItems, templates } from "../infra/schema.js";
+import { insertAutomationRule, validateAutomationDefinition } from "./automation-rules.js";
 import { attachmentLink, captureCardContent, materializeCardContent } from "./card-copy.js";
 import { requireBoard, requireCard } from "./card-scope.js";
 import { checkRevision, DomainError } from "./errors.js";
@@ -16,8 +23,9 @@ import { getWorkspace } from "./workspaces.js";
 type Item = typeof kanbanItems.$inferSelect;
 type Definition = typeof boardCatalog.$inferSelect;
 type Card = { id: string; title: string; completed: boolean; content: ReturnType<typeof captureCardContent> };
-type Lane = { title: string; cards: Card[] };
-type BoardSnapshot = { kind: "board"; boardId: string; catalog: Definition[]; lanes: Lane[] };
+type Lane = { id: string; title: string; cards: Card[] };
+type RuleSnapshot = { title: string; definition: AutomationDefinition };
+type BoardSnapshot = { kind: "board"; boardId: string; catalog: Definition[]; lanes: Lane[]; rules?: RuleSnapshot[] };
 type CardSnapshot = { kind: "card"; boardId: string; catalog: Definition[]; card: Card };
 type Snapshot = BoardSnapshot | CardSnapshot;
 const templateSummary = {
@@ -67,7 +75,29 @@ function snapshotCard(tx: DbTransaction, { id, title, completed }: Pick<Item, "i
 }
 
 function snapshotLane(tx: DbTransaction, lane: Item): Lane {
-  return { title: lane.title, cards: activeChildren(tx, lane.id, "card").map((row) => snapshotCard(tx, row)) };
+  return {
+    id: lane.id,
+    title: lane.title,
+    cards: activeChildren(tx, lane.id, "card").map((row) => snapshotCard(tx, row)),
+  };
+}
+
+function snapshotRules(tx: DbTransaction, boardId: string) {
+  return tx
+    .select({ title: automationRules.title, definition: automationRules.definition })
+    .from(automationRules)
+    .where(and(eq(automationRules.boardId, boardId), isNull(automationRules.archivedAt)))
+    .orderBy(asc(automationRules.createdAt), asc(automationRules.id))
+    .all()
+    .filter(({ definition }) => {
+      try {
+        validateAutomationDefinition(tx, boardId, definition);
+        return true;
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        return false;
+      }
+    });
 }
 
 function captureBoard(tx: DbTransaction, boardId: string): BoardSnapshot {
@@ -76,6 +106,7 @@ function captureBoard(tx: DbTransaction, boardId: string): BoardSnapshot {
     boardId,
     catalog: activeCatalog(tx, boardId),
     lanes: activeChildren(tx, boardId, "list").map((row) => snapshotLane(tx, row)),
+    rules: snapshotRules(tx, boardId),
   };
 }
 
@@ -212,14 +243,47 @@ function installBoard(
 ) {
   const board = insertItem(tx, workspaceId, "board", null, title, at);
   const catalog = mapCatalog(tx, board.id, snapshot.catalog, at);
-  const lanes = snapshot.lanes.map((lane, index) => ({
-    id: insertItem(tx, workspaceId, "list", board.id, lane.title, at, { rank: (index + 1) * 1024 }).id,
-    cards: lane.cards,
-  }));
-  installLanes(tx, { workspaceId, boardId: board.id }, snapshot.boardId, lanes, actorId, at, {
+  const address = { workspaceId, boardId: board.id };
+  const listIds = new Map<string, string>();
+  const lanes = snapshot.lanes.map((lane, index) => {
+    const { id } = insertItem(tx, workspaceId, "list", board.id, lane.title, at, { rank: (index + 1) * 1024 });
+    listIds.set(lane.id, id);
+    return { id, cards: lane.cards };
+  });
+  installLanes(tx, address, snapshot.boardId, lanes, actorId, at, {
     catalog,
     resetProgress,
   });
+  function mapped(ids: ReadonlyMap<string, string>, id: string) {
+    const next = ids.get(id);
+    if (!next)
+      throw new DomainError(409, "TEMPLATE_REFERENCE_MISSING", "The saved rule references an unavailable item.");
+    return next;
+  }
+  function remap<T>(value: T): T {
+    if (typeof value !== "object" || value === null) return value;
+    if ("listId" in value && typeof value.listId === "string")
+      return { ...value, listId: mapped(listIds, value.listId) };
+    if ("labelId" in value && typeof value.labelId === "string")
+      return { ...value, labelId: mapped(catalog, value.labelId) };
+    if ("fieldId" in value && typeof value.fieldId === "string")
+      return { ...value, fieldId: mapped(catalog, value.fieldId) };
+    return value;
+  }
+  for (const rule of snapshot.rules ?? []) {
+    const { trigger, conditions, actions } = rule.definition;
+    insertAutomationRule(
+      tx,
+      actorId,
+      address,
+      {
+        title: rule.title,
+        enabled: false,
+        definition: { trigger: remap(trigger), conditions: conditions.map(remap), actions: actions.map(remap) },
+      },
+      at,
+    );
+  }
   return board;
 }
 

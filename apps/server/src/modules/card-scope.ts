@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { cardSchema } from "@agent-trace/contracts";
-import type { BoardAddress, CardAddress } from "@agent-trace/contracts";
+import type { BoardAddress, CardAddress, EventEnvelope } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import { kanbanItems } from "../infra/schema.js";
 import { DomainError } from "./errors.js";
@@ -57,6 +57,7 @@ export function reviseCard(
   revision: number,
   action: string,
   entityId?: string,
+  changes?: EventEnvelope["payload"],
 ) {
   const now = new Date().toISOString();
   const row = tx
@@ -71,7 +72,12 @@ export function reviseCard(
     entityId: row.id,
     occurredAt: now,
     type: action,
-    payload: { boardId: address.boardId, revision: row.revision, ...(entityId ? { childId: entityId } : {}) },
+    payload: {
+      ...changes,
+      boardId: address.boardId,
+      revision: row.revision,
+      ...(entityId ? { childId: entityId } : {}),
+    },
   });
   return cardSchema.parse(row);
 }

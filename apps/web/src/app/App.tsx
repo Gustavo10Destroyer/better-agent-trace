@@ -40,6 +40,7 @@ export function App() {
       queryClient.removeQueries({ queryKey: ["knowledge"] });
       queryClient.removeQueries({ queryKey: ["templates"] });
       queryClient.removeQueries({ queryKey: ["search"] });
+      queryClient.removeQueries({ queryKey: ["automations"] });
       queryClient.removeQueries({ queryKey: ["actors"] });
       queryClient.removeQueries({ queryKey: ["description-draft"] });
     },
