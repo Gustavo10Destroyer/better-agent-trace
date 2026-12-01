@@ -109,6 +109,22 @@ Use **Alterar tema** junto ao perfil ou na tela de conexão para escolher Claro,
 
 Consulte o [design system](docs/ui/design-system.md) e as [capturas da Fase 3.5](docs/ui/revisao-fase-3.5.md).
 
+Leia um cartão em `GET /api/v1/workspaces/{workspaceId}/boards/{boardId}/cards/{cardId}`. A resposta padrão reúne o cartão, suas datas e sua capa. Use `?include=description,checklists` para acrescentar seções específicas ou `?view=full` para obter todas. As expansões disponíveis são `description`, `checklists`, `comments`, `labels`, `fields`, `dependencies`, `attachments` e `artifacts`.
+
+As rotas abaixo são relativas ao mesmo cartão. Nas coleções, use `limit`, `cursor` e `status=active|archived|all`. Repita os filtros e envie `nextCursor` como `cursor` até receber `null`. A paginação segue a ordem de ID ou, nos itens de checklist, a posição seguida do ID.
+
+| Coleção                  | Detalhe                           | Conteúdo                                             |
+| ------------------------ | --------------------------------- | ---------------------------------------------------- |
+| `/checklists`            | `/checklists/{id}`                | Título, estado de arquivo e progresso                |
+| `/checklists/{id}/items` | `/checklists/{id}/items/{itemId}` | Estado, autoria e posição do item                    |
+| `/comments`              | `/comments/{id}`                  | Metadados na lista, corpo e menções no detalhe       |
+| `/labels`                | `/labels/{id}`                    | Etiquetas atribuídas                                 |
+| `/fields`                | `/fields/{id}`                    | Definições dos campos preenchidos e valor no detalhe |
+| `/dependencies`          | `/dependencies/{id}`              | Tipo da relação e referência ao cartão               |
+| `/attachments`           | `/attachments/{id}/metadata`      | Metadados do anexo, incluindo tipo, tamanho e hash   |
+
+As definições do quadro também têm leituras paginadas em `GET …/boards/{boardId}/labels` e `GET …/boards/{boardId}/fields`, com detalhe por ID.
+
 Use `GET /api/v1/workspaces/{workspaceId}/boards/{boardId}/cards/{cardId}/details` para ler o detalhe completo. Na mesma rota, `PATCH` recebe a revisão e um comando de edição. Por exemplo, uma descrição Markdown tem este corpo.
 
 ```json
@@ -132,6 +148,10 @@ Os arquivos ficam em `data/attachments/` por padrão, dentro do mesmo diretório
 Conecte-se por WebSocket em `/api/v1/workspaces/{workspaceId}/events`. A primeira mensagem é `{ "type": "subscribe", "after": 42 }`, com a sequência do snapshot REST ou do último evento processado. O navegador usa o cookie local. Clientes de agentes podem enviar a credencial no campo `token` da assinatura ou no cabeçalho Bearer do upgrade.
 
 O servidor envia lotes `events` com envelopes ordenados e depois `ready` quando alcançar o presente. O cliente retoma a assinatura pela última sequência ao reconectar. Se receber `reset`, busque um snapshot novo antes de assinar novamente. Os eventos levam IDs para deduplicação, e o snapshot REST representa o estado atual.
+
+`GET /api/v1/workspaces/{workspaceId}/history` lista os metadados de eventos do mais recente ao mais antigo. Aplique `actorId`, `entityId`, `sessionId` e `type` para filtrar. Envie `nextCursor` como `before` para a próxima página. Leia o envelope com `payload` em `GET /api/v1/workspaces/{workspaceId}/history/{eventId}`. O ID e a sequência são os mesmos publicados no WebSocket.
+
+No cliente TypeScript, mantenha `onEvents` síncrono. Se a aplicação de um lote lançar um erro, o cliente aciona `onReset` para que o consumidor reconstrua seu estado via REST e retoma a assinatura a partir da sequência do snapshot.
 
 `GET /api/v1/workspaces/{workspaceId}/events/cursor` retorna a sequência atual para iniciar uma assinatura sem solicitar o histórico completo. Envie `"presence": true` junto da assinatura para receber mensagens `presence` com os agentes conectados. Essas mensagens são efêmeras e independentes da sequência dos eventos.
 
