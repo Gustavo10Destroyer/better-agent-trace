@@ -437,8 +437,9 @@ function LaneColumn({
               onSave={readOnly ? undefined : (title) => actions.onRename(list, title)}
             />
           </h3>
-          <span className="kanban-count" aria-label={`${cards.length} cartões`}>
+          <span className="kanban-count">
             {cards.length}
+            <span className="sr-only"> {cards.length === 1 ? "cartão" : "cartões"}</span>
           </span>
           {!readOnly && (
             <>
@@ -563,7 +564,7 @@ const CardRow = memo(function CardRow({
         <div className="card-body">
           <div className="card-primary-row">
             {readOnly && card.completed && (
-              <span className="card-completion" aria-label="Concluído">
+              <span className="card-completion" role="img" aria-label="Concluído">
                 <CircleCheck />
               </span>
             )}

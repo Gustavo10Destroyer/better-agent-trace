@@ -110,7 +110,7 @@ test("captures the visual review in a dense, sparse, and mobile workspace", asyn
   await capture("06-detalhes-mobile.png");
   await detail.getByRole("button", { name: "Ir para propriedades" }).click();
   await expect(detail.getByRole("heading", { name: "Propriedades" })).toBeInViewport();
-  await detail.getByRole("button", { name: "Etiquetas", exact: true }).click();
+  await detail.getByRole("button", { name: "Etiquetas" }).click();
   await expect(detail.getByRole("checkbox", { name: "Design system" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(detail.getByRole("button", { name: "Fechar cartão" })).toBeVisible();
@@ -128,7 +128,7 @@ test("captures the visual review in a dense, sparse, and mobile workspace", asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await detail.getByRole("button", { name: "Ir para propriedades" }).click();
   await expect(detail.getByRole("heading", { name: "Propriedades" })).toBeInViewport();
-  await detail.getByRole("button", { name: "Etiquetas", exact: true }).click();
+  await detail.getByRole("button", { name: "Etiquetas" }).click();
   const darkLabels = detail.getByRole("dialog", { name: "Etiquetas" });
   await expect(darkLabels).toHaveCSS("background-color", "rgb(32, 36, 52)");
   await capture("11-propriedades-escuras-mobile.png");

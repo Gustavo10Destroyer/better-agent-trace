@@ -94,7 +94,12 @@ export function CoverSettings({
 export function DetailCover({ address, cover }: { address: CardAddress; cover: CardDetails["cover"] }) {
   if (cover?.kind === "color")
     return (
-      <div className="detail-cover color-cover" aria-label="Capa de cor" style={{ backgroundColor: cover.color }} />
+      <div
+        className="detail-cover color-cover"
+        role="img"
+        aria-label="Capa de cor"
+        style={{ backgroundColor: cover.color }}
+      />
     );
   if (cover?.kind !== "image") return null;
   return (

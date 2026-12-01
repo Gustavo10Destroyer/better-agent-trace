@@ -102,8 +102,8 @@
 .board-link .drag-handle {
   margin-left: 3px;
   margin-right: -6px;
-  width: 19px;
-  opacity: 0.52;
+  width: 24px;
+  opacity: 0.8;
   visibility: visible;
 }
 .board-link .drag-handle svg {
@@ -311,8 +311,8 @@
   min-width: 26px;
 }
 .kanban-lane-heading .drag-handle {
-  opacity: 0.55;
-  width: 21px;
+  opacity: 0.8;
+  width: 24px;
 }
 .lane-marker {
   color: var(--lane-neutral);
@@ -482,10 +482,11 @@
 .icon-button.card-completion {
   position: relative;
   z-index: 2;
-  width: 17px;
-  min-width: 17px;
-  height: 18px;
-  min-height: 18px;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: -3px 0 -3px -3px;
   border: 0;
   color: var(--ink-subtle);
   border-radius: 4px;
@@ -572,8 +573,8 @@
 }
 .card-quick-actions .icon-button,
 .card-quick-actions .drag-handle {
-  width: 23px;
-  min-width: 23px;
+  width: 24px;
+  min-width: 24px;
   height: 24px;
   min-height: 24px;
 }

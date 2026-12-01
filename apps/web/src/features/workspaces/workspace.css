@@ -27,6 +27,23 @@
   grid-template-columns: 214px minmax(0, 1fr);
   min-height: 100dvh;
 }
+.skip-link {
+  position: fixed;
+  z-index: 40;
+  top: 10px;
+  left: 10px;
+  padding: 9px 13px;
+  border: 1px solid var(--accent-ring);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--accent-strong);
+  font-weight: 650;
+  box-shadow: var(--elevation-menu);
+  transform: translateY(calc(-100% - 20px));
+}
+.skip-link:focus {
+  transform: none;
+}
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -266,6 +283,10 @@
 .mobile-close,
 .mobile-scrim {
   display: none;
+}
+.mobile-scrim {
+  border: 0;
+  padding: 0;
 }
 
 @media (max-width: 1050px) {

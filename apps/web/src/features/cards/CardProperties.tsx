@@ -31,7 +31,7 @@ function Property({
       label={label}
       align="end"
       trigger={
-        <button type="button" className="property-row" aria-label={label}>
+        <button type="button" className="property-row">
           {name}
           {value}
         </button>
@@ -262,7 +262,7 @@ export function CardProperties({
               open={coverOpen}
               onOpenChange={onCoverChange}
               trigger={
-                <button type="button" className="property-row" aria-label="Capa">
+                <button type="button" className="property-row">
                   <span className="property-label">
                     <Image /> Capa
                   </span>

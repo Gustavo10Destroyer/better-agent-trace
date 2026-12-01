@@ -219,7 +219,7 @@ function CardDetailContent({
         <Dialog.Title asChild>
           <span className="sr-only">{data?.card.title ?? "Detalhes do cartão"}</span>
         </Dialog.Title>
-        <div className="detail-breadcrumb" aria-label="Localização do cartão">
+        <div className="detail-breadcrumb" role="group" aria-label="Localização do cartão">
           <span>{workspaceName}</span>
           <ChevronRight />
           <span>{boardName}</span>

@@ -1,6 +1,6 @@
 import type { Actor, SearchResult, Workspace } from "@agent-trace/contracts";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Activity, FolderSearch, LogOut, PanelLeft, Plus, Search, X } from "lucide-react";
 import { IconButton } from "../../ui/primitives";
 import { ThemeControl } from "../../ui/ThemeControl";
@@ -27,8 +27,53 @@ export function WorkspaceShell({
   const remember = useWorkspaceSelection((state) => state.select);
   const [creating, setCreating] = useState(false);
   const [navigation, setNavigation] = useState(false);
+  const navigationPanel = useRef<HTMLElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [destination, setDestination] = useState<{ request: string; result: SearchResult }>();
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 760px)");
+    function closeOnWide(event: MediaQueryListEvent) {
+      if (!event.matches) setNavigation(false);
+    }
+    query.addEventListener("change", closeOnWide);
+    return () => query.removeEventListener("change", closeOnWide);
+  }, []);
+  useEffect(() => {
+    if (!navigation) return;
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const panel = navigationPanel.current;
+    const focusable = () =>
+      Array.from(
+        panel?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter((element) => element.getClientRects().length > 0);
+    focusable()[0]?.focus();
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setNavigation(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items.at(-1)!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      trigger?.focus();
+    };
+  }, [navigation]);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (
@@ -73,24 +118,31 @@ export function WorkspaceShell({
 
   return (
     <div className="shell">
-      <div className="mobile-bar">
-        <IconButton label="Abrir navegação" onClick={() => setNavigation(true)}>
+      <a className="skip-link" href="#main-content">
+        Pular para o conteúdo
+      </a>
+      <header className="mobile-bar" inert={navigation || undefined}>
+        <IconButton
+          label="Abrir navegação"
+          aria-expanded={navigation}
+          aria-controls="workspace-navigation"
+          onClick={() => setNavigation(true)}
+        >
           <PanelLeft />
         </IconButton>
         <span>Agent Trace</span>
         <IconButton label="Busca global" className="mobile-search" onClick={() => setSearchOpen(true)}>
           <Search />
         </IconButton>
-      </div>
-      {navigation && (
-        <button
-          type="button"
-          className="mobile-scrim"
-          aria-label="Fechar navegação"
-          onClick={() => setNavigation(false)}
-        />
-      )}
-      <aside className="sidebar" data-mobile-open={navigation} aria-label="Navegação">
+      </header>
+      {navigation && <div className="mobile-scrim" aria-hidden="true" onClick={() => setNavigation(false)} />}
+      <aside
+        className="sidebar"
+        id="workspace-navigation"
+        ref={navigationPanel}
+        data-mobile-open={navigation}
+        aria-label="Navegação"
+      >
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
             <Activity />
@@ -173,7 +225,7 @@ export function WorkspaceShell({
           <RequestError error={signOutError} />
         </div>
       </aside>
-      <main className="workspace-content">
+      <main className="workspace-content" id="main-content" tabIndex={-1} inert={navigation || undefined}>
         {creating ? (
           <CreateWorkspace onCreated={afterCreate} onCancel={() => setCreating(false)} />
         ) : selected.data ? (

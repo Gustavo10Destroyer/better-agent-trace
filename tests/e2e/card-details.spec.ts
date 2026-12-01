@@ -37,7 +37,7 @@ async function openCard(page: Page, workspaceName: string, cardTitle: string) {
 }
 
 async function openProperty(dialog: Locator, title: string) {
-  await dialog.getByRole("button", { name: title, exact: true }).click();
+  await dialog.getByRole("button", { name: new RegExp(`^${title}`) }).click();
   return dialog.getByRole("dialog", { name: title, exact: true });
 }
 
@@ -67,7 +67,7 @@ test("edits the Markdown document and manages related card details", async ({ pa
   await dates.getByLabel("Vencimento").fill("2026-12-03");
   await dates.getByRole("button", { name: "Salvar datas" }).click();
 
-  await expect(dialog.getByRole("button", { name: "Datas", exact: true })).toContainText("03/12");
+  await expect(dialog.getByRole("button", { name: /^Datas/ })).toContainText("03/12");
   if (await dialog.getByRole("dialog").count()) await page.keyboard.press("Escape");
   await dialog.getByRole("button", { name: "Adicionar conteúdo" }).click();
   await dialog.getByRole("menuitem", { name: "Checklist", exact: true }).click();

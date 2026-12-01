@@ -7,7 +7,12 @@ export function CardCover({ card, list }: { card: KanbanCard; list: KanbanList }
   const cover = card.preview?.cover;
   if (cover?.kind === "color")
     return (
-      <div className="kanban-cover color-cover" style={{ backgroundColor: cover.color }} aria-label="Capa de cor" />
+      <div
+        className="kanban-cover color-cover"
+        role="img"
+        style={{ backgroundColor: cover.color }}
+        aria-label="Capa de cor"
+      />
     );
   if (cover?.kind !== "image") return null;
   return (
@@ -62,6 +67,7 @@ export function CardBadge({ card }: { card: KanbanCard }) {
           )}
           {progress.total > 0 && (
             <span
+              role="img"
               data-done={progress.completed === progress.total}
               title="Itens de checklist concluídos"
               aria-label={`${progress.completed} de ${progress.total} itens concluídos`}
@@ -71,7 +77,7 @@ export function CardBadge({ card }: { card: KanbanCard }) {
           )}
           {metrics.map(([key, Icon, label]) =>
             counts?.[key] ? (
-              <span key={key} title={label} aria-label={`${counts[key]} ${label}`}>
+              <span key={key} role="img" title={label} aria-label={`${counts[key]} ${label}`}>
                 <Icon />
                 {counts[key]}
               </span>
