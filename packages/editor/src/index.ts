@@ -1,6 +1,7 @@
 import { descriptionDocumentSchema, maxDescriptionLength } from "@agent-trace/contracts";
 import type { DescriptionDocument, DescriptionInput } from "@agent-trace/contracts";
 import { getSchema } from "@tiptap/core";
+import type { JSONContent } from "@tiptap/core";
 import { CodeBlock } from "@tiptap/extension-code-block";
 import { Image } from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
@@ -11,12 +12,53 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-export function descriptionExtensions(codeBlock = CodeBlock) {
+export const FencedCodeBlock = CodeBlock.extend({
+  renderMarkdown(node) {
+    const code = node.content?.map((child) => child.text ?? "").join("") ?? "";
+    const info = String(node.attrs?.language ?? "");
+    const marker = info.includes("`") ? "~" : "`";
+    let size = 3;
+    for (const run of code.matchAll(marker === "~" ? /~+/g : /`+/g)) {
+      size = Math.max(size, run[0].length + 1);
+    }
+    const fence = marker.repeat(size);
+    return `${fence}${info}\n${code}\n${fence}`;
+  },
+});
+
+const InlineImage = Image.extend({ name: "inlineImage" }).configure({ inline: true });
+const BlockImage = Image.extend({
+  parseHTML() {
+    return [{ tag: "img[data-block-image][src]" }];
+  },
+}).configure({ HTMLAttributes: { "data-block-image": "" } });
+
+function normalizeImages(node: JSONContent): JSONContent {
+  const content = node.content?.map(normalizeImages);
+  if (!content) return node;
+  if (node.type === "paragraph") {
+    if (
+      content.length === 1 &&
+      (content[0]?.type === "image" || content[0]?.type === "inlineImage") &&
+      !content[0].marks?.length
+    ) {
+      return { ...content[0], type: "image" };
+    }
+    return {
+      ...node,
+      content: content.map((child) => (child.type === "image" ? { ...child, type: "inlineImage" } : child)),
+    };
+  }
+  return { ...node, content };
+}
+
+export function descriptionExtensions(codeBlock = FencedCodeBlock) {
   return [
     StarterKit.configure({ codeBlock: false, underline: false, link: { openOnClick: false, autolink: false } }),
     codeBlock,
     TableKit,
-    Image,
+    BlockImage,
+    InlineImage,
   ];
 }
 
@@ -42,11 +84,43 @@ export function safeDescriptionUrl(value: string, image: boolean) {
 }
 
 function markdownSignature(source: string) {
+  const tree = parser.parse(source);
+  const definitions = new Map<string, Record<string, unknown>>();
+  function collect(node: unknown, depth: number) {
+    if (depth > 100) throw new DescriptionError("Description nesting exceeds the editor's supported depth.");
+    if (!node || typeof node !== "object") return;
+    const value = node as Record<string, unknown>;
+    if (value.type === "definition" && typeof value.identifier === "string" && !definitions.has(value.identifier)) {
+      if (typeof value.url !== "string" || !safeDescriptionUrl(value.url, false)) {
+        throw new DescriptionError("The description contains an unsupported URL.");
+      }
+      definitions.set(value.identifier, value);
+    }
+    if (Array.isArray(value.children)) {
+      for (const child of value.children) collect(child, depth + 1);
+    }
+  }
+  collect(tree, 0);
+
   function canonical(node: unknown, depth: number): unknown {
     if (depth > 100) throw new DescriptionError("Description nesting exceeds the editor's supported depth.");
-    if (Array.isArray(node)) return node.map((item) => canonical(item, depth + 1));
+    if (Array.isArray(node)) return node.map((item) => canonical(item, depth + 1)).filter((item) => item !== undefined);
     if (node === null || typeof node !== "object") return node;
     const value = node as Record<string, unknown>;
+    if (value.type === "definition") return undefined;
+    if (value.type === "linkReference" || value.type === "imageReference") {
+      const def = definitions.get(String(value.identifier));
+      if (!def) throw new DescriptionError("The description contains an unresolved reference.");
+      return canonical(
+        {
+          type: value.type === "linkReference" ? "link" : "image",
+          url: def.url,
+          title: def.title ?? null,
+          ...(value.type === "linkReference" ? { children: value.children } : { alt: value.alt }),
+        },
+        depth + 1,
+      );
+    }
     if (value.type === "html") throw new DescriptionError("Raw HTML is not supported in descriptions.");
     if (typeof value.url === "string" && !safeDescriptionUrl(value.url, value.type === "image")) {
       throw new DescriptionError("The description contains an unsupported URL.");
@@ -59,12 +133,12 @@ function markdownSignature(source: string) {
         .map((key) => [key, canonical(value[key], depth + 1)]),
     );
   }
-  return JSON.stringify(canonical(parser.parse(source), 0));
+  return JSON.stringify(canonical(tree, 0));
 }
 
 function parseMarkdown(source: string): Node {
   const json = markdown.parse(source);
-  const node = json.content?.length ? schema.nodeFromJSON(json) : schema.topNodeType.createAndFill();
+  const node = json.content?.length ? schema.nodeFromJSON(normalizeImages(json)) : schema.topNodeType.createAndFill();
   if (!node) throw new DescriptionError("The editor could not create a document.");
   node.check();
   return node;
@@ -121,6 +195,8 @@ export function publishDescription(input: DescriptionInput): DescriptionDocument
       if (node.type !== schema.topNodeType) throw new DescriptionError("Expected a complete editor document.");
       node.check();
       exactKeys(input.document, node);
+      node = schema.nodeFromJSON(normalizeImages(node.toJSON()));
+      node.check();
     }
 
     const canonical = descriptionDocumentSchema.parse({ version: 1, document: node.toJSON() });

@@ -39,3 +39,22 @@ describe("published descriptions", () => {
     ).toThrow(/unsupported/);
   });
 });
+
+describe("editable description round-trips", () => {
+  it.each([
+    '[Link **formatado**][ref] e ![Mapa][img].\n\n[ref]: https://example.org "Detalhes"\n[img]: https://example.org/map.png',
+    "````markdown\n```\n````",
+    "~~~md caption=`example`\n```\n~~~",
+    "Texto com ![Mapa](https://example.org/map.png) inline.",
+  ])("round-trips %s", (markdown) => {
+    const rich = publishDescription({ format: "markdown", markdown });
+    expect(publishDescription({ format: "markdown", markdown: descriptionMarkdown(rich) })).toEqual(rich);
+    expect(publishDescription({ format: "tiptap", ...rich })).toEqual(rich);
+  });
+
+  it("preserves existing standalone image nodes", () => {
+    const image = { type: "image", attrs: { src: "https://example.org/map.png", alt: "Mapa" } };
+    const rich = publishDescription({ format: "tiptap", version: 1, document: { type: "doc", content: [image] } });
+    expect(rich.document).toMatchObject({ content: [image] });
+  });
+});
