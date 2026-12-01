@@ -293,3 +293,58 @@ test("retains an autosave conflict draft and retries a failed save", async ({ pa
     })
     .toBe("Salvo ao fechar");
 });
+
+test("keeps checklist text and focus stable during a pending or rejected toggle", async ({ page }) => {
+  const { dialog, details, token } = await openCard(page, "Checklist stability", "Checklist card");
+  const headers = { Authorization: `Bearer ${token}` };
+  async function change(command: object) {
+    const current = await (await page.request.get(details, { headers })).json();
+    const response = await page.request.patch(details, { headers, data: { revision: current.card.revision, command } });
+    expect(response.ok()).toBe(true);
+  }
+  await change({ type: "checklist.create", title: "Validação" });
+  const current = await (await page.request.get(details, { headers })).json();
+  const checklistId = current.checklists[0].id;
+  await change({ type: "checklistItem.create", checklistId, title: "Testar foco" });
+  await change({ type: "checklistItem.create", checklistId, title: "Testar progresso" });
+
+  const toggle = dialog.getByRole("checkbox", { name: "Testar foco" });
+  const other = dialog.getByRole("checkbox", { name: "Testar progresso" });
+  const otherTitle = dialog.getByRole("textbox", { name: "Renomear item Testar progresso" });
+  const progress = dialog.getByRole("progressbar", { name: "Progresso de Validação" });
+  let finish!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  await page.route(details, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    await hold;
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: "REVISION_CONFLICT", message: "Card changed.", requestId: "test" } },
+    });
+  });
+
+  try {
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute("aria-disabled", "true");
+    await expect(other).toHaveCSS("opacity", "1");
+    await expect(otherTitle).toHaveCSS("opacity", "1");
+    await expect(progress).toHaveAttribute("value", "1");
+  } finally {
+    finish();
+  }
+
+  await expect(dialog.getByRole("alert")).toContainText("mudou desde a última leitura");
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeFocused();
+  await expect(progress).toHaveAttribute("value", "0");
+  await page.unroute(details);
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-disabled", "false");
+  await expect(toggle).toBeChecked();
+  await expect(progress).toHaveAttribute("value", "1");
+});

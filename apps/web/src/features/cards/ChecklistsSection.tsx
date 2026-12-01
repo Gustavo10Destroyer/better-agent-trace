@@ -5,6 +5,7 @@ import { IconButton, InlineTitle, Menu, MenuItem, MenuSeparator } from "../../ui
 import type { ChangeCard } from "./DescriptionEditor";
 
 type Checklist = CardDetails["checklists"][number];
+type ChecklistItem = Checklist["items"][number];
 
 export function NewTitle({
   label,
@@ -118,8 +119,10 @@ function ChecklistView({
   readOnly: boolean;
 }) {
   const [adding, setAdding] = useState(false);
+  const [pending, setPending] = useState<{ id: string; checked: boolean }>();
   const active = list.items.filter((item) => !item.archivedAt);
-  const completed = active.filter((item) => item.completed).length;
+  const isCompleted = (item: ChecklistItem) => (pending?.id === item.id ? pending.checked : item.completed);
+  const completed = active.filter(isCompleted).length;
   const items = showArchived ? list.items : active;
   const editable = !readOnly && !list.archivedAt;
   return (
@@ -170,13 +173,23 @@ function ChecklistView({
               completed: checked,
             });
           return (
-            <li key={item.id} className="checklist-item" data-checked={item.completed}>
+            <li key={item.id} className="checklist-item" data-checked={isCompleted(item)}>
               <input
                 type="checkbox"
                 aria-label={item.title}
-                checked={item.completed}
-                disabled={disabled || !canEdit}
-                onChange={(event) => void update(item.title, event.currentTarget.checked)}
+                checked={isCompleted(item)}
+                disabled={!canEdit}
+                aria-disabled={canEdit && (disabled || Boolean(pending))}
+                onChange={async (event) => {
+                  if (disabled || pending) return;
+                  const checked = event.currentTarget.checked;
+                  setPending({ id: item.id, checked });
+                  try {
+                    await update(item.title, checked);
+                  } finally {
+                    setPending(undefined);
+                  }
+                }}
               />
               <InlineTitle
                 value={item.title}
