@@ -1,6 +1,8 @@
 import type { Actor, Workspace } from "@agent-trace/contracts";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Activity, FolderSearch, LogOut, PanelLeft, Plus, X } from "lucide-react";
+import { IconButton } from "../../ui/primitives";
 import { api, useCursorPage } from "../../lib/api";
 import { RequestError, LoadMore } from "./Feedback";
 import { WorkspaceOverview } from "./WorkspaceOverview";
@@ -21,6 +23,7 @@ export function WorkspaceShell({
   const filter = useWorkspaceSelection((state) => state.filter);
   const remember = useWorkspaceSelection((state) => state.select);
   const [creating, setCreating] = useState(false);
+  const [navigation, setNavigation] = useState(false);
   const queryClient = useQueryClient();
   const listing = useCursorPage(["workspaces", filter], (cursor, signal) =>
     api.workspaces({ status: filter, cursor }, signal),
@@ -35,6 +38,7 @@ export function WorkspaceShell({
 
   function show(id: string, view: "active" | "archived" = "active") {
     remember(id, view);
+    setNavigation(false);
     setCreating(false);
   }
 
@@ -46,17 +50,43 @@ export function WorkspaceShell({
 
   return (
     <div className="shell">
-      <aside className="sidebar" aria-label="Navegação">
+      <div className="mobile-bar">
+        <IconButton label="Abrir navegação" onClick={() => setNavigation(true)}>
+          <PanelLeft />
+        </IconButton>
+        <span>Agent Trace</span>
+      </div>
+      {navigation && (
+        <button
+          type="button"
+          className="mobile-scrim"
+          aria-label="Fechar navegação"
+          onClick={() => setNavigation(false)}
+        />
+      )}
+      <aside className="sidebar" data-mobile-open={navigation} aria-label="Navegação">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
-            A
+            <Activity />
           </span>
           <span>Agent Trace</span>
+          <IconButton className="mobile-close" label="Fechar menu" onClick={() => setNavigation(false)}>
+            <X />
+          </IconButton>
         </div>
-        <button className="action secondary create-action" type="button" onClick={() => setCreating(true)}>
-          <span aria-hidden="true">+</span> Criar workspace
-        </button>
         <nav className="workspace-nav" aria-label="Workspaces">
+          <div className="sidebar-heading">
+            <span>Workspaces</span>
+            <IconButton
+              label="Criar workspace"
+              onClick={() => {
+                setCreating(true);
+                setNavigation(false);
+              }}
+            >
+              <Plus />
+            </IconButton>
+          </div>
           <div className="filter-set" aria-label="Filtro de workspaces" role="group">
             {(["active", "archived"] as const).map((status) => (
               <button
@@ -102,8 +132,8 @@ export function WorkspaceShell({
         <ResolveDirectory onResolve={show} />
         <div className="sidebar-footer">
           <HostProfile actor={actor} />
-          <button className="action quiet" type="button" onClick={onSignOut} disabled={signingOut}>
-            Desconectar
+          <button className="action quiet sign-out" type="button" onClick={onSignOut} disabled={signingOut}>
+            <LogOut /> Desconectar
           </button>
           <RequestError error={signOutError} />
         </div>
@@ -197,7 +227,9 @@ function ResolveDirectory({ onResolve }: { onResolve: (id: string) => void }) {
   });
   return (
     <details className="sidebar-disclosure">
-      <summary>Localizar por diretório</summary>
+      <summary>
+        <FolderSearch /> Localizar por diretório
+      </summary>
       <form
         className="stack"
         onSubmit={(event) => {
@@ -231,7 +263,12 @@ function HostProfile({ actor }: { actor: Actor }) {
 
   return (
     <details className="sidebar-disclosure profile">
-      <summary>{actor.name}</summary>
+      <summary>
+        <span className="avatar-avatar" aria-hidden="true">
+          {Array.from(actor.name)[0]?.toLocaleUpperCase("pt-BR")}
+        </span>
+        {actor.name}
+      </summary>
       <form
         className="stack"
         key={actor.revision}

@@ -1,7 +1,9 @@
+import { Archive, AtSign, Ellipsis, Pencil, RotateCcw, Send } from "lucide-react";
+import { IconButton, Menu, MenuItem, Popover } from "../../ui/primitives";
 import type { Actor, CardDetails, KanbanCard } from "@agent-trace/contracts";
 import { useState } from "react";
 import { api, useCursorPage } from "../../lib/api";
-import { LoadMore, RequestError } from "../workspaces/Feedback";
+import { RequestError } from "../workspaces/Feedback";
 import type { ChangeCard } from "./DescriptionEditor";
 
 type Comment = CardDetails["comments"][number];
@@ -27,15 +29,53 @@ export function CommentsSection({
   const comments = data.comments.filter((comment) => archived || !comment.archivedAt);
 
   return (
-    <div className="stack">
-      {comments.length === 0 && <p className="muted">Nenhum comentário.</p>}
+    <div className="comments-list">
+      {comments.length === 0 && readOnly && <p className="muted">Nenhum comentário.</p>}
       {comments.map((comment) => (
-        <article className="card-subpanel stack" key={comment.id}>
-          <div className="section-heading">
+        <article className="card-comment stack" key={comment.id}>
+          <div className="comment-header">
+            <span className="avatar-avatar" aria-hidden="true">
+              {Array.from(comment.actorName)[0]?.toLocaleUpperCase("pt-BR")}
+            </span>
             <strong>{comment.actorName}</strong>
             <time className="muted" dateTime={comment.createdAt}>
-              {new Date(comment.createdAt).toLocaleString("pt-BR")}
+              {new Intl.DateTimeFormat("pt-BR", {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              }).format(new Date(comment.createdAt))}
             </time>
+            {!readOnly && (
+              <Menu
+                trigger={
+                  <IconButton label={`Ações do comentário de ${comment.actorName}`}>
+                    <Ellipsis />
+                  </IconButton>
+                }
+              >
+                {!comment.archivedAt && comment.actorId === actorId && (
+                  <MenuItem
+                    icon={<Pencil />}
+                    onSelect={() =>
+                      setEdit(edit?.id === comment.id ? undefined : { id: comment.id, revision: data.card.revision })
+                    }
+                  >
+                    {edit?.id === comment.id ? "Cancelar edição" : "Editar comentário"}
+                  </MenuItem>
+                )}
+                <MenuItem
+                  icon={comment.archivedAt ? <RotateCcw /> : <Archive />}
+                  danger={!comment.archivedAt}
+                  disabled={disabled}
+                  onSelect={() =>
+                    void change({ type: "comment.archive", commentId: comment.id, archived: !comment.archivedAt })
+                  }
+                >
+                  {comment.archivedAt ? "Restaurar comentário" : "Arquivar comentário"}
+                </MenuItem>
+              </Menu>
+            )}
           </div>
           {comment.archivedAt && <p className="muted">Arquivado</p>}
           {edit?.id === comment.id && !readOnly ? (
@@ -43,6 +83,7 @@ export function CommentsSection({
               comment={comment}
               actors={choices}
               disabled={disabled}
+              more={actors.hasNextPage ? actors.fetchNextPage : undefined}
               onSubmit={async (body, mentionIds) => {
                 const ok = await change(
                   { type: "comment.edit", commentId: comment.id, body, mentionIds },
@@ -64,46 +105,17 @@ export function CommentsSection({
               )}
             </>
           )}
-          {!readOnly && (
-            <div className="row">
-              {!comment.archivedAt && comment.actorId === actorId && (
-                <button
-                  type="button"
-                  className="action quiet"
-                  onClick={() =>
-                    setEdit(edit?.id === comment.id ? undefined : { id: comment.id, revision: data.card.revision })
-                  }
-                >
-                  {edit?.id === comment.id ? "Cancelar edição" : "Editar comentário"}
-                </button>
-              )}
-              <button
-                type="button"
-                className="action quiet"
-                disabled={disabled}
-                onClick={() =>
-                  void change({
-                    type: "comment.archive",
-                    commentId: comment.id,
-                    archived: !comment.archivedAt,
-                  })
-                }
-              >
-                {comment.archivedAt ? "Restaurar comentário" : "Arquivar comentário"}
-              </button>
-            </div>
-          )}
         </article>
       ))}
       {!readOnly && (
         <CommentForm
           actors={choices}
           disabled={disabled}
+          more={actors.hasNextPage ? actors.fetchNextPage : undefined}
           onSubmit={(body, mentionIds) => change({ type: "comment.create", body, mentionIds })}
         />
       )}
       <RequestError error={actors.error} onRetry={actors.refetch} />
-      <LoadMore available={actors.hasNextPage} loading={actors.isFetchingNextPage} onClick={actors.fetchNextPage} />
     </div>
   );
 }
@@ -113,8 +125,10 @@ function CommentForm({
   actors,
   disabled,
   onSubmit,
+  more,
 }: {
   comment?: Comment;
+  more?: (() => unknown) | undefined;
   actors: Actor[];
   disabled: boolean;
   onSubmit: (body: string, mentionIds: string[]) => Promise<boolean>;
@@ -122,7 +136,7 @@ function CommentForm({
   const [mentions, setMentions] = useState(comment?.mentionIds ?? []);
   return (
     <form
-      className="stack"
+      className="comment-composer"
       onSubmit={async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -133,32 +147,58 @@ function CommentForm({
         }
       }}
     >
-      <label className="field">
-        {comment ? "Editar texto do comentário" : "Novo comentário"}
-        <textarea name="body" defaultValue={comment?.body ?? ""} rows={3} required maxLength={20_000} />
-      </label>
-      {actors.length > 0 && (
-        <label className="field">
-          Mencionar participantes
-          <select
-            multiple
-            value={mentions.filter((id) => actors.some((actor) => actor.id === id))}
-            onChange={(event) => {
-              const visible = Array.from(event.currentTarget.selectedOptions, (option) => option.value);
-              setMentions([...mentions.filter((id) => !actors.some((actor) => actor.id === id)), ...visible]);
-            }}
+      <textarea
+        name="body"
+        aria-label={comment ? "Editar texto do comentário" : "Novo comentário"}
+        placeholder="Escreva um comentário…"
+        defaultValue={comment?.body ?? ""}
+        rows={2}
+        required
+        maxLength={20_000}
+      />
+      <div className="comment-tools">
+        {actors.length > 0 && (
+          <Popover
+            label="Mencionar participantes"
+            trigger={
+              <IconButton label="Mencionar participantes">
+                <AtSign />
+              </IconButton>
+            }
           >
-            {actors.map((actor) => (
-              <option key={actor.id} value={actor.id}>
-                {actor.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <button className="action secondary" disabled={disabled}>
-        {comment ? "Salvar comentário" : "Publicar comentário"}
-      </button>
+            <div className="stack mention-picker">
+              {actors.map((actor) => (
+                <label className="card-check" key={actor.id}>
+                  <input
+                    type="checkbox"
+                    checked={mentions.includes(actor.id)}
+                    onChange={(event) => {
+                      const checked = event.currentTarget.checked;
+                      setMentions((current) =>
+                        checked ? [...current, actor.id] : current.filter((id) => id !== actor.id),
+                      );
+                    }}
+                  />
+                  {actor.name}
+                </label>
+              ))}
+              {more && (
+                <button type="button" className="action quiet" onClick={() => void more()}>
+                  Carregar mais
+                </button>
+              )}
+            </div>
+          </Popover>
+        )}
+        {mentions.length > 0 && (
+          <span className="muted">
+            {mentions.length} {mentions.length === 1 ? "menção" : "menções"}
+          </span>
+        )}
+        <button className="action secondary" disabled={disabled}>
+          <Send /> {comment ? "Salvar comentário" : "Publicar comentário"}
+        </button>
+      </div>
     </form>
   );
 }
@@ -181,7 +221,7 @@ export function DependencySection({
   const targets = cards.filter((card) => card.id !== data.card.id);
   const relationships = data.dependencies.filter((dependency) => archived || !dependency.archivedAt);
   return (
-    <div className="stack">
+    <div className="stack dependency-editor">
       {relationships.length === 0 && <p className="muted">Nenhuma dependência.</p>}
       <ul className="resource-list">
         {relationships.map((dependency) => (
@@ -212,9 +252,10 @@ export function DependencySection({
       </ul>
       {!readOnly && targets.length > 0 && (
         <form
-          className="inline-form"
+          className="stack"
           onSubmit={(event) => {
             event.preventDefault();
+            if (disabled) return;
             const values = new FormData(event.currentTarget);
             void change({
               type: "dependency.create",
@@ -240,7 +281,7 @@ export function DependencySection({
               <option value="relates">Relacionado a</option>
             </select>
           </label>
-          <button className="action secondary" disabled={disabled}>
+          <button className="action secondary" aria-disabled={disabled}>
             Vincular cartão
           </button>
         </form>

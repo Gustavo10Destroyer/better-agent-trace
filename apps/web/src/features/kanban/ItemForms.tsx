@@ -1,54 +1,64 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import type { KanbanCard, KanbanItem, KanbanList, KanbanScope } from "@agent-trace/contracts";
+import type { KanbanBoard, KanbanItem, KanbanScope } from "@agent-trace/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { lazy, Suspense, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { useState } from "react";
 import { api } from "../../lib/api";
+import { IconButton, Popover } from "../../ui/primitives";
 import { RequestError } from "../workspaces/Feedback";
 
 const names = { board: "quadro", list: "lista", card: "cartão" };
-const CardDetailsPanel = lazy(async () => {
-  const module = await import("../cards/CardDetailsPanel");
-  return { default: module.CardDetailsPanel };
-});
 
-export function CreateItem({ scope, onCreated }: { scope: KanbanScope; onCreated: (item: KanbanItem) => void }) {
+export function CreateItem({
+  scope,
+  onCreated,
+  primary = false,
+}: {
+  scope: KanbanScope;
+  onCreated: (item: KanbanItem) => void;
+  primary?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const noun = names[scope.kind];
   const create = useMutation({
-    mutationFn: ({ title, key }: { title: string; key: string }) => api.createKanbanItem(scope, title, key),
+    mutationFn: (title: string) => api.createKanbanItem(scope, title, crypto.randomUUID()),
     onSuccess: (item) => {
       setOpen(false);
       onCreated(item);
     },
   });
-
-  if (!open)
-    return (
-      <button
-        type="button"
-        className="action secondary"
-        onClick={() => {
-          create.reset();
-          setOpen(true);
-        }}
-      >
-        {scope.kind === "list" ? "+ Nova lista" : `+ Novo ${noun}`}
-      </button>
-    );
-
-  return (
+  const trigger = (
+    <button
+      type="button"
+      className={`action ${primary ? "primary" : "quiet create-inline"}`}
+      onClick={() => {
+        create.reset();
+        setOpen(true);
+      }}
+    >
+      <Plus /> {scope.kind === "list" ? "Nova lista" : `Novo ${noun}`}
+    </button>
+  );
+  const form = (
     <form
       className="stack kanban-title-form"
       onSubmit={(event) => {
         event.preventDefault();
         const title = String(new FormData(event.currentTarget).get("title")).trim();
-        if (title) create.mutate({ title, key: crypto.randomUUID() });
+        if (title) create.mutate(title);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !create.isPending) setOpen(false);
       }}
     >
-      <label className="field">
-        Título d{scope.kind === "list" ? "a" : "o"} {noun}
-        <input name="title" required maxLength={200} autoFocus />
-      </label>
+      <input
+        name="title"
+        required
+        maxLength={200}
+        autoFocus
+        placeholder={`Nome d${scope.kind === "list" ? "a" : "o"} ${noun}`}
+        aria-label={`Título d${scope.kind === "list" ? "a" : "o"} ${noun}`}
+      />
       <div className="row">
         <button className="action primary" disabled={create.isPending}>
           Adicionar
@@ -60,35 +70,27 @@ export function CreateItem({ scope, onCreated }: { scope: KanbanScope; onCreated
       <RequestError error={create.error} />
     </form>
   );
+  if (scope.kind === "board")
+    return (
+      <Popover trigger={trigger} open={open} onOpenChange={setOpen} align="end" label="Novo quadro">
+        {form}
+      </Popover>
+    );
+  return open ? form : trigger;
 }
 
-export type EditTarget = { item: KanbanItem; scope: KanbanScope };
-
-export function ItemEditor({
-  target,
-  lists,
-  cards,
-  actorId,
+export function BoardEditor({
+  board,
+  error,
   onClose,
-  onChanged,
+  onSave,
 }: {
-  target: EditTarget;
-  lists: KanbanList[];
-  cards: KanbanCard[];
-  actorId: string;
+  board: KanbanBoard;
+  error?: unknown;
   onClose: () => void;
-  onChanged: () => unknown;
+  onSave: (title: string) => Promise<boolean>;
 }) {
-  const { item, scope } = target;
-  const [details, setDetails] = useState(false);
-  const mutation = useMutation({
-    mutationFn: (execute: () => Promise<KanbanItem>) => execute(),
-    onSuccess: () => {
-      void onChanged();
-      onClose();
-    },
-  });
-
+  const [busy, setBusy] = useState(false);
   return (
     <Dialog.Root
       open
@@ -98,95 +100,38 @@ export function ItemEditor({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="kanban-overlay" />
-        <Dialog.Content
-          className={details ? "panel kanban-dialog card-detail-dialog" : "panel kanban-dialog"}
-          aria-describedby={undefined}
-        >
+        <Dialog.Content className="panel kanban-dialog" aria-describedby={undefined}>
           <div className="section-heading">
-            <Dialog.Title asChild>
-              <h2>{details ? item.title : `Editar ${names[item.kind]}`}</h2>
-            </Dialog.Title>
-            <Dialog.Close className="action quiet" aria-label="Fechar edição">
-              Fechar
+            <Dialog.Title>Renomear quadro</Dialog.Title>
+            <Dialog.Close asChild>
+              <IconButton label="Fechar edição">
+                <X />
+              </IconButton>
             </Dialog.Close>
           </div>
-          {scope.kind === "card" && !details && (
-            <button type="button" className="action secondary" onClick={() => setDetails(true)}>
-              Abrir detalhes do cartão
-            </button>
-          )}
-          {scope.kind === "card" && details ? (
-            <Suspense
-              fallback={
-                <p className="muted" role="status">
-                  Carregando dados do cartão…
-                </p>
+          <form
+            className="stack"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const title = String(new FormData(event.currentTarget).get("title")).trim();
+              if (!title) return;
+              setBusy(true);
+              try {
+                if (await onSave(title)) onClose();
+              } finally {
+                setBusy(false);
               }
-            >
-              <CardDetailsPanel
-                address={{ workspaceId: scope.workspaceId, boardId: scope.boardId, cardId: item.id }}
-                cards={cards}
-                actorId={actorId}
-              />
-            </Suspense>
-          ) : (
-            <>
-              <form
-                className="stack"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const title = String(new FormData(event.currentTarget).get("title")).trim();
-                  if (title) mutation.mutate(() => api.editKanbanItem(scope, item.id, item.revision, title));
-                }}
-              >
-                <label className="field">
-                  Título
-                  <input name="title" defaultValue={item.title} required maxLength={200} />
-                </label>
-                <button className="action primary" disabled={mutation.isPending}>
-                  Salvar título
-                </button>
-              </form>
-              {scope.kind === "card" && lists.length > 1 && (
-                <form
-                  className="inline-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const listId = String(new FormData(event.currentTarget).get("destination"));
-                    mutation.mutate(() => api.moveKanbanItem(scope, item.id, item.revision, null, listId));
-                  }}
-                >
-                  <label className="field">
-                    Lista de destino
-                    <select name="destination" defaultValue={scope.listId} disabled={mutation.isPending}>
-                      {lists.map((list) => (
-                        <option key={list.id} value={list.id}>
-                          {list.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button className="action secondary" disabled={mutation.isPending}>
-                    Mover cartão
-                  </button>
-                </form>
-              )}
-              <button
-                className="action quiet"
-                disabled={mutation.isPending}
-                onClick={() => mutation.mutate(() => api.archiveKanbanItem(scope, item.id, item.revision, true))}
-              >
-                Arquivar {names[item.kind]}
-              </button>
-              <RequestError
-                error={mutation.error}
-                onRetry={async () => {
-                  await onChanged();
-                  onClose();
-                }}
-              />
-            </>
-          )}
+            }}
+          >
+            <label className="field">
+              Título do quadro
+              <input name="title" autoFocus defaultValue={board.title} maxLength={200} required />
+            </label>
+            <button className="action primary" disabled={busy}>
+              Salvar título
+            </button>
+            <RequestError error={error} />
+          </form>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

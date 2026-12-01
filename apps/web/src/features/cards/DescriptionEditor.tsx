@@ -1,340 +1,264 @@
 import { descriptionInputSchema } from "@agent-trace/contracts";
 import type { CardCommand, CardDetails, DescriptionInput } from "@agent-trace/contracts";
-import {
-  descriptionExtensions,
-  descriptionMarkdown,
-  publishDescription,
-  safeDescriptionUrl,
-} from "@agent-trace/editor";
-import type { Content } from "@tiptap/core";
-import { CodeBlock } from "@tiptap/extension-code-block";
-import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor } from "@tiptap/react";
-import type { NodeViewProps } from "@tiptap/react";
-import { useEffect, useState } from "react";
+import { descriptionExtensions, descriptionMarkdown, publishDescription } from "@agent-trace/editor";
+import { useQueryClient } from "@tanstack/react-query";
+import type { Content, JSONContent } from "@tiptap/core";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { CircleAlert, CloudCheck, Code2, LoaderCircle, Type } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
+import { BrowserCodeBlock } from "./EditorCode";
+import { EditorTools } from "./EditorTools";
 
-type Token = { content: string; color?: string | undefined };
+export type ChangeCard = (operation: CardCommand, revision?: number) => Promise<boolean>;
+export type DescriptionSave = (
+  value: DescriptionInput | null,
+  baseline: string,
+) => Promise<"saved" | "busy" | "conflict" | "error">;
 
-function CodeView({ node, editor, updateAttributes }: NodeViewProps) {
-  const [highlight, setHighlight] = useState(false);
-  const [tokens, setTokens] = useState<Token[][]>();
-  const [copied, setCopied] = useState(false);
-  const code = node.textContent;
-  const info = String(node.attrs.language ?? "");
-  const language = info.trim().split(/\s+/)[0] || "text";
+type Mode = "rich" | "markdown";
+type Input = { mode: "markdown"; text: string } | { mode: "rich"; json: JSONContent };
+type Draft = { input: Input; baseline: string };
+type SaveStatus = "idle" | "saving" | "saved" | "conflict" | "error" | "invalid";
+const extensions = descriptionExtensions(BrowserCodeBlock);
 
-  useEffect(() => {
-    if (!highlight) return;
-    let current = true;
-    void import("shiki")
-      .then(async ({ bundledLanguages, codeToTokens }) => {
-        if (!Object.hasOwn(bundledLanguages, language)) return undefined;
-        const result = await codeToTokens(code, {
-          lang: language as keyof typeof bundledLanguages,
-          theme: "github-dark",
-        });
-        return result.tokens;
-      })
-      .then((value) => {
-        if (current) setTokens(value);
-      })
-      .catch(() => {
-        if (current) setTokens(undefined);
-      });
-    return () => {
-      current = false;
-    };
-  }, [code, highlight, language]);
-
-  return (
-    <NodeViewWrapper className="card-code">
-      <div className="row card-code-tools" contentEditable={false}>
-        {editor.isEditable && (
-          <label className="field">
-            Linguagem
-            <input
-              aria-label="Linguagem do bloco"
-              value={info}
-              placeholder="text"
-              onChange={(event) => updateAttributes({ language: event.currentTarget.value || null })}
-            />
-          </label>
-        )}
-        <button
-          type="button"
-          className="action quiet"
-          aria-pressed={highlight}
-          onClick={() => {
-            setTokens(undefined);
-            setHighlight(!highlight);
-          }}
-        >
-          {highlight ? "Editar código" : "Destacar código"}
-        </button>
-        <button
-          type="button"
-          className="action quiet"
-          onClick={() => {
-            void navigator.clipboard
-              .writeText(code)
-              .then(() => setCopied(true))
-              .catch(() => setCopied(false));
-          }}
-        >
-          {copied ? "Copiado" : "Copiar código"}
-        </button>
-      </div>
-      <pre hidden={highlight}>
-        <NodeViewContent<"code"> as="code" />
-      </pre>
-      {highlight && (
-        <pre className="card-highlight" contentEditable={false}>
-          <code>
-            {tokens
-              ? tokens.map((line, index) => (
-                  <span key={index}>
-                    {line.map((token, column) => (
-                      <span style={{ color: token.color }} key={column}>
-                        {token.content}
-                      </span>
-                    ))}
-                    {index < tokens.length - 1 ? "\n" : ""}
-                  </span>
-                ))
-              : code}
-          </code>
-        </pre>
-      )}
-    </NodeViewWrapper>
+function convert(input: Input) {
+  return publishDescription(
+    input.mode === "markdown"
+      ? { format: "markdown", markdown: input.text }
+      : descriptionInputSchema.parse({ format: "tiptap", version: 1, document: input.json }),
   );
 }
 
-const codeView = CodeBlock.extend({
-  addNodeView() {
-    return ReactNodeViewRenderer(CodeView);
-  },
-});
-const extensions = descriptionExtensions(codeView);
-
-export type ChangeCard = (operation: CardCommand, revision?: number) => Promise<boolean>;
+function exportDocument(details: CardDetails): Content {
+  return (details.description?.document ?? "") as Content;
+}
 
 export function DescriptionEditor({
   details,
-  change,
-  disabled,
+  save,
+  busy,
   readOnly,
+  flush,
+  keyboard,
 }: {
   details: CardDetails;
-  change: ChangeCard;
-  disabled: boolean;
+  save: DescriptionSave;
+  busy: boolean;
   readOnly: boolean;
+  flush: RefObject<(() => void) | null>;
+  keyboard: RefObject<((event: KeyboardEvent) => boolean) | null>;
 }) {
-  const saved = details.description?.markdown ?? "";
-  const [baseline, setBaseline] = useState({ markdown: saved, revision: details.card.revision });
-  const [mode, setMode] = useState<"rich" | "markdown">("rich");
-  const [source, setSource] = useState(saved);
-  const [notice, setNotice] = useState("");
-  const [url, setUrl] = useState("");
-  const [alternative, setAlternative] = useState("");
+  const client = useQueryClient();
+  const draftKey = ["description-draft", details.card.workspaceId, details.card.id];
+  const initial = useRef(client.getQueryData<Draft>(draftKey));
+  const remote = details.description?.markdown ?? "";
+  const baseline = useRef(initial.current?.baseline ?? remote);
+  const [draft, setDraft] = useState(initial.current);
+  const [mode, setMode] = useState<Mode>(initial.current?.input.mode ?? "rich");
+  const [source, setSource] = useState(
+    initial.current?.input.mode === "markdown" ? initial.current.input.text : remote,
+  );
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  const [formatWarning, setFormatWarning] = useState(false);
+  const activeSave = useRef(false);
+  const saveRef = useRef(save);
+  const frame = useRef<HTMLDivElement>(null);
+
+  function keep(input: Input, base = baseline.current) {
+    const next = { input, baseline: base };
+    setDraft(client.setQueryData<Draft>(draftKey, next));
+    setStatus("idle");
+    setFormatWarning(false);
+  }
+
   const editor = useEditor({
     extensions,
     immediatelyRender: false,
     editable: !readOnly,
-    content: (details.description?.document ?? "") as Content,
-    editorProps: { attributes: { "aria-label": "Descrição rica", role: "textbox", "aria-multiline": "true" } },
+    content: initial.current?.input.mode === "rich" ? initial.current.input.json : exportDocument(details),
+    editorProps: {
+      attributes: { "aria-label": "Descrição rica", role: "textbox", "aria-multiline": "true", spellcheck: "true" },
+      handleKeyDown: (_view, event) => {
+        if (!keyboard.current?.(event)) return false;
+        event.preventDefault();
+        event.stopPropagation();
+        return true;
+      },
+    },
+    onUpdate({ editor }) {
+      keep({ mode: "rich", json: editor.getJSON() });
+    },
   });
-  useEffect(() => {
-    editor?.setEditable(!readOnly);
-  }, [editor, readOnly]);
 
-  function input(): DescriptionInput {
-    const content = editor?.getJSON() ?? { type: "doc", content: [{ type: "paragraph" }] };
-    return mode === "markdown"
-      ? { format: "markdown", markdown: source }
-      : descriptionInputSchema.parse({ format: "tiptap", version: 1, document: JSON.parse(JSON.stringify(content)) });
-  }
-  function parse() {
+  useLayoutEffect(() => {
+    saveRef.current = save;
+  }, [save]);
+  useEffect(() => {
+    editor?.setEditable(!readOnly, false);
+  }, [editor, readOnly]);
+  useEffect(() => {
+    if (draft || status === "saving" || remote === baseline.current) return;
+    editor?.commands.setContent(exportDocument(details), { emitUpdate: false });
+    setSource(remote);
+    baseline.current = remote;
+    setStatus("idle");
+  }, [details, draft, editor, remote, status]);
+
+  const canSave = !readOnly && !busy && draft && status === "idle";
+  async function persist() {
+    if (!canSave || activeSave.current) return;
+    let document;
     try {
-      setNotice("");
-      return publishDescription(input());
+      document = convert(draft.input);
     } catch {
-      setNotice(
-        "Este conteúdo não pode ser convertido sem perder informações. Confira a sintaxe e os endereços usados.",
-      );
-    }
-  }
-  function switchTo(next: typeof mode) {
-    if (mode === next) return;
-    const document = parse();
-    if (!document) return;
-    if (next === "rich") editor?.commands.setContent(document.document as Content);
-    else setSource(descriptionMarkdown(document));
-    setMode(next);
-  }
-  async function save() {
-    const document = parse();
-    if (!document) return;
-    const expected = saved === baseline.markdown ? details.card.revision : baseline.revision;
-    if (await change({ type: "description.set", value: { format: "tiptap", ...document } }, expected)) {
-      const markdown = descriptionMarkdown(document);
-      setBaseline({ markdown, revision: expected + 1 });
-      if (mode === "markdown") setSource(markdown);
-    }
-  }
-  function reload() {
-    editor?.commands.setContent((details.description?.document ?? "") as Content);
-    setSource(saved);
-    setBaseline({ markdown: saved, revision: details.card.revision });
-    setNotice("");
-  }
-  function insertUrl(image: boolean) {
-    const address = url.trim();
-    if (!safeDescriptionUrl(address, image)) {
-      setNotice("Use um endereço de link ou imagem compatível.");
+      setStatus("invalid");
       return;
     }
-    if (!editor) return;
-    if (image) editor.chain().focus().setImage({ src: address, alt: alternative }).run();
-    else if (editor.state.selection.empty)
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: "text",
-          text: address,
-          marks: [{ type: "link", attrs: { href: address } }],
-        })
-        .run();
-    else editor.chain().focus().setLink({ href: address }).run();
-    setUrl("");
-    setAlternative("");
-    setNotice("");
+    const markdown = descriptionMarkdown(document);
+    if (remote !== draft.baseline && markdown !== remote) {
+      setStatus("conflict");
+      return;
+    }
+    activeSave.current = true;
+    if (markdown !== remote) setStatus("saving");
+    const result =
+      markdown === remote
+        ? "saved"
+        : await saveRef.current(markdown ? { format: "tiptap", ...document } : null, draft.baseline);
+    activeSave.current = false;
+    const current = client.getQueryData<Draft>(draftKey);
+    if (result === "saved") {
+      baseline.current = markdown;
+      if (current === draft || !current) {
+        client.removeQueries({ queryKey: draftKey, exact: true });
+        setDraft(undefined);
+        setStatus("saved");
+      } else {
+        setDraft(client.setQueryData<Draft>(draftKey, { ...current, baseline: markdown }));
+        setStatus("idle");
+      }
+    } else setStatus(result === "busy" ? "idle" : result);
   }
 
+  useLayoutEffect(() => {
+    flush.current = () => {
+      void persist();
+    };
+    return () => {
+      flush.current = null;
+    };
+  });
+  useEffect(() => {
+    if (!canSave) return;
+    const timer = setTimeout(() => void persist(), remote === draft.baseline ? 650 : 0);
+    return () => clearTimeout(timer);
+  }, [busy, canSave, draft, remote, status]);
+
+  function switchMode(next: Mode) {
+    if (mode === next || !editor) return;
+    try {
+      const document = convert(mode === "markdown" ? { mode, text: source } : { mode, json: editor.getJSON() });
+      if (next === "rich") {
+        editor.commands.setContent(document.document as Content, { emitUpdate: false });
+        if (draft) keep({ mode: "rich", json: editor.getJSON() }, draft.baseline);
+      } else {
+        const text = descriptionMarkdown(document);
+        setSource(text);
+        if (draft) keep({ mode: "markdown", text }, draft.baseline);
+      }
+      setFormatWarning(false);
+      setMode(next);
+    } catch {
+      setFormatWarning(true);
+    }
+  }
+
+  function reload() {
+    client.removeQueries({ queryKey: draftKey, exact: true });
+    setDraft(undefined);
+    baseline.current = remote;
+    setSource(remote);
+    editor?.commands.setContent(exportDocument(details), { emitUpdate: false });
+    setStatus("idle");
+    setFormatWarning(false);
+  }
+
+  const problem = status === "conflict" || status === "invalid" || status === "error" || formatWarning;
   return (
-    <section className="stack" aria-labelledby="description-label">
-      <h3 id="description-label">Descrição</h3>
-      <div className="row" role="group" aria-label="Formato da descrição">
-        <button
-          className="action secondary"
-          type="button"
-          aria-pressed={mode === "rich"}
-          onClick={() => switchTo("rich")}
-        >
-          Texto rico
-        </button>
-        <button
-          className="action secondary"
-          type="button"
-          aria-pressed={mode === "markdown"}
-          onClick={() => switchTo("markdown")}
-        >
-          Markdown
-        </button>
+    <section className="description-section" aria-labelledby="description-label">
+      <div className="description-bar">
+        <h3 id="description-label">Descrição</h3>
+        <span className="editor-state" role="status" data-state={status}>
+          {status === "saving" ? (
+            <>
+              <LoaderCircle className="spin" /> Salvando…
+            </>
+          ) : problem ? (
+            <CircleAlert aria-hidden="true" />
+          ) : status === "saved" ? (
+            <>
+              <CloudCheck /> Salvo
+            </>
+          ) : draft ? (
+            "Alterações pendentes"
+          ) : null}
+        </span>
+        <div className="segmented editor-modes" role="group" aria-label="Formato da descrição">
+          <button type="button" aria-pressed={mode === "rich"} onClick={() => switchMode("rich")}>
+            <Type /> Texto rico
+          </button>
+          <button type="button" aria-pressed={mode === "markdown"} onClick={() => switchMode("markdown")}>
+            <Code2 /> Markdown
+          </button>
+        </div>
       </div>
       {mode === "markdown" ? (
-        <label className="field">
-          Descrição em Markdown
-          <textarea
-            value={source}
-            rows={10}
-            readOnly={readOnly}
-            onChange={(event) => setSource(event.currentTarget.value)}
-          />
-        </label>
+        <textarea
+          className="markdown-source"
+          aria-label="Descrição em Markdown"
+          value={source}
+          readOnly={readOnly}
+          rows={12}
+          spellCheck={false}
+          onChange={(event) => {
+            const text = event.currentTarget.value;
+            setSource(text);
+            keep({ mode: "markdown", text });
+          }}
+        />
       ) : (
-        <>
-          {editor && !readOnly && (
-            <div className="row card-editor-toolbar" role="group" aria-label="Formatação">
-              <button type="button" className="action quiet" onClick={() => editor.chain().focus().toggleBold().run()}>
-                Negrito
-              </button>
-              <button
-                type="button"
-                className="action quiet"
-                onClick={() => editor.chain().focus().toggleItalic().run()}
-              >
-                Itálico
-              </button>
-              <button
-                type="button"
-                className="action quiet"
-                onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-              >
-                Cabeçalho
-              </button>
-              <button
-                type="button"
-                className="action quiet"
-                onClick={() => editor.chain().focus().toggleBulletList().run()}
-              >
-                Lista
-              </button>
-              <button
-                type="button"
-                className="action quiet"
-                onClick={() => editor.chain().focus().toggleOrderedList().run()}
-              >
-                Lista numerada
-              </button>
-              <button
-                type="button"
-                className="action quiet"
-                onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-              >
-                Bloco de código
-              </button>
-              <button
-                type="button"
-                className="action quiet"
-                onClick={() => editor.chain().focus().insertTable({ rows: 2, cols: 2, withHeaderRow: true }).run()}
-              >
-                Tabela
-              </button>
-            </div>
-          )}
-          <EditorContent className="card-rich-editor" editor={editor} />
-          {!readOnly && (
-            <details className="card-inline-details">
-              <summary>Inserir link ou imagem</summary>
-              <div className="stack">
-                <label className="field">
-                  Endereço
-                  <input value={url} onChange={(event) => setUrl(event.currentTarget.value)} />
-                </label>
-                <label className="field">
-                  Texto alternativo da imagem
-                  <input value={alternative} onChange={(event) => setAlternative(event.currentTarget.value)} />
-                </label>
-                <div className="row">
-                  <button className="action secondary" type="button" onClick={() => insertUrl(false)}>
-                    Inserir link
-                  </button>
-                  <button className="action secondary" type="button" onClick={() => insertUrl(true)}>
-                    Inserir imagem
-                  </button>
-                </div>
-              </div>
-            </details>
-          )}
-        </>
+        <div className="description-rich" ref={frame} data-empty={editor?.isEmpty ?? true} data-readonly={readOnly}>
+          <EditorContent editor={editor} className="card-rich-editor" />
+          {editor && !readOnly && <EditorTools editor={editor} frame={frame} keyboard={keyboard} />}
+        </div>
       )}
-      {notice && (
-        <p className="message-error" role="alert">
-          {notice}
-        </p>
+      {problem && (
+        <div className="editor-feedback" role="status">
+          <span>
+            {formatWarning || status === "invalid"
+              ? "A conversão perderia conteúdo. O rascunho foi preservado."
+              : status === "conflict"
+                ? "A descrição foi alterada em outra sessão. Seu rascunho está preservado."
+                : "Falha ao salvar. Seu rascunho está preservado."}
+          </span>
+          {status === "conflict" && draft && (
+            <>
+              <button type="button" className="action secondary" onClick={reload}>
+                Usar versão atual
+              </button>
+              <button type="button" className="action quiet" onClick={() => keep(draft.input, remote)}>
+                Salvar meu rascunho
+              </button>
+            </>
+          )}
+          {status === "error" && (
+            <button type="button" className="action secondary" onClick={() => setStatus("idle")}>
+              Tentar salvar
+            </button>
+          )}
+        </div>
       )}
-      <div className="row">
-        {!readOnly && (
-          <button className="action primary" type="button" disabled={!editor || disabled} onClick={() => void save()}>
-            Salvar descrição
-          </button>
-        )}
-        {saved !== baseline.markdown && (
-          <button className="action secondary" type="button" onClick={reload}>
-            Recarregar descrição
-          </button>
-        )}
-      </div>
     </section>
   );
 }

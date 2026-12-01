@@ -1,6 +1,8 @@
+import { Archive, Ellipsis, Pencil, Plus, RotateCcw } from "lucide-react";
+import { IconButton, Menu, MenuItem } from "../../ui/primitives";
 import type { BoardAddress, CardDetails, CatalogEntry, CatalogInput, FieldValue } from "@agent-trace/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { RequestError } from "../workspaces/Feedback";
 import type { ChangeCard } from "./DescriptionEditor";
@@ -35,18 +37,29 @@ export function CatalogSection({
   onChanged: () => Promise<unknown>;
 }) {
   const [edit, setEdit] = useState<CatalogEntry>();
+  const [creating, setCreating] = useState(false);
+  const [focusId, setFocusId] = useState<string>();
+  const activeRow = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (focusId && !creating && !edit) {
+      activeRow.current?.querySelector<HTMLElement>("input, select, button")?.focus();
+      setFocusId(undefined);
+    }
+  }, [creating, edit, focusId]);
   const visible = entries.filter((entry) => entry.definition.kind === kind && (archived || !entry.archivedAt));
   const mutation = useMutation({ mutationFn: (run: () => Promise<CatalogEntry>) => run(), onSuccess: onChanged });
   const busy = disabled || mutation.isPending;
 
   async function save(definition: CatalogInput, entry?: CatalogEntry) {
     try {
-      await mutation.mutateAsync(() =>
+      const saved = await mutation.mutateAsync(() =>
         entry
           ? api.editDefinition(address, entry.id, entry.revision, definition)
           : api.createDefinition(address, definition, crypto.randomUUID()),
       );
+      setFocusId(saved.id);
       setEdit(undefined);
+      setCreating(false);
       return true;
     } catch {
       return false;
@@ -54,64 +67,75 @@ export function CatalogSection({
   }
 
   return (
-    <div className="stack">
+    <div className="stack property-editor">
       {visible.length === 0 && (
         <p className="muted">
           {kind === "label" ? "Nenhuma etiqueta no quadro." : "Nenhum campo personalizado no quadro."}
         </p>
       )}
       {visible.map((entry) => (
-        <article className="stack card-subpanel" key={entry.id}>
-          {entry.archivedAt ? (
-            <p>
-              {entry.definition.title} <span className="resource-meta">Arquivado</span>
-            </p>
-          ) : entry.definition.kind === "label" ? (
-            <label className="card-check">
-              <input
-                type="checkbox"
-                checked={data.labelIds.includes(entry.id)}
-                disabled={busy || readOnly}
-                onChange={(event) =>
-                  void change({ type: "label.set", labelId: entry.id, selected: event.currentTarget.checked })
-                }
-              />
-              <span className="card-label-dot" style={{ backgroundColor: entry.definition.color }} aria-hidden="true" />
-              {entry.definition.title}
-            </label>
-          ) : (
-            <FieldInput
-              entry={entry}
-              definition={entry.definition}
-              value={data.fields[entry.id]}
-              disabled={busy}
-              readOnly={readOnly}
-              change={change}
-            />
-          )}
-          {!readOnly && (
-            <div className="row">
-              {!entry.archivedAt && (
-                <button
-                  type="button"
-                  className="action quiet"
-                  onClick={() => setEdit(edit?.id === entry.id ? undefined : entry)}
-                >
-                  {edit?.id === entry.id ? "Fechar edição" : kind === "label" ? "Editar etiqueta" : "Editar campo"}
-                </button>
-              )}
-              <button
-                type="button"
-                className="action quiet"
+        <div className="catalog-entry" key={entry.id} ref={focusId === entry.id ? activeRow : undefined}>
+          <div className="catalog-value">
+            {entry.archivedAt ? (
+              <span>
+                {entry.definition.title} <span className="resource-meta">Arquivado</span>
+              </span>
+            ) : entry.definition.kind === "label" ? (
+              <label className="card-check">
+                <input
+                  type="checkbox"
+                  checked={data.labelIds.includes(entry.id)}
+                  disabled={readOnly}
+                  aria-disabled={busy || readOnly}
+                  onChange={(event) => {
+                    if (!busy) {
+                      void change({ type: "label.set", labelId: entry.id, selected: event.currentTarget.checked });
+                    }
+                  }}
+                />
+                <span
+                  className="card-label-dot"
+                  style={{ backgroundColor: entry.definition.color }}
+                  aria-hidden="true"
+                />
+                {entry.definition.title}
+              </label>
+            ) : (
+              <FieldInput
+                entry={entry}
+                definition={entry.definition}
+                value={data.fields[entry.id]}
                 disabled={busy}
-                onClick={() =>
-                  mutation.mutate(() => api.archiveDefinition(address, entry.id, entry.revision, !entry.archivedAt))
+                readOnly={readOnly}
+                change={change}
+              />
+            )}
+            {!readOnly && (
+              <Menu
+                trigger={
+                  <IconButton label={`Ações de ${entry.definition.title}`}>
+                    <Ellipsis />
+                  </IconButton>
                 }
               >
-                {entry.archivedAt ? "Restaurar" : "Arquivar"} {kind === "label" ? "etiqueta" : "campo"}
-              </button>
-            </div>
-          )}
+                {!entry.archivedAt && (
+                  <MenuItem icon={<Pencil />} onSelect={() => setEdit(edit?.id === entry.id ? undefined : entry)}>
+                    {edit?.id === entry.id ? "Fechar edição" : kind === "label" ? "Editar etiqueta" : "Editar campo"}
+                  </MenuItem>
+                )}
+                <MenuItem
+                  icon={entry.archivedAt ? <RotateCcw /> : <Archive />}
+                  disabled={busy}
+                  danger={!entry.archivedAt}
+                  onSelect={() =>
+                    mutation.mutate(() => api.archiveDefinition(address, entry.id, entry.revision, !entry.archivedAt))
+                  }
+                >
+                  {entry.archivedAt ? "Restaurar" : "Arquivar"} {kind === "label" ? "etiqueta" : "campo"}
+                </MenuItem>
+              </Menu>
+            )}
+          </div>
           {edit?.id === entry.id && (
             <DefinitionForm
               initial={edit.definition}
@@ -120,9 +144,16 @@ export function CatalogSection({
               onSave={(value) => save(value, edit)}
             />
           )}
-        </article>
+        </div>
       ))}
-      {!readOnly && <DefinitionForm kind={kind} disabled={busy} onSave={save} />}
+      {!readOnly &&
+        (creating ? (
+          <DefinitionForm kind={kind} disabled={busy} onSave={save} />
+        ) : (
+          <button className="action quiet" type="button" onClick={() => setCreating(true)}>
+            <Plus /> {kind === "label" ? "Nova etiqueta" : "Novo campo"}
+          </button>
+        ))}
       <RequestError error={mutation.error} onRetry={onChanged} />
     </div>
   );
@@ -145,6 +176,7 @@ function DefinitionForm({
       className="stack card-definition-form"
       onSubmit={async (event) => {
         event.preventDefault();
+        if (disabled) return;
         const form = event.currentTarget;
         const values = new FormData(form);
         const title = String(values.get("title")).trim();
@@ -173,7 +205,7 @@ function DefinitionForm({
       <div className="inline-form">
         <label className="field">
           {kind === "label" ? "Nome da etiqueta" : "Nome do campo"}
-          <input name="title" defaultValue={initial?.title ?? ""} required maxLength={200} />
+          <input name="title" autoFocus defaultValue={initial?.title ?? ""} required maxLength={200} />
         </label>
         {kind === "label" ? (
           <label className="field card-color-field">
@@ -208,7 +240,7 @@ function DefinitionForm({
           />
         </label>
       )}
-      <button className="action secondary" disabled={disabled}>
+      <button className="action secondary" aria-disabled={disabled}>
         {initial ? "Salvar definição" : kind === "label" ? "Criar etiqueta" : "Criar campo"}
       </button>
     </form>
@@ -240,10 +272,11 @@ function FieldInput({
 
   return (
     <form
-      className="inline-form"
+      className="field-value-form"
       key={String(value)}
       onSubmit={(event) => {
         event.preventDefault();
+        if (disabled) return;
         const raw = String(new FormData(event.currentTarget).get("value"));
         const parsed = raw === "" ? null : type === "number" ? Number(raw) : type === "checkbox" ? raw === "true" : raw;
         void change({ type: "field.set", fieldId: entry.id, value: parsed });
@@ -274,7 +307,7 @@ function FieldInput({
           />
         )}
       </label>
-      <button className="action secondary" disabled={disabled}>
+      <button className="action secondary" aria-disabled={disabled}>
         Salvar valor
       </button>
     </form>

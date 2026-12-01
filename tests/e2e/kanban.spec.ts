@@ -79,7 +79,7 @@ test("orders boards and lists, drags cards between lists, and restores archived 
     done.getByRole("button", { name: "Arrastar lista Pronto" }),
     todo.getByRole("heading", { name: "A fazer" }),
   );
-  await expect(page.locator(".kanban-lane-heading h3")).toHaveText(["Pronto", "A fazer"]);
+  await expect(page.locator(".kanban-lane-heading h3 input").first()).toHaveValue("Pronto");
 
   await add(todo, "cartão", "Publicar guia");
   await expect(todo.getByRole("button", { name: "Publicar guia", exact: true })).toBeVisible();
@@ -104,7 +104,8 @@ test("orders boards and lists, drags cards between lists, and restores archived 
     if (!(await cardEditor.isVisible())) await done.getByRole("button", { name: "Publicar guia", exact: true }).click();
     await expect(cardEditor).toBeVisible({ timeout: 200 });
   }).toPass({ timeout: 3_000 });
-  await cardEditor.getByRole("button", { name: "Arquivar cartão" }).click();
+  await cardEditor.getByRole("button", { name: "Ações do cartão" }).click();
+  await cardEditor.getByRole("menuitem", { name: "Arquivar cartão" }).click();
   await expect(done.getByRole("button", { name: "Publicar guia", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Arquivo", exact: true }).click();
   const archive = page.getByRole("region", { name: "Arquivo do Kanban" });
@@ -150,15 +151,19 @@ test("synchronizes independent browsers, rejects stale edits, and catches up on 
     await expect(original).toBeVisible();
     await lane.getByRole("button", { name: "Editar material", exact: true }).click();
     await original.click();
-    await peer.getByRole("dialog").getByLabel("Título").fill("Material revisado");
-    await peer.getByRole("dialog").getByRole("button", { name: "Salvar título" }).click();
+    const dialog = page.locator(".detail-dialog");
+    const draft = dialog.getByRole("textbox", { name: "Título do cartão" });
+    await draft.fill("Rascunho antigo");
+    const peerDialog = peer.locator(".detail-dialog");
+    await peerDialog.getByRole("textbox", { name: "Título do cartão" }).fill("Material revisado");
+    await peerDialog.getByRole("textbox", { name: "Título do cartão" }).press("Enter");
+    await expect(peerDialog.getByRole("heading", { name: "Material revisado", exact: true })).toBeVisible();
+    await peerDialog.getByRole("button", { name: "Fechar cartão" }).click();
     await expect(peerLane.getByRole("button", { name: "Material revisado", exact: true })).toBeVisible();
 
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Título").fill("Rascunho antigo");
-    await dialog.getByRole("button", { name: "Salvar título" }).click();
+    await draft.press("Enter");
     await expect(dialog.getByRole("alert")).toContainText("mudou desde a última leitura");
-    await dialog.getByRole("button", { name: "Fechar edição" }).click();
+    await dialog.getByRole("button", { name: "Fechar cartão" }).click();
     await expect(lane.getByRole("button", { name: "Material revisado", exact: true })).toBeVisible();
 
     disconnected = true;
@@ -173,4 +178,61 @@ test("synchronizes independent browsers, rejects stale edits, and catches up on 
   } finally {
     await peer.close();
   }
+});
+
+test("updates card order optimistically and rolls back a rejected move", async ({ page }) => {
+  await signIn(page);
+  await createWorkspace(page, "Kanban rollback");
+  await add(page, "quadro", "Entrega");
+  await add(page, "lista", "Entrada");
+  const source = page.getByRole("region", { name: "Entrada" });
+  await expect(source).toBeVisible();
+  await add(page, "lista", "Em revisão");
+  const destination = page.getByRole("region", { name: "Em revisão" });
+  await expect(destination).toBeVisible();
+  await add(source, "cartão", "Revisar migração");
+
+  let rejectMove!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    rejectMove = resolve;
+  });
+  await page.route(
+    /\/cards\/[^/]+\/move$/,
+    async (route) => {
+      await gate;
+      await route.fulfill({
+        status: 409,
+        json: { error: { code: "ORDER_CONFLICT", message: "The order changed.", requestId: "test" } },
+      });
+    },
+    { times: 1 },
+  );
+  try {
+    const cardButton = source.getByRole("button", { name: "Revisar migração", exact: true });
+    await cardButton.hover();
+    await dragTo(
+      page,
+      source.getByRole("button", { name: "Arrastar cartão Revisar migração" }),
+      destination.locator(".kanban-cards"),
+    );
+    await expect(destination.getByRole("button", { name: "Revisar migração", exact: true })).toBeVisible();
+    await expect(cardButton).toHaveCount(0);
+  } finally {
+    rejectMove();
+  }
+  await expect(page.getByRole("alert")).toContainText("A ordem mudou.");
+  await expect(source.getByRole("button", { name: "Revisar migração", exact: true })).toBeVisible();
+
+  const search = page.getByRole("searchbox", { name: "Buscar cartões" });
+  await search.fill("sem correspondência");
+  await expect(source.getByRole("button", { name: "Revisar migração", exact: true })).toHaveCount(0);
+  await search.fill("revisar migracao");
+  await expect(source.getByRole("button", { name: "Revisar migração", exact: true })).toBeVisible();
+  await source.getByRole("button", { name: "Revisar migração", exact: true }).hover();
+  await source.getByRole("button", { name: "Ações do cartão Revisar migração" }).click();
+  await page.getByRole("menuitem", { name: "Duplicar cartão" }).click();
+  await expect(source.getByRole("button", { name: "Revisar migração (cópia)", exact: true })).toBeVisible();
+  await source.getByRole("textbox", { name: "Renomear lista Entrada" }).fill("A fazer");
+  await source.getByRole("textbox", { name: "Renomear lista Entrada" }).press("Enter");
+  await expect(page.getByRole("region", { name: "A fazer" })).toBeVisible();
 });

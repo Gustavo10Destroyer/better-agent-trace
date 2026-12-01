@@ -1,5 +1,6 @@
 import {
   DndContext,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   closestCenter,
@@ -16,6 +17,23 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  Archive,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  Check,
+  Circle,
+  CircleCheck,
+  Copy,
+  Ellipsis,
+  GripVertical,
+  LayoutGrid,
+  Pencil,
+} from "lucide-react";
+import { IconButton, InlineTitle, Menu, MenuItem, MenuLabel, MenuSeparator } from "../../ui/primitives";
 import { CSS } from "@dnd-kit/utilities";
 import type {
   KanbanBoard,
@@ -25,7 +43,7 @@ import type {
   KanbanScope,
   KanbanSnapshot,
 } from "@agent-trace/contracts";
-import { CardBadge } from "../cards/CardBadge";
+import { CardBadge, CardCover } from "../cards/CardBadge";
 import { CreateItem } from "./ItemForms";
 
 const dragAccessibility = {
@@ -55,7 +73,7 @@ function useDragSensors() {
 }
 
 function styleFor(sortable: ReturnType<typeof useSortable>) {
-  return { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition };
+  return { transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition };
 }
 
 function Handle({ label, sortable }: { label: string; sortable: ReturnType<typeof useSortable> }) {
@@ -68,7 +86,7 @@ function Handle({ label, sortable }: { label: string; sortable: ReturnType<typeo
       {...sortable.listeners}
       aria-label={label}
     >
-      <span aria-hidden="true">⠿</span>
+      <GripVertical aria-hidden="true" />
     </button>
   );
 }
@@ -145,7 +163,7 @@ function BoardLink({
     >
       {!readOnly && <Handle label={`Arrastar quadro ${board.title}`} sortable={sortable} />}
       <button type="button" aria-current={selected ? "page" : undefined} onClick={() => onSelect(board.id)}>
-        {board.title}
+        <LayoutGrid /> {board.title}
       </button>
     </div>
   );
@@ -197,80 +215,163 @@ function moveAfterDrag(event: DragEndEvent, lanes: Lane[], onMove: Move) {
   }
 }
 
+type Actions = {
+  onOpen: (card: KanbanCard, focusTitle?: boolean) => void;
+  onComplete: (card: KanbanCard) => void;
+  onArchive: (item: KanbanCard | KanbanList) => void;
+  onRename: (list: KanbanList, title: string) => Promise<boolean>;
+  onDuplicate: (card: KanbanCard) => void;
+  onCreated: (item: KanbanItem) => void;
+  onMove: Move;
+};
+
+type Destination = { id: string; edge: "start" | "end" };
+
+function dropEdge(active: DragOverEvent["active"], over: NonNullable<DragOverEvent["over"]>): Destination["edge"] {
+  const source = active.rect.current.translated;
+  if (!source) return "start";
+  const list = active.data.current?.kind === "list";
+  const beyond = list
+    ? source.left + source.width / 2 > over.rect.left + over.rect.width / 2
+    : source.top + source.height / 2 > over.rect.top + over.rect.height / 2;
+  return beyond || over.data.current?.kind === "lane" ? "end" : "start";
+}
+
 export function KanbanLanes({
   board,
   lanes,
   readOnly,
-  onMove,
-  onEdit,
-  onComplete,
-  onCreated,
+  filtered,
+  onDragStart,
+  ...actions
 }: {
   board: KanbanBoard;
   lanes: Lane[];
   readOnly: boolean;
-  onMove: Move;
-  onEdit: (item: KanbanItem) => void;
-  onComplete: (card: KanbanCard) => void;
-  onCreated: (item: KanbanItem) => void;
-}) {
+  filtered: boolean;
+  onDragStart: () => void;
+} & Actions) {
   const sensors = useDragSensors();
+  const [drag, setDrag] = useState<string>();
+  const [target, setTarget] = useState<Destination>();
+  const sourceList = lanes.find(({ list }) => list.id === drag)?.list;
+  const sourceLane = lanes.find(({ cards }) => cards.some(({ id }) => id === drag));
+  const sourceCard = sourceLane?.cards.find(({ id }) => id === drag);
+  const lists = lanes.map(({ list }) => list);
+  function mark({ active, over }: DragOverEvent) {
+    if (!over || active.id === over.id) {
+      setTarget(undefined);
+      return;
+    }
+    let edge = dropEdge(active, over);
+    const siblings =
+      active.data.current?.kind === "list"
+        ? lists
+        : active.data.current?.listId === over.data.current?.listId && over.data.current?.kind === "card"
+          ? lanes.find(({ list }) => list.id === active.data.current?.listId)?.cards
+          : undefined;
+    if (siblings)
+      edge =
+        siblings.findIndex(({ id }) => id === active.id) < siblings.findIndex(({ id }) => id === over.id)
+          ? "end"
+          : "start";
+    setTarget({ id: String(over.id), edge });
+  }
+  function reset() {
+    setTarget(undefined);
+    setDrag(undefined);
+  }
   return (
     <DndContext
       sensors={sensors}
+      autoScroll={{ threshold: { x: 0.12, y: 0.14 } }}
       accessibility={dragAccessibility}
       collisionDetection={laneCollision}
+      onDragStart={({ active }) => {
+        onDragStart();
+        setDrag(String(active.id));
+      }}
+      onDragMove={mark}
+      onDragOver={mark}
+      onDragCancel={reset}
       onDragEnd={(event) => {
-        if (!readOnly) moveAfterDrag(event, lanes, onMove);
+        reset();
+        if (!readOnly) moveAfterDrag(event, lanes, actions.onMove);
       }}
     >
-      <SortableContext items={lanes.map(({ list }) => list.id)} strategy={horizontalListSortingStrategy}>
-        <div className="kanban-lanes">
-          {lanes.map((lane) => (
+      <SortableContext items={lists.map(({ id }) => id)} strategy={horizontalListSortingStrategy}>
+        <div className="kanban-lanes" data-drag-active={Boolean(drag)}>
+          {lanes.map((lane, index) => (
             <LaneColumn
               key={lane.list.id}
               lane={lane}
+              lists={lists}
+              index={index}
               boardId={board.id}
               readOnly={readOnly}
-              onEdit={onEdit}
-              onComplete={onComplete}
-              onCreated={onCreated}
+              filtered={filtered}
+              target={target}
+              {...actions}
             />
           ))}
           {!readOnly && (
             <div className="kanban-new-lane">
               <CreateItem
                 scope={{ workspaceId: board.workspaceId, kind: "list", boardId: board.id }}
-                onCreated={onCreated}
+                onCreated={actions.onCreated}
               />
             </div>
           )}
         </div>
       </SortableContext>
+      {createPortal(
+        <DragOverlay dropAnimation={null} className="drag-preview">
+          {sourceCard && sourceLane ? (
+            <div className="kanban-card drag-card-preview" aria-hidden="true">
+              <CardCover card={sourceCard} list={sourceLane.list} />
+              <div className="card-body">
+                <strong>{sourceCard.title}</strong>
+                <CardBadge card={sourceCard} />
+              </div>
+            </div>
+          ) : (
+            sourceList && (
+              <div className="drag-list-preview" aria-hidden="true">
+                <GripVertical />
+                {sourceList.title}
+              </div>
+            )
+          )}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   );
 }
 
 function LaneColumn({
   lane,
+  lists,
+  index,
   boardId,
   readOnly,
-  onEdit,
-  onComplete,
-  onCreated,
+  filtered,
+  target,
+  ...actions
 }: {
   lane: Lane;
+  lists: KanbanList[];
+  index: number;
   boardId: string;
   readOnly: boolean;
-  onEdit: (item: KanbanItem) => void;
-  onComplete: (card: KanbanCard) => void;
-  onCreated: (item: KanbanItem) => void;
-}) {
+  filtered: boolean;
+  target: Destination | undefined;
+} & Actions) {
   const { list, cards } = lane;
   const sortable = useSortable({ id: list.id, disabled: readOnly, data: { kind: "list", title: list.title } });
   const drop = useDroppable({
     id: `lane:${list.id}`,
-    disabled: readOnly,
+    disabled: readOnly || filtered,
     data: { kind: "lane", listId: list.id, title: list.title },
   });
   const scope: KanbanScope = { workspaceId: list.workspaceId, kind: "card", boardId, listId: list.id };
@@ -282,39 +383,78 @@ function LaneColumn({
       ref={sortable.setNodeRef}
       style={styleFor(sortable)}
       data-dragging={sortable.isDragging}
+      data-drop={target?.id === list.id ? target.edge : undefined}
     >
-      <div className="kanban-lane-heading">
-        {!readOnly && <Handle label={`Arrastar lista ${list.title}`} sortable={sortable} />}
-        <h3>{list.title}</h3>
-        <span className="kanban-count" aria-label={`${cards.length} cartões`}>
-          {cards.length}
-        </span>
+      <div className="lane-surface" data-board-motion data-flip-id={list.id}>
+        <div className="kanban-lane-heading">
+          <span className="lane-marker" data-tone={index % 5} aria-hidden="true">
+            <Circle />
+          </span>
+          <h3 aria-label={list.title}>
+            <InlineTitle
+              value={list.title}
+              label={`Renomear lista ${list.title}`}
+              onSave={readOnly ? undefined : (title) => actions.onRename(list, title)}
+            />
+          </h3>
+          <span className="kanban-count" aria-label={`${cards.length} cartões`}>
+            {cards.length}
+          </span>
+          {!readOnly && (
+            <>
+              <Handle label={`Arrastar lista ${list.title}`} sortable={sortable} />
+              <Menu
+                trigger={
+                  <IconButton label={`Ações da lista ${list.title}`}>
+                    <Ellipsis />
+                  </IconButton>
+                }
+              >
+                <MenuItem
+                  icon={<ArrowUp />}
+                  disabled={index === 0}
+                  onSelect={() => actions.onMove(list, lists[index - 1]?.id ?? null)}
+                >
+                  Mover para a esquerda
+                </MenuItem>
+                <MenuItem
+                  icon={<ArrowDown />}
+                  disabled={index === lists.length - 1}
+                  onSelect={() => actions.onMove(list, lists[index + 2]?.id ?? null)}
+                >
+                  Mover para a direita
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem icon={<Archive />} danger onSelect={() => actions.onArchive(list)}>
+                  Arquivar lista
+                </MenuItem>
+              </Menu>
+            </>
+          )}
+        </div>
+        <SortableContext items={cards.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
+          <ul className="kanban-cards" ref={drop.setNodeRef} data-over={target?.id === `lane:${list.id}`}>
+            {cards.map((card) => (
+              <CardRow
+                key={card.id}
+                card={card}
+                list={list}
+                lists={lists}
+                readOnly={readOnly}
+                filtered={filtered}
+                target={target}
+                {...actions}
+              />
+            ))}
+            {cards.length === 0 && <li className="lane-empty">{filtered ? "Nenhum resultado" : "Nenhum cartão"}</li>}
+          </ul>
+        </SortableContext>
         {!readOnly && (
-          <button
-            type="button"
-            className="action quiet"
-            aria-label={`Editar lista ${list.title}`}
-            onClick={() => onEdit(list)}
-          >
-            Editar
-          </button>
+          <div className="lane-composer">
+            <CreateItem scope={scope} onCreated={actions.onCreated} />
+          </div>
         )}
       </div>
-      <SortableContext items={cards.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
-        <ul className="kanban-cards" ref={drop.setNodeRef} data-over={drop.isOver}>
-          {cards.map((card) => (
-            <CardRow
-              key={card.id}
-              card={card}
-              list={list}
-              readOnly={readOnly}
-              onEdit={onEdit}
-              onComplete={onComplete}
-            />
-          ))}
-        </ul>
-      </SortableContext>
-      {!readOnly && <CreateItem scope={scope} onCreated={onCreated} />}
     </section>
   );
 }
@@ -322,50 +462,99 @@ function LaneColumn({
 function CardRow({
   card,
   list,
+  lists,
   readOnly,
-  onEdit,
+  filtered,
+  target,
+  onOpen,
   onComplete,
+  onArchive,
+  onDuplicate,
+  onMove,
 }: {
   card: KanbanCard;
   list: KanbanList;
+  lists: KanbanList[];
   readOnly: boolean;
-  onEdit: (card: KanbanCard) => void;
-  onComplete: (card: KanbanCard) => void;
-}) {
+  filtered: boolean;
+  target: Destination | undefined;
+} & Actions) {
   const sortable = useSortable({
     id: card.id,
-    disabled: readOnly,
+    disabled: readOnly || filtered,
     data: { kind: "card", listId: list.id, title: card.title },
   });
   return (
     <li
-      className="kanban-card"
+      className="card-sortable"
       ref={sortable.setNodeRef}
       style={styleFor(sortable)}
       data-dragging={sortable.isDragging}
-      data-completed={card.completed}
+      data-drop={target?.id === card.id ? target.edge : undefined}
     >
-      <CardBadge card={card} list={list} />
-      <div className="card-primary-row">
-        {!readOnly && <Handle label={`Arrastar cartão ${card.title}`} sortable={sortable} />}
-        {readOnly ? (
-          <span className="kanban-card-title">{card.title}</span>
-        ) : (
-          <button className="kanban-card-title" type="button" onClick={() => onEdit(card)}>
-            {card.title}
-          </button>
-        )}
-        {readOnly && card.completed && <span aria-label="Concluído">✓</span>}
+      <div className="kanban-card" data-board-motion data-flip-id={card.id} data-completed={card.completed}>
+        <CardCover card={card} list={list} />
+        <div className="card-body">
+          <div className="card-primary-row">
+            {readOnly && card.completed && (
+              <span className="card-completion" aria-label="Concluído">
+                <CircleCheck />
+              </span>
+            )}
+            {!readOnly && (
+              <IconButton
+                className="card-completion"
+                label={`Concluir cartão ${card.title}`}
+                aria-pressed={card.completed}
+                onClick={() => onComplete(card)}
+              >
+                {card.completed ? <CircleCheck /> : <Circle />}
+              </IconButton>
+            )}
+            <button className="kanban-card-title" type="button" onClick={() => onOpen(card)}>
+              {card.title}
+            </button>
+          </div>
+          <CardBadge card={card} />
+        </div>
         {!readOnly && (
-          <button
-            type="button"
-            className="kanban-complete"
-            aria-pressed={card.completed}
-            aria-label={`Concluir cartão ${card.title}`}
-            onClick={() => onComplete(card)}
-          >
-            {card.completed ? "✓" : "○"}
-          </button>
+          <div className="card-quick-actions">
+            {!filtered && <Handle label={`Arrastar cartão ${card.title}`} sortable={sortable} />}
+            <Menu
+              trigger={
+                <IconButton label={`Ações do cartão ${card.title}`}>
+                  <Ellipsis />
+                </IconButton>
+              }
+            >
+              <MenuItem icon={<Pencil />} onSelect={() => onOpen(card, true)}>
+                Editar título
+              </MenuItem>
+              <MenuItem icon={<Copy />} onSelect={() => onDuplicate(card)}>
+                Duplicar cartão
+              </MenuItem>
+              <MenuItem icon={<Check />} onSelect={() => onComplete(card)}>
+                {card.completed ? "Reabrir cartão" : "Concluir cartão"}
+              </MenuItem>
+              {lists.length > 1 && (
+                <>
+                  <MenuSeparator />
+                  <MenuLabel>Mover para</MenuLabel>
+                  {lists
+                    .filter(({ id }) => id !== list.id)
+                    .map((lane) => (
+                      <MenuItem key={lane.id} icon={<ArrowRight />} onSelect={() => onMove(card, null, lane.id)}>
+                        {lane.title}
+                      </MenuItem>
+                    ))}
+                </>
+              )}
+              <MenuSeparator />
+              <MenuItem icon={<Archive />} danger onSelect={() => onArchive(card)}>
+                Arquivar cartão
+              </MenuItem>
+            </Menu>
+          </div>
         )}
       </div>
     </li>

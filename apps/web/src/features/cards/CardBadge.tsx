@@ -1,56 +1,95 @@
 import type { KanbanCard, KanbanList } from "@agent-trace/contracts";
+import { CalendarDays, CalendarRange, CheckSquare, Link2, MessageSquare, Paperclip } from "lucide-react";
 import { api } from "../../lib/api";
 
-export function CardBadge({ card, list }: { card: KanbanCard; list: KanbanList }) {
-  const summary = card.preview;
-  if (!summary) return null;
-  const address = { workspaceId: card.workspaceId, boardId: list.parentId, cardId: card.id };
+export function CardCover({ card, list }: { card: KanbanCard; list: KanbanList }) {
+  const cover = card.preview?.cover;
+  if (cover?.kind === "color")
+    return (
+      <div className="kanban-cover color-cover" style={{ backgroundColor: cover.color }} aria-label="Capa de cor" />
+    );
+  if (cover?.kind !== "image") return null;
   return (
-    <div className="card-badges">
-      {summary.cover?.kind === "color" && (
-        <div className="kanban-cover" style={{ backgroundColor: summary.cover.color }} aria-label="Capa de cor" />
+    <img
+      className="kanban-cover"
+      alt="Capa do cartão"
+      loading="lazy"
+      src={api.attachmentUrl(
+        { workspaceId: card.workspaceId, boardId: list.parentId, cardId: card.id },
+        cover.attachmentId,
+        true,
       )}
-      {summary.cover?.kind === "image" && (
-        <img
-          className="kanban-cover"
-          alt="Capa do cartão"
-          loading="lazy"
-          src={api.attachmentUrl(address, summary.cover.attachmentId, true)}
-        />
-      )}
-      {(summary.labels.length > 0 || summary.dueDate || summary.startDate || summary.progress.total > 0) && (
-        <div className="row card-badge-row">
-          {summary.labels.map((label) => (
-            <span className="card-badge" key={label.id}>
-              <span className="card-label-dot" style={{ backgroundColor: label.color }} aria-hidden="true" />
-              {label.title}
-            </span>
-          ))}
-          {summary.startDate && (
-            <span className="card-badge">
-              Início <time dateTime={summary.startDate}>{formatDate(summary.startDate)}</time>
-            </span>
-          )}
-          {summary.dueDate && (
-            <span className="card-badge">
-              Vence <time dateTime={summary.dueDate}>{formatDate(summary.dueDate)}</time>
-            </span>
-          )}
-          {summary.progress.total > 0 && (
-            <span
-              className="card-badge"
-              aria-label={`${summary.progress.completed} de ${summary.progress.total} itens concluídos`}
-            >
-              ✓ {summary.progress.completed}/{summary.progress.total}
-            </span>
-          )}
-        </div>
-      )}
-    </div>
+    />
   );
 }
 
-function formatDate(date: string) {
+const metrics = [
+  ["comments", MessageSquare, "comentários"],
+  ["attachments", Paperclip, "anexos"],
+  ["dependencies", Link2, "dependências"],
+] as const;
+
+export function CardBadge({ card }: { card: KanbanCard }) {
+  const summary = card.preview;
+  if (!summary) return null;
+  const { labels, startDate, dueDate, progress, counts } = summary;
+  const today = new Date().toLocaleDateString("sv-SE");
+  return (
+    <>
+      {labels.length > 0 && (
+        <div className="card-labels">
+          {labels.map((label) => (
+            <LabelChip key={label.id} label={label} />
+          ))}
+        </div>
+      )}
+      {(startDate || dueDate || progress.total > 0 || metrics.some(([key]) => counts?.[key])) && (
+        <div className="card-indicators">
+          {startDate && (
+            <span title={`Início: ${formatDate(startDate, true)}`}>
+              <CalendarRange />
+              <time dateTime={startDate}>{formatDate(startDate)}</time>
+            </span>
+          )}
+          {dueDate && (
+            <span data-overdue={dueDate < today && !card.completed} title={`Vencimento: ${formatDate(dueDate, true)}`}>
+              <CalendarDays />
+              <time dateTime={dueDate}>{formatDate(dueDate)}</time>
+            </span>
+          )}
+          {progress.total > 0 && (
+            <span
+              data-done={progress.completed === progress.total}
+              title="Itens de checklist concluídos"
+              aria-label={`${progress.completed} de ${progress.total} itens concluídos`}
+            >
+              <CheckSquare /> {progress.completed}/{progress.total}
+            </span>
+          )}
+          {metrics.map(([key, Icon, label]) =>
+            counts?.[key] ? (
+              <span key={key} title={label} aria-label={`${counts[key]} ${label}`}>
+                <Icon />
+                {counts[key]}
+              </span>
+            ) : null,
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function LabelChip({ label }: { label: { title: string; color: string } }) {
+  return (
+    <span className="card-badge" style={{ backgroundColor: `color-mix(in srgb, ${label.color} 13%, var(--surface))` }}>
+      <span className="card-label-dot" style={{ backgroundColor: label.color }} aria-hidden="true" />
+      {label.title}
+    </span>
+  );
+}
+
+export function formatDate(date: string, full = false) {
   const [year, month, day] = date.split("-");
-  return `${day}/${month}/${year}`;
+  return full ? `${day}/${month}/${year}` : `${day}/${month}`;
 }

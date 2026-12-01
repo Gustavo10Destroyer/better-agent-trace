@@ -1,14 +1,22 @@
 import type { WorkspaceConnection } from "@agent-trace/client";
-import type { KanbanItem, KanbanScope } from "@agent-trace/contracts";
+import type { KanbanBoard, KanbanCard, KanbanItem, KanbanScope } from "@agent-trace/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Archive, ChevronDown, Ellipsis, LayoutGrid, Pencil, Search, SlidersHorizontal, X } from "lucide-react";
+import { lazy, Suspense, useDeferredValue, useState } from "react";
 import { api } from "../../lib/api";
+import { IconButton, Menu, MenuItem, MenuSeparator, Popover } from "../../ui/primitives";
 import { RequestError } from "../workspaces/Feedback";
 import { ArchivePanel } from "./ArchivePanel";
-import { CreateItem, ItemEditor } from "./ItemForms";
-import type { EditTarget } from "./ItemForms";
+import { BoardEditor, CreateItem } from "./ItemForms";
 import { BoardNavigation, KanbanLanes } from "./KanbanDrag";
+import { optimisticMove } from "./board-order";
+import type { MoveTarget } from "./board-order";
+import { useBoardMotion } from "./use-board-motion";
 import { useKanbanFeed } from "./use-kanban-feed";
+
+const CardDetails = lazy(() =>
+  import("../cards/CardDetailsPanel").then((module) => ({ default: module.CardDetailsPanel })),
+);
 
 const connectionLabels: Record<WorkspaceConnection, string> = {
   connecting: "Conectando…",
@@ -18,18 +26,32 @@ const connectionLabels: Record<WorkspaceConnection, string> = {
   unauthorized: "Assinatura indisponível",
 };
 
+const normalize = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLocaleLowerCase("pt-BR");
+
 export function KanbanView({
   workspaceId,
+  workspaceName,
   actorId,
   readOnly,
 }: {
   workspaceId: string;
+  workspaceName: string;
   actorId: string;
   readOnly: boolean;
 }) {
   const [selection, select] = useState<string>();
-  const [editing, setEditing] = useState<EditTarget>();
+  const [editing, setEditing] = useState<KanbanBoard>();
+  const [opened, setOpened] = useState<{ id: string; focusTitle?: boolean }>();
   const [showArchive, setShowArchive] = useState(false);
+  const [search, setSearch] = useState("");
+  const [completion, setCompletion] = useState("all");
+  const [labelId, setLabelId] = useState("");
+  const [moving, setMoving] = useState<MoveTarget>();
+  const deferredSearch = useDeferredValue(search.trim());
   const client = useQueryClient();
   const queryKey = ["kanban", workspaceId];
   const snapshot = useQuery({
@@ -38,26 +60,45 @@ export function KanbanView({
     placeholderData: keepPreviousData,
   });
   const connection = useKanbanFeed(workspaceId, snapshot.data !== undefined);
-  const refresh = () => client.invalidateQueries({ queryKey });
-  const mutation = useMutation({
-    mutationFn: (execute: () => Promise<KanbanItem>) => execute(),
-    onSettled: refresh,
-  });
+  const refresh = () => client.invalidateQueries({ queryKey }, { cancelRefetch: false });
+  const mutation = useMutation({ mutationFn: (execute: () => Promise<KanbanItem>) => execute(), onSettled: refresh });
+  const view = snapshot.data && (moving ? optimisticMove(snapshot.data, moving) : snapshot.data);
+  const motion = useBoardMotion(view, !showArchive);
 
-  if (!snapshot.data) {
+  if (!view)
     return snapshot.isError ? (
       <RequestError error={snapshot.error} onRetry={snapshot.refetch} />
     ) : (
-      <p className="muted" role="status">
+      <p className="page-state muted" role="status">
         Carregando quadros…
       </p>
     );
-  }
 
-  const { board, boards, lanes } = snapshot.data;
+  const { board, boards, lanes } = view;
   const lists = lanes.map(({ list }) => list);
+  const cards = lanes.flatMap((lane) => lane.cards);
+  const labels = [
+    ...new Map(cards.flatMap((card) => card.preview?.labels ?? []).map((label) => [label.id, label])).values(),
+  ].sort((a, b) => a.title.localeCompare(b.title, "pt-BR"));
   const scope: KanbanScope = { workspaceId, kind: "board" };
   const frozen = readOnly || snapshot.isPlaceholderData;
+  const activeFilters = Number(completion !== "all") + Number(Boolean(labelId));
+  const filtered = Boolean(deferredSearch || activeFilters);
+  const term = normalize(deferredSearch);
+  const shown = filtered
+    ? lanes.map((lane) => ({
+        ...lane,
+        cards: lane.cards.filter(
+          (card) =>
+            (!term ||
+              normalize(card.title).includes(term) ||
+              card.id.startsWith(term) ||
+              card.preview?.labels.some((label) => normalize(label.title).includes(term))) &&
+            (completion === "all" || card.completed === (completion === "done")) &&
+            (!labelId || card.preview?.labels.some((label) => label.id === labelId)),
+        ),
+      }))
+    : lanes;
 
   function scopeOf(item: KanbanItem): KanbanScope {
     if (item.kind === "board") return scope;
@@ -66,43 +107,189 @@ export function KanbanView({
     return { workspaceId, kind: "card", boardId: board.id, listId: item.parentId };
   }
 
-  function edit(item: KanbanItem) {
-    setEditing({ item, scope: scopeOf(item) });
+  async function run(execute: () => Promise<KanbanItem>) {
+    if (mutation.isPending) return false;
+    try {
+      await mutation.mutateAsync(execute);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
-  function move(item: KanbanItem, beforeId: string | null, destinationListId?: string) {
-    if (mutation.isPending) return;
-    mutation.mutate(() => api.moveKanbanItem(scopeOf(item), item.id, item.revision, beforeId, destinationListId));
+  async function move(item: KanbanItem, beforeId: string | null, destinationListId?: string) {
+    if (mutation.isPending || moving) return;
+    motion.capture();
+    setMoving({ item, beforeId, destinationListId });
+    const moved = await run(() =>
+      api.moveKanbanItem(scopeOf(item), item.id, item.revision, beforeId, destinationListId),
+    );
+    if (!moved) motion.capture();
+    setMoving(undefined);
+  }
+  const rename = (item: KanbanItem, title: string) =>
+    run(() => api.editKanbanItem(scopeOf(item), item.id, item.revision, title));
+  const archive = (item: KanbanItem) => run(() => api.archiveKanbanItem(scopeOf(item), item.id, item.revision, true));
+
+  function duplicate(card: KanbanCard) {
+    if (!board) return;
+    const title = Array.from(card.title).slice(0, 180).join("") + " (cópia)";
+    void run(() =>
+      api.duplicateCard({ workspaceId, boardId: board.id, cardId: card.id }, card.revision, title, crypto.randomUUID()),
+    );
   }
 
   function created(item: KanbanItem) {
-    if (item.kind === "board") select(item.id);
+    if (item.kind === "board") {
+      select(item.id);
+      setShowArchive(false);
+    }
     void refresh();
   }
 
+  function selectBoard(id: string) {
+    select(id);
+    setSearch("");
+    setCompletion("all");
+    setLabelId("");
+    setShowArchive(false);
+  }
+
   return (
-    <section className="kanban-view" aria-label="Kanban">
+    <section className="kanban-view" ref={motion.root} aria-label="Kanban">
+      <div className="board-top">
+        <div className="board-title-row">
+          <div className="board-identity">
+            <span className="board-glyph">
+              <LayoutGrid />
+            </span>
+            <div className="board-name">
+              <h2 tabIndex={-1}>{board?.title ?? "Quadros"}</h2>
+              {board && (
+                <p>
+                  {lists.length} {lists.length === 1 ? "lista" : "listas"} <span>·</span> {cards.length}{" "}
+                  {cards.length === 1 ? "cartão" : "cartões"}
+                </p>
+              )}
+            </div>
+            {board && !frozen && (
+              <Menu
+                trigger={
+                  <IconButton label="Ações do quadro">
+                    <Ellipsis />
+                  </IconButton>
+                }
+              >
+                <MenuItem
+                  icon={<Pencil />}
+                  onSelect={() => {
+                    mutation.reset();
+                    setEditing(board);
+                  }}
+                >
+                  Editar quadro
+                </MenuItem>
+                <MenuSeparator />
+                <MenuItem danger icon={<Archive />} onSelect={() => void archive(board)}>
+                  Arquivar quadro
+                </MenuItem>
+              </Menu>
+            )}
+          </div>
+          <span className="service-status" role="status">
+            <span className={connection === "live" ? "service-dot online" : "service-dot"} />
+            {connectionLabels[connection]}
+          </span>
+        </div>
+        <div className="board-nav-row">
+          <BoardNavigation
+            boards={boards}
+            selected={board?.id}
+            readOnly={frozen}
+            onSelect={selectBoard}
+            onMove={move}
+          />
+          {!frozen && <CreateItem scope={scope} onCreated={created} primary />}
+        </div>
+      </div>
       <div className="kanban-toolbar">
-        <div className="row">
-          {!frozen && <CreateItem scope={scope} onCreated={created} />}
+        <span className="board-view-label">
+          <LayoutGrid /> Kanban
+        </span>
+        <div className="board-tools">
+          {board && !showArchive && (
+            <>
+              <label className="board-search">
+                <Search />
+                <input
+                  type="search"
+                  aria-label="Buscar cartões"
+                  placeholder="Buscar cartões"
+                  value={search}
+                  onChange={(event) => setSearch(event.currentTarget.value)}
+                />
+              </label>
+              <Popover
+                label="Filtros do quadro"
+                align="end"
+                trigger={
+                  <button className="action secondary filter-trigger" data-active={activeFilters > 0}>
+                    <SlidersHorizontal /> Filtros{" "}
+                    {activeFilters > 0 ? <span className="filter-number">{activeFilters}</span> : <ChevronDown />}
+                  </button>
+                }
+              >
+                <div className="stack filter-popover">
+                  <label className="field">
+                    Conclusão
+                    <select value={completion} onChange={(event) => setCompletion(event.currentTarget.value)}>
+                      <option value="all">Todos os cartões</option>
+                      <option value="open">Em aberto</option>
+                      <option value="done">Concluídos</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    Etiqueta
+                    <select value={labelId} onChange={(event) => setLabelId(event.currentTarget.value)}>
+                      <option value="">Todas as etiquetas</option>
+                      {labels.map((label) => (
+                        <option key={label.id} value={label.id}>
+                          {label.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {activeFilters > 0 && (
+                    <button
+                      className="action quiet"
+                      onClick={() => {
+                        setCompletion("all");
+                        setLabelId("");
+                      }}
+                    >
+                      <X /> Limpar filtros
+                    </button>
+                  )}
+                </div>
+              </Popover>
+            </>
+          )}
           <button
-            type="button"
-            className="action quiet"
+            className="action quiet archive-trigger"
             aria-pressed={showArchive}
             onClick={() => setShowArchive(!showArchive)}
           >
-            Arquivo
+            <Archive /> <span>Arquivo</span>
           </button>
         </div>
-        <span className="service-status" role="status">
-          <span className={connection === "live" ? "service-dot online" : "service-dot"} aria-hidden="true" />
-          {connectionLabels[connection]}
-        </span>
       </div>
-      <RequestError error={snapshot.error ?? mutation.error} onRetry={refresh} />
-      {boards.length > 0 && (
-        <BoardNavigation boards={boards} selected={board?.id} readOnly={frozen} onSelect={select} onMove={move} />
-      )}
+      <RequestError
+        error={snapshot.error ?? mutation.error}
+        onRetry={async () => {
+          mutation.reset();
+          await refresh();
+        }}
+      />
       {showArchive ? (
         <ArchivePanel
           key={board?.id ?? "workspace"}
@@ -113,45 +300,64 @@ export function KanbanView({
           onChanged={refresh}
         />
       ) : board ? (
-        <>
-          <div className="section-heading kanban-board-heading">
-            <h2>{board.title}</h2>
-            {!frozen && (
-              <button type="button" className="action quiet" onClick={() => edit(board)}>
-                Editar quadro
-              </button>
-            )}
-          </div>
-          <KanbanLanes
-            key={board.id}
-            board={board}
-            lanes={lanes}
-            readOnly={frozen}
-            onMove={move}
-            onEdit={edit}
-            onComplete={(card) => {
-              const target = scopeOf(card);
-              if (target.kind === "card" && !mutation.isPending)
-                mutation.mutate(() => api.completeCard(target, card.id, card.revision, !card.completed));
-            }}
-            onCreated={created}
-          />
-        </>
+        <KanbanLanes
+          key={board.id}
+          board={board}
+          lanes={shown}
+          readOnly={frozen}
+          filtered={filtered}
+          onDragStart={motion.stop}
+          onMove={move}
+          onOpen={(card, focusTitle = false) => setOpened({ id: card.id, focusTitle })}
+          onComplete={(card) => {
+            const target = scopeOf(card);
+            if (target.kind === "card")
+              void run(() => api.completeCard(target, card.id, card.revision, !card.completed));
+          }}
+          onArchive={(item) => void archive(item)}
+          onRename={rename}
+          onDuplicate={duplicate}
+          onCreated={created}
+        />
       ) : (
-        <div className="panel">
+        <div className="board-empty">
+          <span className="board-glyph">
+            <LayoutGrid />
+          </span>
           <h2>Nenhum quadro neste workspace</h2>
+          {!frozen && <p className="muted">Crie um quadro para organizar seus cartões em listas.</p>}
         </div>
       )}
       {editing && (
-        <ItemEditor
-          key={editing.item.id}
-          target={editing}
-          lists={lists}
-          cards={lanes.flatMap((lane) => lane.cards)}
-          actorId={actorId}
+        <BoardEditor
+          board={editing}
+          error={mutation.error}
           onClose={() => setEditing(undefined)}
-          onChanged={refresh}
+          onSave={(title) => rename(editing, title)}
         />
+      )}
+      {opened && board && (
+        <Suspense
+          fallback={
+            <p className="page-state muted" role="status">
+              Carregando cartão…
+            </p>
+          }
+        >
+          <CardDetails
+            key={opened.id}
+            address={{ workspaceId, boardId: board.id, cardId: opened.id }}
+            boardName={board.title}
+            workspaceName={workspaceName}
+            cards={cards}
+            lists={lists}
+            actorId={actorId}
+            readOnly={readOnly}
+            focusTitle={opened.focusTitle}
+            onOpen={(card) => setOpened({ id: card.id })}
+            onClose={() => setOpened(undefined)}
+          />
+        </Suspense>
       )}
     </section>
   );

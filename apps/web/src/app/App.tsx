@@ -1,3 +1,4 @@
+import { Activity } from "lucide-react";
 import { ApiRequestError } from "@agent-trace/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RequestError } from "../features/workspaces/Feedback";
@@ -34,6 +35,8 @@ export function App() {
       queryClient.setQueryData(["actor"], null);
       queryClient.removeQueries({ queryKey: ["workspaces"] });
       queryClient.removeQueries({ queryKey: ["workspace"] });
+      queryClient.removeQueries({ queryKey: ["kanban"] });
+      queryClient.removeQueries({ queryKey: ["description-draft"] });
     },
   });
 
@@ -52,7 +55,7 @@ export function App() {
     <main className="connect-layout">
       <section className="panel connect-panel">
         <div className="brand-mark" aria-hidden="true">
-          A
+          <Activity />
         </div>
         <h1>Agent Trace</h1>
         <p className="service-status" role="status">

@@ -1,4 +1,7 @@
 import type { CardDetails } from "@agent-trace/contracts";
+import { Archive, ArrowDown, ArrowUp, Ellipsis, Plus, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { IconButton, InlineTitle, Menu, MenuItem, MenuSeparator } from "../../ui/primitives";
 import type { ChangeCard } from "./DescriptionEditor";
 
 type Checklist = CardDetails["checklists"][number];
@@ -8,26 +11,33 @@ export function NewTitle({
   button,
   onAdd,
   disabled,
+  onCancel,
+  autoFocus,
 }: {
   label: string;
   button: string;
   onAdd: (title: string) => Promise<boolean>;
   disabled: boolean;
+  onCancel?: () => void;
+  autoFocus?: boolean;
 }) {
   return (
     <form
-      className="inline-form"
+      className="quick-entry"
       onSubmit={async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
         const title = String(new FormData(form).get("title")).trim();
         if (title && (await onAdd(title))) form.reset();
       }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && onCancel) {
+          event.stopPropagation();
+          onCancel();
+        }
+      }}
     >
-      <label className="field">
-        {label}
-        <input name="title" required maxLength={200} />
-      </label>
+      <input aria-label={label} placeholder={label} name="title" required maxLength={200} autoFocus={autoFocus} />
       <button className="action secondary" disabled={disabled}>
         {button}
       </button>
@@ -41,36 +51,56 @@ export function ChecklistsSection({
   archived,
   disabled,
   readOnly,
+  creating,
+  setCreating,
 }: {
   data: CardDetails;
   change: ChangeCard;
   archived: boolean;
   disabled: boolean;
   readOnly: boolean;
+  creating: boolean;
+  setCreating: (value: boolean) => void;
 }) {
   const lists = data.checklists.filter((list) => !list.archivedAt || archived);
+  if (!lists.length && !creating) return null;
   return (
-    <div className="stack">
-      {lists.length === 0 && <p className="muted">Nenhum checklist.</p>}
-      {lists.map((list) => (
-        <ChecklistView
-          key={list.id}
-          list={list}
-          change={change}
-          showArchived={archived}
-          disabled={disabled}
-          readOnly={readOnly}
-        />
-      ))}
-      {!readOnly && (
-        <NewTitle
-          label="Nome do checklist"
-          button="Adicionar checklist"
-          disabled={disabled}
-          onAdd={(title) => change({ type: "checklist.create", title })}
-        />
-      )}
-    </div>
+    <section className="document-section" aria-labelledby="checklists-title">
+      <div className="section-heading">
+        <h3 id="checklists-title">Checklists</h3>
+        {!readOnly && !creating && (
+          <IconButton label="Novo checklist" onClick={() => setCreating(true)}>
+            <Plus />
+          </IconButton>
+        )}
+      </div>
+      <div className="checklists">
+        {lists.map((list) => (
+          <ChecklistView
+            key={list.id}
+            list={list}
+            change={change}
+            showArchived={archived}
+            disabled={disabled}
+            readOnly={readOnly}
+          />
+        ))}
+        {creating && !readOnly && (
+          <NewTitle
+            label="Nome do checklist"
+            button="Adicionar checklist"
+            disabled={disabled}
+            autoFocus
+            onCancel={() => setCreating(false)}
+            onAdd={async (title) => {
+              const added = await change({ type: "checklist.create", title });
+              if (added) setCreating(false);
+              return added;
+            }}
+          />
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -87,176 +117,150 @@ function ChecklistView({
   disabled: boolean;
   readOnly: boolean;
 }) {
+  const [adding, setAdding] = useState(false);
   const active = list.items.filter((item) => !item.archivedAt);
   const completed = active.filter((item) => item.completed).length;
   const items = showArchived ? list.items : active;
-
+  const editable = !readOnly && !list.archivedAt;
   return (
-    <article className="card-subpanel stack" aria-label={list.title}>
-      <div className="section-heading">
-        <h4>{list.title}</h4>
-        <span className="muted">{list.archivedAt ? "Arquivado" : `${completed}/${active.length} concluídos`}</span>
+    <article className="checklist" aria-label={list.title}>
+      <div className="section-heading checklist-heading">
+        <h4 aria-label={list.title}>
+          <InlineTitle
+            value={list.title}
+            label="Renomear checklist"
+            onSave={editable ? (title) => change({ type: "checklist.edit", checklistId: list.id, title }) : undefined}
+          />
+        </h4>
+        <span className="muted checklist-count">{list.archivedAt ? "Arquivado" : `${completed}/${active.length}`}</span>
+        {!readOnly && (
+          <Menu
+            trigger={
+              <IconButton label={`Ações do checklist ${list.title}`}>
+                <Ellipsis />
+              </IconButton>
+            }
+          >
+            <MenuItem
+              icon={list.archivedAt ? <RotateCcw /> : <Archive />}
+              danger={!list.archivedAt}
+              disabled={disabled}
+              onSelect={() =>
+                void change({ type: "checklist.archive", checklistId: list.id, archived: !list.archivedAt })
+              }
+            >
+              {list.archivedAt ? "Restaurar checklist" : "Arquivar checklist"}
+            </MenuItem>
+          </Menu>
+        )}
       </div>
       {active.length > 0 && (
         <progress max={active.length} value={completed} aria-label={`Progresso de ${list.title}`} />
       )}
-      {!readOnly && !list.archivedAt && (
-        <form
-          className="inline-form"
-          key={list.title}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const title = String(new FormData(event.currentTarget).get("title")).trim();
-            if (title) void change({ type: "checklist.edit", checklistId: list.id, title });
-          }}
-        >
-          <label className="field">
-            Renomear checklist
-            <input name="title" defaultValue={list.title} required maxLength={200} />
-          </label>
-          <button className="action quiet" disabled={disabled}>
-            Renomear
-          </button>
-        </form>
-      )}
-      {items.length > 0 && (
-        <ul className="resource-list card-checklist">
-          {items.map((item) => {
-            const index = active.findIndex(({ id }) => id === item.id);
-            const status = Boolean(item.archivedAt || list.archivedAt || readOnly);
-            return (
-              <li key={item.id}>
-                <label className="card-check">
-                  <input
-                    type="checkbox"
-                    checked={item.completed}
-                    disabled={disabled || status}
-                    onChange={(event) =>
+      <ul className="checklist-items">
+        {items.map((item) => {
+          const index = active.findIndex(({ id }) => id === item.id);
+          const canEdit = editable && !item.archivedAt;
+          const update = (title: string, checked: boolean) =>
+            change({
+              type: "checklistItem.edit",
+              checklistId: list.id,
+              itemId: item.id,
+              title,
+              completed: checked,
+            });
+          return (
+            <li key={item.id} className="checklist-item" data-checked={item.completed}>
+              <input
+                type="checkbox"
+                aria-label={item.title}
+                checked={item.completed}
+                disabled={disabled || !canEdit}
+                onChange={(event) => void update(item.title, event.currentTarget.checked)}
+              />
+              <InlineTitle
+                value={item.title}
+                label={`Renomear item ${item.title}`}
+                onSave={canEdit ? (title) => update(title, item.completed) : undefined}
+              />
+              {item.archivedAt && <span className="resource-meta">Arquivado</span>}
+              {editable && (
+                <Menu
+                  trigger={
+                    <IconButton className="checklist-action" label={`Ações do item ${item.title}`}>
+                      <Ellipsis />
+                    </IconButton>
+                  }
+                >
+                  {!item.archivedAt && (
+                    <>
+                      <MenuItem
+                        icon={<ArrowUp />}
+                        disabled={disabled || index <= 0}
+                        onSelect={() =>
+                          void change({
+                            type: "checklistItem.move",
+                            checklistId: list.id,
+                            itemId: item.id,
+                            beforeId: active[index - 1]?.id ?? null,
+                          })
+                        }
+                      >
+                        Subir {item.title}
+                      </MenuItem>
+                      <MenuItem
+                        icon={<ArrowDown />}
+                        disabled={disabled || index === active.length - 1}
+                        onSelect={() =>
+                          void change({
+                            type: "checklistItem.move",
+                            checklistId: list.id,
+                            itemId: item.id,
+                            beforeId: active[index + 2]?.id ?? null,
+                          })
+                        }
+                      >
+                        Descer {item.title}
+                      </MenuItem>
+                      <MenuSeparator />
+                    </>
+                  )}
+                  <MenuItem
+                    icon={item.archivedAt ? <RotateCcw /> : <Archive />}
+                    danger={!item.archivedAt}
+                    disabled={disabled}
+                    onSelect={() =>
                       void change({
-                        type: "checklistItem.edit",
+                        type: "checklistItem.archive",
                         checklistId: list.id,
                         itemId: item.id,
-                        title: item.title,
-                        completed: event.currentTarget.checked,
+                        archived: !item.archivedAt,
                       })
                     }
-                  />
-                  <span>{item.title}</span>
-                </label>
-                {!list.archivedAt && !readOnly && (
-                  <div className="row">
-                    {!item.archivedAt && (
-                      <>
-                        <button
-                          type="button"
-                          className="action quiet"
-                          aria-label={`Subir ${item.title}`}
-                          disabled={disabled || index <= 0}
-                          onClick={() =>
-                            void change({
-                              type: "checklistItem.move",
-                              checklistId: list.id,
-                              itemId: item.id,
-                              beforeId: active[index - 1]?.id ?? null,
-                            })
-                          }
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          className="action quiet"
-                          aria-label={`Descer ${item.title}`}
-                          disabled={disabled || index === active.length - 1}
-                          onClick={() =>
-                            void change({
-                              type: "checklistItem.move",
-                              checklistId: list.id,
-                              itemId: item.id,
-                              beforeId: active[index + 2]?.id ?? null,
-                            })
-                          }
-                        >
-                          ↓
-                        </button>
-                        <details className="card-inline-details">
-                          <summary>Editar item</summary>
-                          <form
-                            className="inline-form"
-                            key={item.title}
-                            onSubmit={(event) => {
-                              event.preventDefault();
-                              const title = String(new FormData(event.currentTarget).get("title")).trim();
-                              if (title)
-                                void change({
-                                  type: "checklistItem.edit",
-                                  checklistId: list.id,
-                                  itemId: item.id,
-                                  title,
-                                  completed: item.completed,
-                                });
-                            }}
-                          >
-                            <label className="field">
-                              Título do item
-                              <input name="title" defaultValue={item.title} maxLength={200} required />
-                            </label>
-                            <button className="action quiet" disabled={disabled}>
-                              Salvar item
-                            </button>
-                          </form>
-                        </details>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      className="action quiet"
-                      disabled={disabled}
-                      aria-label={`${item.archivedAt ? "Restaurar" : "Arquivar"} item ${item.title}`}
-                      onClick={() =>
-                        void change({
-                          type: "checklistItem.archive",
-                          checklistId: list.id,
-                          itemId: item.id,
-                          archived: !item.archivedAt,
-                        })
-                      }
-                    >
-                      {item.archivedAt ? "Restaurar item" : "Arquivar item"}
-                    </button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {!readOnly && (
-        <>
-          {!list.archivedAt && (
-            <NewTitle
-              label="Título do novo item"
-              button="Adicionar item"
-              disabled={disabled}
-              onAdd={(title) => change({ type: "checklistItem.create", checklistId: list.id, title })}
-            />
-          )}
-          <button
-            type="button"
-            className="action quiet"
+                  >
+                    {item.archivedAt ? "Restaurar item" : "Arquivar item"}
+                  </MenuItem>
+                </Menu>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {editable &&
+        (adding ? (
+          <NewTitle
+            label="Título do novo item"
+            button="Adicionar item"
             disabled={disabled}
-            onClick={() =>
-              void change({
-                type: "checklist.archive",
-                checklistId: list.id,
-                archived: !list.archivedAt,
-              })
-            }
-          >
-            {list.archivedAt ? "Restaurar checklist" : "Arquivar checklist"}
+            autoFocus
+            onCancel={() => setAdding(false)}
+            onAdd={(title) => change({ type: "checklistItem.create", checklistId: list.id, title })}
+          />
+        ) : (
+          <button className="action quiet add-content" type="button" onClick={() => setAdding(true)}>
+            <Plus /> Adicionar item
           </button>
-        </>
-      )}
+        ))}
     </article>
   );
 }
