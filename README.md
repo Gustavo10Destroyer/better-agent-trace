@@ -74,6 +74,12 @@ Os endpoints de criação de workspaces, vínculos e sessões aceitam `Idempoten
 
 ### Dados dos cartões e anexos
 
+Clique em um cartão para abrir o documento completo. Edite o título no próprio cartão e use o painel de propriedades para alterar status, etiquetas, datas, campos, dependências e capa. A descrição é salva automaticamente. Use `/` no início de um parágrafo para inserir blocos ou selecione texto para abrir a formatação. O seletor do bloco de código pesquisa as linguagens do Shiki.
+
+A aba **Histórico** mostra alterações persistidas do cartão. A API oferece `GET …/cards/{cardId}/activity` com paginação por `before` e limite opcional. O menu do cartão também permite duplicá-lo via `POST …/cards/{cardId}/duplicate`, com `revision`, `title` e chave de idempotência opcional. A duplicação copia o conteúdo e as propriedades ativas. Comentários e histórico continuam associados ao original.
+
+Consulte o [design system](docs/ui/design-system.md) e as [capturas da Fase 3.5](docs/ui/revisao-fase-3.5.md).
+
 Use `GET /api/v1/workspaces/{workspaceId}/boards/{boardId}/cards/{cardId}/details` para ler o detalhe completo. Na mesma rota, `PATCH` recebe a revisão e um comando de edição. Por exemplo, uma descrição Markdown tem este corpo.
 
 ```json

@@ -14,6 +14,16 @@
 - Validate revisions before writing, use explicit ordering, and preserve recoverable resources with archival. Apply batch operations atomically.
 - Use versioned structured editor content as the canonical representation. Validate Markdown imports and export fidelity before saving. Keep animation independent of persistence.
 
+## UI and UX
+
+- Use the Agent Trace design system in `docs/ui/design-system.md`. Reuse the tokens and primitives in `apps/web/src/ui` across workspaces, cards, timeline, agents, checkpoints, and automations.
+- Surface primary actions close to their content. Prefer direct editing and accessible contextual menus or popovers for secondary actions. Keep related controls in the same view and preserve existing behavior when reorganizing a flow.
+- Keep cards dense and legible. Open the complete document on the first interaction and keep status and properties within reach. Add controls only when they convey information, allow an action, or give necessary feedback.
+- Use Lucide icons with accessible names and tooltips for icon-only buttons. Keep keyboard navigation, visible focus, Escape behavior, and sufficient contrast across states and viewport sizes.
+- Keep rich text and Markdown edits lossless for supported content. Preserve the local draft on failure and require an explicit choice when another description revision conflicts.
+- Keep motion brief and interruptible. Respect reduced motion, assign dnd-kit and GSAP Flip separate transform targets, and keep persistence independent of animation.
+- Before approving UI changes, inspect the running app in Chromium with representative sparse and dense data. Check desktop and narrow viewports, keyboard and pointer interactions, and capture the main changed flows.
+
 ## Commands and completion
 
 - Use Node 24 and the pinned pnpm version. Install with `pnpm install --frozen-lockfile`.
