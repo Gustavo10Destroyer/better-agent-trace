@@ -54,8 +54,12 @@ test("captures the visual review in a dense, sparse, and mobile workspace", asyn
   await page.mouse.up();
   await expect(page.locator(".drag-card-preview")).toHaveCount(0);
 
-  await page.getByRole("button", { name: demo.cardTitle, exact: true }).click();
   const detail = page.locator(".detail-dialog");
+  const mainCard = page.getByRole("button", { name: demo.cardTitle, exact: true });
+  await expect(async () => {
+    if (!(await detail.isVisible())) await mainCard.click();
+    await expect(detail).toBeVisible({ timeout: 250 });
+  }).toPass({ timeout: 3_000 });
   await expect(detail.locator(".syntax-token").first()).toBeVisible();
   await expect(detail.getByRole("heading", { name: "Propriedades" })).toBeVisible();
   await page.mouse.move(1180, 118);
