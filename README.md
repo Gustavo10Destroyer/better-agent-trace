@@ -40,6 +40,8 @@ Use **Selecionar cartões** na toolbar, marque os cartões e abra **Editar sele�
 
 ### Busca e teclado
 
+No quadro, combine **Buscar cartões** com **Filtros** para cruzar conclusão, etiqueta, vencimento e presença de conteúdo. Os filtros de conteúdo exigem todos os itens marcados. Pelo calendário local do navegador, **Atrasados** inclui cartões em aberto com vencimento anterior ao dia atual, e **Próximos 7 dias** cobre de amanhã até o sétimo dia. A seleção em lote opera sobre os cartões visíveis e é limpa ao alterar a busca ou os filtros. Veja a [revisão visual dos filtros](docs/ui/revisao-kanban-editor.md).
+
 - **Busca global** começa no workspace atual, com opção para pesquisar em todos os workspaces. Ela encontra títulos, conteúdo de cartões, registros e outros recursos. Filtre por quadro, tipo, estado e conclusão conforme o escopo.
 - **Ctrl+K** ou **⌘K** abre a busca. Use as setas para navegar, **Enter** para abrir e **Esc** para fechar.
 - Dentro do Kanban, **/** foca a busca de cartões e **N** abre a criação rápida na primeira lista visível.
@@ -138,6 +140,21 @@ Use `GET /api/v1/workspaces/{workspaceId}/boards/{boardId}/cards/{cardId}/detail
 ```
 
 A mesma operação aceita `{ "format": "tiptap", "version": 1, "document": { ... } }`. A leitura retorna o documento canônico e o Markdown derivado. Consulte o OpenAPI para os comandos de checklist, etiquetas, campos, comentários, dependências e arquivo.
+
+Para substituir um bloco, leia `?include=description` e use a revisão retornada e o índice do bloco em `description.document.content`, começando em zero. O mesmo `PATCH …/details` e o método `changeCard` do cliente TypeScript aceitam o comando abaixo.
+
+```json
+{
+  "revision": 7,
+  "command": {
+    "type": "description.block.replace",
+    "index": 1,
+    "value": { "format": "markdown", "markdown": "> Revisão aprovada." }
+  }
+}
+```
+
+Envie um único bloco de nível superior, como um parágrafo, uma tabela inteira ou um bloco de código. O servidor valida o documento resultante antes de gravar. A operação devolve 409 se a revisão mudou e 422 se o bloco estiver ausente ou a edição não passar pela validação de conteúdo. O histórico registra o índice atualizado em `card.description.block.replace`.
 
 Crie definições compartilhadas com `POST /api/v1/workspaces/{workspaceId}/boards/{boardId}/catalog`. Para editar, use `PATCH` no mesmo caminho com o ID da definição no fim. Envie arquivos por `POST …/cards/{cardId}/attachments?revision=1` como multipart no campo `file`. O download é feito pelo ID do anexo. Use `?inline=1` para prévia autorizada pelo tipo detectado. O streaming aceita um intervalo HTTP `Range` por chamada.
 
