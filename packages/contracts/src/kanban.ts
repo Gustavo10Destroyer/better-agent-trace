@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cardPreviewSchema } from "./card-appearance.js";
 import { resourceIdSchema, revisionSchema, utcTimestampSchema, versionInputSchema } from "./common.js";
 
 const title = z.string().trim().min(1).max(200);
@@ -25,6 +26,7 @@ export const cardSchema = baseItem.extend({
   kind: z.literal("card"),
   parentId: resourceIdSchema,
   completed: z.boolean(),
+  preview: cardPreviewSchema.optional(),
 });
 export const kanbanItemSchema = z.discriminatedUnion("kind", [boardSchema, listSchema, cardSchema]);
 

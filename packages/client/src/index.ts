@@ -3,8 +3,13 @@ import {
   actorSchema,
   agentRegistrationSchema,
   apiErrorSchema,
+  attachmentUploadSchema,
   bindingPageSchema,
   browserLogoutSchema,
+  cardDetailsSchema,
+  cardSchema,
+  catalogEntrySchema,
+  catalogSchema,
   directoryBindingSchema,
   healthSchema,
   kanbanItemSchema,
@@ -18,6 +23,10 @@ import {
 } from "@agent-trace/contracts";
 import type {
   ApiError,
+  BoardAddress,
+  CardAddress,
+  CardCommand,
+  CatalogInput,
   CreateWorkspace,
   EditActor,
   EditWorkspace,
@@ -67,7 +76,8 @@ export class AgentTraceClient {
     const headers = new Headers({ Accept: "application/json" });
     if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
     if (key) headers.set("Idempotency-Key", key);
-    if (body !== undefined) headers.set("Content-Type", "application/json");
+    const form = body instanceof FormData;
+    if (body !== undefined && !form) headers.set("Content-Type", "application/json");
 
     const params = new URLSearchParams();
     for (const [name, value] of Object.entries(query ?? {})) {
@@ -78,14 +88,19 @@ export class AgentTraceClient {
       method,
       headers,
       ...(signal ? { signal } : {}),
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(body !== undefined ? { body: form ? body : JSON.stringify(body) } : {}),
     });
+    await this.requireSuccess(response);
+    return decoder.parse(await response.json());
+  }
+
+  private async requireSuccess(response: Response) {
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => undefined);
       const error = apiErrorSchema.safeParse(payload);
       throw new ApiRequestError(response.status, error.success ? error.data : undefined);
     }
-    return decoder.parse(await response.json());
+    return response;
   }
 
   health(signal?: AbortSignal) {
@@ -122,6 +137,67 @@ export class AgentTraceClient {
 
   editActor(input: EditActor) {
     return this.request("/actors/me", actorSchema, { method: "PATCH", body: input });
+  }
+
+  cardDetails(address: CardAddress, signal?: AbortSignal) {
+    return this.request(`${cardDetailsPath(address)}/details`, cardDetailsSchema, { signal });
+  }
+
+  changeCard(address: CardAddress, revision: number, command: CardCommand, key?: string) {
+    return this.request(`${cardDetailsPath(address)}/details`, cardSchema, {
+      method: "PATCH",
+      body: { revision, command },
+      key,
+    });
+  }
+
+  boardCatalog(address: BoardAddress, signal?: AbortSignal) {
+    return this.request(`${boardPath(address)}/catalog`, catalogSchema, { signal });
+  }
+
+  createDefinition(address: BoardAddress, definition: CatalogInput, key?: string) {
+    return this.request(`${boardPath(address)}/catalog`, catalogEntrySchema, { method: "POST", body: definition, key });
+  }
+
+  editDefinition(address: BoardAddress, id: string, revision: number, definition: CatalogInput) {
+    return this.request(`${boardPath(address)}/catalog/${encodeURIComponent(id)}`, catalogEntrySchema, {
+      method: "PATCH",
+      body: { revision, definition },
+    });
+  }
+
+  archiveDefinition(address: BoardAddress, id: string, revision: number, archived: boolean) {
+    return this.request(`${boardPath(address)}/catalog/${encodeURIComponent(id)}/archive`, catalogEntrySchema, {
+      method: "POST",
+      body: { revision, archived },
+    });
+  }
+
+  uploadAttachment(address: CardAddress, revision: number, file: File, key?: string) {
+    const body = new FormData();
+    body.append("file", file);
+    return this.request(`${cardDetailsPath(address)}/attachments`, attachmentUploadSchema, {
+      method: "POST",
+      body,
+      query: { revision },
+      key,
+    });
+  }
+
+  attachmentUrl(address: CardAddress, id: string, inline = false) {
+    return `${this.apiRoot}${cardDetailsPath(address)}/attachments/${encodeURIComponent(id)}${inline ? "?inline=1" : ""}`;
+  }
+
+  async downloadAttachment(address: CardAddress, id: string, options: { range?: string; signal?: AbortSignal } = {}) {
+    const headers = new Headers();
+    if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
+    if (options.range) headers.set("Range", options.range);
+    return this.requireSuccess(
+      await fetch(this.attachmentUrl(address, id), {
+        headers,
+        ...(options.signal ? { signal: options.signal } : {}),
+      }),
+    );
   }
 
   kanbanSnapshot(workspaceId: string, boardId?: string, signal?: AbortSignal) {
@@ -239,6 +315,14 @@ export class AgentTraceClient {
       body: { revision },
     });
   }
+}
+
+function boardPath({ workspaceId, boardId }: BoardAddress) {
+  return `${workspacePath(workspaceId)}/boards/${encodeURIComponent(boardId)}`;
+}
+
+function cardDetailsPath(address: CardAddress) {
+  return `${boardPath(address)}/cards/${encodeURIComponent(address.cardId)}`;
 }
 
 function workspacePath(id: string) {

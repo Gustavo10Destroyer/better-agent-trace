@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { EventEnvelope } from "@agent-trace/contracts";
+import type { CardCover, CatalogInput, DescriptionDocument, EventEnvelope, FieldValue } from "@agent-trace/contracts";
 
 export const actors = sqliteTable(
   "actors",
@@ -182,4 +182,161 @@ export const kanbanItems = sqliteTable(
       foreignColumns: [t.id, t.workspaceId, t.kind],
     }),
   ],
+);
+
+export const cardProfiles = sqliteTable("card_profiles", {
+  cardId: text()
+    .primaryKey()
+    .references(() => kanbanItems.id),
+  description: text({ mode: "json" }).$type<DescriptionDocument>(),
+  startDate: text(),
+  dueDate: text(),
+  cover: text({ mode: "json" }).$type<CardCover>(),
+});
+
+export const cardChecklists = sqliteTable(
+  "card_checklists",
+  {
+    id: text().primaryKey(),
+    cardId: text()
+      .notNull()
+      .references(() => kanbanItems.id),
+    title: text().notNull(),
+    createdAt: text().notNull(),
+    archivedAt: text(),
+  },
+  (t) => [index("card_checklist_order").on(t.cardId, t.createdAt, t.id)],
+);
+
+export const checklistItems = sqliteTable(
+  "checklist_items",
+  {
+    id: text().primaryKey(),
+    checklistId: text()
+      .notNull()
+      .references(() => cardChecklists.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    title: text().notNull(),
+    rank: integer().notNull(),
+    completed: integer({ mode: "boolean" }).notNull().default(false),
+    archivedAt: text(),
+  },
+  (t) => [index("checklist_item_order").on(t.checklistId, t.archivedAt, t.rank, t.id)],
+);
+
+export const boardCatalog = sqliteTable(
+  "board_catalog",
+  {
+    id: text().primaryKey(),
+    boardId: text()
+      .notNull()
+      .references(() => kanbanItems.id),
+    definition: text({ mode: "json" }).$type<CatalogInput>().notNull(),
+    revision: integer().notNull().default(1),
+    createdAt: text().notNull(),
+    archivedAt: text(),
+  },
+  (t) => [index("board_catalog_order").on(t.boardId, t.createdAt, t.id)],
+);
+
+export const cardLabels = sqliteTable(
+  "card_labels",
+  {
+    cardId: text()
+      .notNull()
+      .references(() => kanbanItems.id),
+    labelId: text()
+      .notNull()
+      .references(() => boardCatalog.id),
+  },
+  (t) => [primaryKey({ columns: [t.cardId, t.labelId] }), index("label_cards").on(t.labelId)],
+);
+
+export const cardFields = sqliteTable(
+  "card_fields",
+  {
+    cardId: text()
+      .notNull()
+      .references(() => kanbanItems.id),
+    fieldId: text()
+      .notNull()
+      .references(() => boardCatalog.id),
+    value: text({ mode: "json" }).$type<FieldValue>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.cardId, t.fieldId] }), index("field_cards").on(t.fieldId)],
+);
+
+export const cardComments = sqliteTable(
+  "card_comments",
+  {
+    id: text().primaryKey(),
+    cardId: text()
+      .notNull()
+      .references(() => kanbanItems.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    body: text().notNull(),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+    archivedAt: text(),
+  },
+  (t) => [index("card_comment_order").on(t.cardId, t.createdAt, t.id)],
+);
+
+export const commentMentions = sqliteTable(
+  "comment_mentions",
+  {
+    commentId: text()
+      .notNull()
+      .references(() => cardComments.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+  },
+  (t) => [primaryKey({ columns: [t.commentId, t.actorId] })],
+);
+
+export const cardDependencies = sqliteTable(
+  "card_dependencies",
+  {
+    id: text().primaryKey(),
+    cardId: text()
+      .notNull()
+      .references(() => kanbanItems.id),
+    targetId: text()
+      .notNull()
+      .references(() => kanbanItems.id),
+    relationship: text({ enum: ["blocks", "relates"] }).notNull(),
+    createdAt: text().notNull(),
+    archivedAt: text(),
+  },
+  (t) => [
+    index("card_dependency_order").on(t.cardId, t.createdAt, t.id),
+    index("dependency_target").on(t.targetId),
+    uniqueIndex("active_card_dependency")
+      .on(t.cardId, t.targetId, t.relationship)
+      .where(sql`${t.archivedAt} IS NULL`),
+    check("dependency_not_self", sql`${t.cardId} <> ${t.targetId}`),
+  ],
+);
+
+export const cardAttachments = sqliteTable(
+  "card_attachments",
+  {
+    id: text().primaryKey(),
+    cardId: text()
+      .notNull()
+      .references(() => kanbanItems.id),
+    name: text().notNull(),
+    mime: text().notNull(),
+    size: integer().notNull(),
+    hash: text().notNull(),
+    preview: text({ enum: ["image", "video"] }),
+    createdAt: text().notNull(),
+    archivedAt: text(),
+  },
+  (t) => [index("card_attachment_order").on(t.cardId, t.createdAt, t.id)],
 );

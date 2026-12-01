@@ -5,6 +5,7 @@ import { boardSchema, cardSchema, kanbanItemSchema, listSchema } from "@agent-tr
 import type { KanbanCard, KanbanPageQuery, KanbanScope, KanbanSnapshot } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import { kanbanItems } from "../infra/schema.js";
+import { cardPreviews } from "./card-previews.js";
 import { checkRevision, DomainError } from "./errors.js";
 import { appendEvent, latestSequence } from "./events.js";
 import { createOnce } from "./idempotency.js";
@@ -193,9 +194,10 @@ export class Kanban {
         )
         .orderBy(...ordering)
         .all();
+      const previews = cardPreviews(tx, { workspaceId, boardId: board.id });
       const cardsByList = new Map<string, KanbanCard[]>();
       for (const { card: row } of cards) {
-        const card = cardSchema.parse(row);
+        const card = cardSchema.parse({ ...row, preview: previews.get(row.id) });
         const siblings = cardsByList.get(card.parentId);
         if (siblings) siblings.push(card);
         else cardsByList.set(card.parentId, [card]);

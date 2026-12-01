@@ -1,5 +1,6 @@
 import { apiErrorSchema, healthSchema } from "@agent-trace/contracts";
 import cookie from "@fastify/cookie";
+import multipart from "@fastify/multipart";
 import fastifyStatic from "@fastify/static";
 import swagger from "@fastify/swagger";
 import websocket from "@fastify/websocket";
@@ -8,11 +9,16 @@ import { jsonSchemaTransform, serializerCompiler, validatorCompiler } from "fast
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import { registerActorRoutes } from "./http/actor-routes.js";
+import { registerAttachmentRoutes } from "./http/attachment-routes.js";
+import { registerCardDetailRoutes } from "./http/card-detail-routes.js";
 import { registerKanbanRoutes } from "./http/kanban-routes.js";
 import { protectLocalAccess } from "./http/local-access.js";
 import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
 import { openDatabase } from "./infra/database.js";
+import { Attachments, maxUploadBytes } from "./modules/attachments.js";
 import { Actors } from "./modules/actors.js";
+import { BoardCatalog } from "./modules/board-catalog.js";
+import { CardDetailService } from "./modules/card-details.js";
 import { DomainError } from "./modules/errors.js";
 import { Kanban } from "./modules/kanban.js";
 import { Sessions } from "./modules/sessions.js";
@@ -44,6 +50,17 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
     const actors = new Actors(store.db, store.hostToken);
     await app.register(cookie);
     await app.register(websocket, { options: { maxPayload: 4096 } });
+    const uploadLimit = maxUploadBytes();
+    await app.register(multipart, {
+      throwFileSizeLimit: false,
+      limits: {
+        fileSize: uploadLimit + 1,
+        files: 1,
+        fields: 0,
+        parts: 1,
+        headerPairs: 32,
+      },
+    });
     const access = protectLocalAccess(app, actors, port, devWebPort);
 
     await app.register(swagger, {
@@ -103,6 +120,9 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
 
     registerKanbanRoutes(app, new Kanban(store.db), access);
     registerWorkspaceStream(app, store.db, access);
+    registerCardDetailRoutes(app, new CardDetailService(store.db), new BoardCatalog(store.db), access);
+
+    registerAttachmentRoutes(app, new Attachments(store.db, dataDir, uploadLimit), access);
 
     if (webRoot) await app.register(fastifyStatic, { root: webRoot, wildcard: false });
 
