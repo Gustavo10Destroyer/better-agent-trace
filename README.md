@@ -34,6 +34,14 @@ Abra **Quadros** em um workspace para criar quadros, listas e cartões. Use as a
 
 O **Arquivo** permite restaurar quadros, listas e cartões. Arquivar um quadro ou uma lista preserva seus filhos. Restaurar um item o coloca no fim da coleção ativa. Duas abas no mesmo workspace podem acompanhar as mudanças em tempo real.
 
+## Detalhes dos cartões
+
+Selecione um cartão e escolha **Abrir detalhes do cartão**. A descrição alterna entre texto rico e Markdown. Você pode inserir tabelas, links, imagens e blocos de código com linguagem, destaque e cópia. A validação informa quando o conteúdo não pode ser convertido sem perda.
+
+Os checklists mostram progresso e têm controles para reordenar itens. Etiquetas e campos personalizados pertencem ao quadro. Comentários podem mencionar atores pelo nome, e dependências ligam cartões do mesmo quadro. Datas, etiquetas, progresso e capas também aparecem no Kanban.
+
+Em **Anexos e capa**, envie um arquivo ou escolha uma cor, e use uma imagem anexada como capa. O navegador exibe prévias de imagens e vídeos reconhecidos e oferece download para os demais formatos. **Mostrar itens arquivados** exibe as ações de restauração no próprio cartão.
+
 ## API local
 
 A API atende em loopback. Consulte `GET /api/v1/health` e a documentação gerada em `GET /api/v1/openapi.json`.
@@ -64,6 +72,26 @@ Os endpoints de criação de workspaces, vínculos e sessões aceitam `Idempoten
 - Reordene quadros e listas com `POST /reorder` abaixo da rota do item. Para cartões, use `POST /move` com a revisão, `destinationListId` e `beforeId`. Envie `beforeId: null` para mover ao fim. Use `POST /complete` com a revisão e `completed` para alterar a conclusão.
 - Se um item mudar antes da gravação, a API devolve 409. Consulte o item ou o snapshot para ler a revisão atual.
 
+### Dados dos cartões e anexos
+
+Use `GET /api/v1/workspaces/{workspaceId}/boards/{boardId}/cards/{cardId}/details` para ler o detalhe completo. Na mesma rota, `PATCH` recebe a revisão e um comando de edição. Por exemplo, uma descrição Markdown tem este corpo.
+
+```json
+{
+  "revision": 1,
+  "command": {
+    "type": "description.set",
+    "value": { "format": "markdown", "markdown": "## Planejamento" }
+  }
+}
+```
+
+A mesma operação aceita `{ "format": "tiptap", "version": 1, "document": { ... } }`. A leitura retorna o documento canônico e o Markdown derivado. Consulte o OpenAPI para os comandos de checklist, etiquetas, campos, comentários, dependências e arquivo.
+
+Crie definições compartilhadas com `POST /api/v1/workspaces/{workspaceId}/boards/{boardId}/catalog`. Para editar, use `PATCH` no mesmo caminho com o ID da definição no fim. Envie arquivos por `POST …/cards/{cardId}/attachments?revision=1` como multipart no campo `file`. O download é feito pelo ID do anexo. Use `?inline=1` para prévia autorizada pelo tipo detectado. O streaming aceita um intervalo HTTP `Range` por chamada.
+
+Os arquivos ficam em `data/attachments/` por padrão, dentro do mesmo diretório de dados do SQLite. `AGENT_TRACE_MAX_UPLOAD_BYTES` configura o tamanho máximo de cada upload e tem padrão de 100 MiB.
+
 ### Eventos
 
 Conecte-se por WebSocket em `/api/v1/workspaces/{workspaceId}/events`. A primeira mensagem é `{ "type": "subscribe", "after": 42 }`, com a sequência do snapshot REST ou do último evento processado. O navegador usa o cookie local. Clientes de agentes podem enviar a credencial no campo `token` da assinatura ou no cabeçalho Bearer do upgrade.
@@ -85,4 +113,4 @@ Os testes que gravam em SQLite usam diretórios temporários. Os testes de naveg
 
 Para gerar uma migração depois de alterar o schema Drizzle, execute `pnpm db:generate --name nome_da_migracao`. Versione o SQL e os metadados gerados juntos.
 
-A Fase 3 cobre o editor de cartões, checklists, etiquetas, capas, datas, comentários, campos, dependências e anexos.
+A Fase 4 cobre timeline, checkpoints, referências de artefatos e atividade de agentes.
