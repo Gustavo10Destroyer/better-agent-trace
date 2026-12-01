@@ -1,5 +1,4 @@
 import type { Editor } from "@tiptap/core";
-import { BubbleMenu } from "@tiptap/react/menus";
 import {
   Bold,
   Code2,
@@ -19,8 +18,8 @@ import {
   Table2,
   Type,
 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ComponentProps, RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import type { Transaction } from "@tiptap/pm/state";
 import { safeDescriptionUrl } from "@agent-trace/editor";
 import { IconButton, Menu, MenuItem } from "../../ui/primitives";
@@ -58,10 +57,6 @@ const formatting = [
 
 type Slash = Range & { text: string; top: number; left: number };
 
-const bubbleOptions = { placement: "top", offset: 10 } satisfies NonNullable<
-  ComponentProps<typeof BubbleMenu>["options"]
->;
-
 export function EditorTools({
   editor,
   frame,
@@ -73,49 +68,48 @@ export function EditorTools({
 }) {
   const [control, setControl] = useState<Control>();
   const [slash, setSlash] = useState<Slash>();
+  const [bubble, setBubble] = useState<{ top: number; left: number }>();
   const [index, setIndex] = useState(0);
   const [table, setTable] = useState(editor.isActive("table"));
   const [marks, setMarks] = useState(() => formatting.map(({ mark }) => editor.isActive(mark)));
   const [invalid, setInvalid] = useState(false);
   const slashList = useRef<HTMLDivElement>(null);
   const dismissed = useRef<number | undefined>(undefined);
-  const hasOverlay = useRef(false);
-  useLayoutEffect(() => {
-    hasOverlay.current = Boolean(control || slash);
-  }, [control, slash]);
-  const appendBubble = useCallback(
-    () => frame.current?.closest<HTMLElement>(".detail-dialog") ?? document.body,
-    [frame],
-  );
-  const showBubble: NonNullable<ComponentProps<typeof BubbleMenu>["shouldShow"]> = useCallback(
-    ({ editor: current, state, view, from, to }) =>
-      !hasOverlay.current &&
-      current.isEditable &&
-      view.hasFocus() &&
-      !state.selection.empty &&
-      state.doc.textBetween(from, to).length > 0 &&
-      !current.isActive("codeBlock"),
-    [],
-  );
-
   useEffect(() => {
     function update() {
       setTable(editor.isActive("table"));
       setMarks(formatting.map(({ mark }) => editor.isActive(mark)));
       const { selection } = editor.state;
       const { $from } = selection;
+      const bounds = frame.current?.getBoundingClientRect();
+      const container = frame.current?.closest(".detail-scroll")?.getBoundingClientRect();
+      if (
+        bounds &&
+        editor.view.hasFocus() &&
+        !selection.empty &&
+        !editor.isActive("codeBlock") &&
+        editor.state.doc.textBetween(selection.from, selection.to).length > 0
+      ) {
+        const first = editor.view.coordsAtPos(selection.from);
+        const last = editor.view.coordsAtPos(selection.to);
+        const center = first.top === last.top ? (first.left + last.right) / 2 : first.left + 48;
+        const below = container && first.top - container.top < 46;
+        setBubble({
+          top: (below ? last.bottom + 7 : first.top - 40) - bounds.top,
+          left: Math.max(0, Math.min(center - bounds.left - 73, bounds.width - 146)),
+        });
+      } else setBubble(undefined);
+
       const text = $from.parent.textBetween(0, $from.parentOffset, "\n", "\uFFFC");
       const match = /^\/([^/\n]{0,32})$/.exec(text);
-      if (!editor.isFocused || !selection.empty || $from.parent.type.name !== "paragraph" || !match) {
+      if (!editor.view.hasFocus() || !selection.empty || $from.parent.type.name !== "paragraph" || !match) {
         dismissed.current = undefined;
         setSlash(undefined);
         return;
       }
       const from = $from.start();
-      const bounds = frame.current?.getBoundingClientRect();
       if (!bounds || dismissed.current === from) return;
       const coords = editor.view.coordsAtPos(from);
-      const container = frame.current?.closest(".detail-scroll")?.getBoundingClientRect();
       const above = Boolean(container && container.bottom - coords.bottom < 205 && coords.top - container.top > 210);
       setSlash({
         from,
@@ -130,7 +124,12 @@ export function EditorTools({
     }
     editor.on("transaction", onEdit);
     editor.on("focus", update);
-    const blur = () => setSlash(undefined);
+    function blur({ event }: { event: FocusEvent }) {
+      setSlash(undefined);
+      if (!(event.relatedTarget instanceof HTMLElement && event.relatedTarget.closest(".editor-bubble"))) {
+        setBubble(undefined);
+      }
+    }
     editor.on("blur", blur);
     return () => {
       editor.off("transaction", onEdit);
@@ -175,7 +174,12 @@ export function EditorTools({
 
   useLayoutEffect(() => {
     keyboard.current = (event) => {
-      if (!slash) return false;
+      if (!slash) {
+        if (!bubble || event.key !== "Escape") return false;
+        editor.commands.setTextSelection(editor.state.selection.to);
+        setBubble(undefined);
+        return true;
+      }
       if (event.key === "Escape") {
         dismissed.current = slash.from;
         setSlash(undefined);
@@ -215,14 +219,17 @@ export function EditorTools({
   ];
   return (
     <>
-      <BubbleMenu
-        editor={editor}
-        appendTo={appendBubble}
-        updateDelay={80}
-        shouldShow={showBubble}
-        options={bubbleOptions}
-      >
-        <div className="editor-bubble" role="toolbar" aria-label="Formatação do texto">
+      {bubble && !control && !slash && (
+        <div
+          className="editor-bubble"
+          style={{ top: bubble.top, left: bubble.left }}
+          role="toolbar"
+          aria-label="Formatação do texto"
+          onBlur={(event) => {
+            const next = event.relatedTarget;
+            if (next && !event.currentTarget.contains(next) && !editor.view.dom.contains(next)) setBubble(undefined);
+          }}
+        >
           {formatting.map(({ title, Icon, apply }, index) => (
             <IconButton
               key={title}
@@ -242,7 +249,7 @@ export function EditorTools({
             <Link2 />
           </IconButton>
         </div>
-      </BubbleMenu>
+      )}
       <div className="editor-block-tools">
         <Menu
           trigger={
