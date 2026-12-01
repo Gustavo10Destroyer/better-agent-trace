@@ -23,6 +23,7 @@ import {
   kanbanSnapshotSchema,
   referencePageSchema,
   resolvedWorkspaceSchema,
+  searchPageSchema,
   sessionPageSchema,
   sessionSchema,
   templatePageSchema,
@@ -56,6 +57,7 @@ import type {
   PageQuery,
   ReferencePageQuery,
   RegisterAgent,
+  SearchQuery,
   SessionPageQuery,
   TemplatePageQuery,
   TracePageQuery,
@@ -249,6 +251,10 @@ export class AgentTraceClient {
       body: input,
       key,
     });
+  }
+
+  search(query: SearchQuery, signal?: AbortSignal) {
+    return this.request("/search", searchPageSchema, { query, signal });
   }
 
   kanbanItems(scope: KanbanScope, query: KanbanPageQuery = {}, signal?: AbortSignal) {

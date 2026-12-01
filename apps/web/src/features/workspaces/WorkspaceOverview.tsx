@@ -13,7 +13,12 @@ import { Checkpoints } from "../knowledge/Checkpoints";
 import { Artifacts } from "../knowledge/Artifacts";
 import { Agents } from "../knowledge/Agents";
 
-type OverviewProps = { workspace: Workspace; actorId: string; onArchive: (workspace: Workspace) => void };
+type OverviewProps = {
+  workspace: Workspace;
+  actorId: string;
+  onArchive: (workspace: Workspace) => void;
+  initial?: { request: string; view: WorkspaceView } | undefined;
+};
 const tabs = [
   { id: "kanban", label: "Quadros", Icon: FolderKanban },
   { id: "timeline", label: "Timeline", Icon: Activity },
@@ -25,14 +30,14 @@ const tabs = [
 export function WorkspaceOverview(props: OverviewProps) {
   return (
     <WorkspaceFeed workspaceId={props.workspace.id}>
-      <WorkspaceScreen {...props} />
+      <WorkspaceScreen key={props.initial?.request ?? "workspace"} {...props} />
     </WorkspaceFeed>
   );
 }
 
-function WorkspaceScreen({ workspace, actorId, onArchive }: OverviewProps) {
+function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewProps) {
   const [editing, setEditing] = useState(false);
-  const [view, navigate] = useState<WorkspaceView>({ panel: "kanban" });
+  const [view, navigate] = useState<WorkspaceView>(initial?.view ?? { panel: "kanban" });
   const { panel } = view;
   const queryClient = useQueryClient();
   function updateCache(next: Workspace) {
@@ -96,6 +101,10 @@ function WorkspaceScreen({ workspace, actorId, onArchive }: OverviewProps) {
             actorId={actorId}
             readOnly={archived}
             linkedCard={view.card}
+            initialBoardId={view.boardId}
+            initialListId={view.listId}
+            initialArchive={view.archive}
+            initialTemplate={view.template}
           />
         )}
         {panel === "timeline" && (
@@ -120,6 +129,7 @@ function WorkspaceScreen({ workspace, actorId, onArchive }: OverviewProps) {
             workspaceId={workspace.id}
             actorId={actorId}
             readOnly={archived}
+            initialSelection={view.item}
             onArtifacts={() => navigate({ panel: "artifacts" })}
           />
         )}

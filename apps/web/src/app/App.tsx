@@ -39,6 +39,7 @@ export function App() {
       queryClient.removeQueries({ queryKey: ["kanban"] });
       queryClient.removeQueries({ queryKey: ["knowledge"] });
       queryClient.removeQueries({ queryKey: ["templates"] });
+      queryClient.removeQueries({ queryKey: ["search"] });
       queryClient.removeQueries({ queryKey: ["actors"] });
       queryClient.removeQueries({ queryKey: ["description-draft"] });
     },

@@ -43,11 +43,13 @@ export function errorMessage(error: unknown) {
 export function useCursorPage<T>(
   key: readonly unknown[],
   fetchPage: (cursor: string | undefined, signal: AbortSignal) => Promise<{ items: T[]; nextCursor: string | null }>,
+  enabled = true,
 ) {
   return useInfiniteQuery({
     queryKey: key,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => fetchPage(pageParam ?? undefined, signal),
     getNextPageParam: (last) => last.nextCursor,
+    enabled,
   });
 }

@@ -1,10 +1,12 @@
-import type { Actor, Workspace } from "@agent-trace/contracts";
+import type { Actor, SearchResult, Workspace } from "@agent-trace/contracts";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Activity, FolderSearch, LogOut, PanelLeft, Plus, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Activity, FolderSearch, LogOut, PanelLeft, Plus, Search, X } from "lucide-react";
 import { IconButton } from "../../ui/primitives";
 import { ThemeControl } from "../../ui/ThemeControl";
 import { api, useCursorPage } from "../../lib/api";
+import { SearchDialog } from "../search/SearchDialog";
+import { resultView } from "../knowledge/navigation";
 import { RequestError, LoadMore } from "./Feedback";
 import { WorkspaceOverview } from "./WorkspaceOverview";
 import { useWorkspaceSelection } from "./selection";
@@ -25,6 +27,25 @@ export function WorkspaceShell({
   const remember = useWorkspaceSelection((state) => state.select);
   const [creating, setCreating] = useState(false);
   const [navigation, setNavigation] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [destination, setDestination] = useState<{ request: string; result: SearchResult }>();
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== "k" ||
+        document.querySelector('[role="dialog"][data-state="open"]') ||
+        (event.target instanceof HTMLElement && event.target.isContentEditable)
+      )
+        return;
+      event.preventDefault();
+      setSearchOpen(true);
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const queryClient = useQueryClient();
   const listing = useCursorPage(["workspaces", filter], (cursor, signal) =>
     api.workspaces({ status: filter, cursor }, signal),
@@ -41,6 +62,7 @@ export function WorkspaceShell({
     remember(id, view);
     setNavigation(false);
     setCreating(false);
+    setDestination(undefined);
   }
 
   function afterCreate(workspace: Workspace) {
@@ -56,6 +78,9 @@ export function WorkspaceShell({
           <PanelLeft />
         </IconButton>
         <span>Agent Trace</span>
+        <IconButton label="Busca global" className="mobile-search" onClick={() => setSearchOpen(true)}>
+          <Search />
+        </IconButton>
       </div>
       {navigation && (
         <button
@@ -75,6 +100,12 @@ export function WorkspaceShell({
             <X />
           </IconButton>
         </div>
+        <button className="action quiet sidebar-search" type="button" onClick={() => setSearchOpen(true)}>
+          <span>
+            <Search /> Busca global
+          </span>
+          <kbd aria-hidden="true">{navigator.platform.startsWith("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
+        </button>
         <nav className="workspace-nav" aria-label="Workspaces">
           <div className="sidebar-heading">
             <span>Workspaces</span>
@@ -150,6 +181,11 @@ export function WorkspaceShell({
             key={selected.data.id}
             workspace={selected.data}
             actorId={actor.id}
+            initial={
+              destination?.result.workspaceId === selected.data.id
+                ? { request: destination.request, view: resultView(destination.result) }
+                : undefined
+            }
             onArchive={(workspace) => show(workspace.id, workspace.archivedAt ? "archived" : "active")}
           />
         ) : selected.error ? (
@@ -177,6 +213,17 @@ export function WorkspaceShell({
           </section>
         )}
       </main>
+      {searchOpen && (
+        <SearchDialog
+          workspaceId={selectedId}
+          onClose={() => setSearchOpen(false)}
+          onOpen={(result) => {
+            show(result.workspaceId, result.workspaceArchived ? "archived" : "active");
+            setDestination({ request: crypto.randomUUID(), result });
+            setSearchOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -35,8 +35,8 @@ export function openDatabase(dataDir: string) {
 
   try {
     sqlite.pragma("foreign_keys = ON");
-    sqlite.function("fold_text", { deterministic: true }, (value: string) =>
-      value
+    sqlite.function("fold_text", { deterministic: true }, (value: string | null) =>
+      (value ?? "")
         .normalize("NFD")
         .replace(/\p{Diacritic}/gu, "")
         .toLowerCase(),

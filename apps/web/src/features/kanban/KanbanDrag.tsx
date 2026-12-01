@@ -389,7 +389,7 @@ function LaneColumn({
       data-dragging={sortable.isDragging}
       data-drop={target?.id === list.id ? target.edge : undefined}
     >
-      <div className="lane-surface" data-board-motion data-flip-id={list.id} data-list-id={list.id}>
+      <div className="lane-surface" data-board-motion data-flip-id={list.id} data-list-id={list.id} tabIndex={-1}>
         <div className="kanban-lane-heading">
           <span className="lane-marker" data-tone={index % 5} aria-hidden="true">
             <Circle />

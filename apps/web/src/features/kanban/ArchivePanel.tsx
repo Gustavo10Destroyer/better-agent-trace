@@ -9,15 +9,17 @@ export function ArchivePanel({
   board,
   lists,
   readOnly,
+  initialTarget,
   onChanged,
 }: {
   workspaceId: string;
   board: KanbanBoard | null;
   lists: KanbanList[];
   readOnly: boolean;
+  initialTarget?: "boards" | "lists" | undefined;
   onChanged: () => unknown;
 }) {
-  const [target, setTarget] = useState("boards");
+  const [target, setTarget] = useState<string>(initialTarget ?? "boards");
   const selectedList = lists.find((list) => list.id === target);
   const scope: KanbanScope =
     board && target === "lists"

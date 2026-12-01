@@ -16,7 +16,7 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { lazy, Suspense, useDeferredValue, useState } from "react";
+import { lazy, Suspense, useDeferredValue, useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { IconButton, Menu, MenuItem, MenuSeparator, Popover } from "../../ui/primitives";
 import { RequestError } from "../workspaces/Feedback";
@@ -56,21 +56,29 @@ export function KanbanView({
   actorId,
   readOnly,
   linkedCard,
+  initialBoardId,
+  initialListId,
+  initialArchive,
+  initialTemplate,
 }: {
   workspaceId: string;
   workspaceName: string;
   actorId: string;
   readOnly: boolean;
   linkedCard?: ReferenceView | undefined;
+  initialBoardId?: string | undefined;
+  initialListId?: string | undefined;
+  initialArchive?: "boards" | "lists" | undefined;
+  initialTemplate?: { id: string; archived: boolean } | undefined;
 }) {
-  const [selection, select] = useState(linkedCard?.boardId);
+  const [selection, select] = useState(linkedCard?.boardId ?? initialBoardId);
   const [editing, setEditing] = useState<KanbanBoard>();
-  const [templates, setTemplates] = useState<TemplateMode>();
+  const [templates, setTemplates] = useState<TemplateMode | undefined>(initialTemplate ? "browse" : undefined);
   const [bulkSelection, setBulkSelection] = useState<Set<string>>();
   const [opened, setOpened] = useState<{ id: string; focusTitle?: boolean } | undefined>(
     linkedCard && { id: linkedCard.id },
   );
-  const [showArchive, setShowArchive] = useState(false);
+  const [showArchive, setShowArchive] = useState(Boolean(initialArchive));
   const [showCursors, setShowCursors] = useState(() => {
     try {
       return localStorage.getItem("agent-trace.agent-cursors") !== "off";
@@ -95,6 +103,41 @@ export function KanbanView({
   const mutation = useMutation({ mutationFn: (execute: () => Promise<KanbanItem>) => execute(), onSettled: refresh });
   const view = snapshot.data && (moving ? optimisticMove(snapshot.data, moving) : snapshot.data);
   const motion = useBoardMotion(view, !showArchive);
+  const activeBoardId = view?.board?.id;
+  useEffect(() => {
+    if (!initialListId || initialArchive || activeBoardId !== initialBoardId || snapshot.isPlaceholderData) return;
+    const list = motion.root.current?.querySelector<HTMLElement>(`[data-list-id="${CSS.escape(initialListId)}"]`);
+    list?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    list?.focus({ preventScroll: true });
+  }, [activeBoardId, initialArchive, initialBoardId, initialListId, motion.root, snapshot.isPlaceholderData]);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        document.querySelector('[role="dialog"][data-state="open"], [role="menu"]') ||
+        (event.target instanceof HTMLElement && event.target.closest("input, textarea, select, [contenteditable]"))
+      )
+        return;
+      if (event.key === "/") {
+        const search = motion.root.current?.querySelector<HTMLInputElement>(".board-search input");
+        if (!search) return;
+        event.preventDefault();
+        search.focus();
+      }
+      if (event.key.toLowerCase() === "n" && !bulkSelection) {
+        const create = motion.root.current?.querySelector<HTMLButtonElement>(".lane-composer .create-inline");
+        if (!create) return;
+        event.preventDefault();
+        create.click();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [bulkSelection, motion.root]);
 
   if (!view)
     return snapshot.isError ? (
@@ -402,6 +445,7 @@ export function KanbanView({
           board={board}
           lists={lists}
           readOnly={frozen}
+          initialTarget={board?.id === initialBoardId ? initialArchive : undefined}
           onChanged={refresh}
         />
       ) : board ? (
@@ -473,6 +517,8 @@ export function KanbanView({
         <TemplatesDialog
           workspaceId={workspaceId}
           current={board ? { board, lists } : undefined}
+          initial={initialTemplate}
+          readOnly={frozen}
           mode={templates}
           onClose={() => setTemplates(undefined)}
           onCreated={(item) => {

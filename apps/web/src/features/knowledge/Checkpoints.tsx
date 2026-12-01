@@ -20,17 +20,19 @@ export function Checkpoints({
   actorId,
   readOnly,
   onArtifacts,
+  initialSelection,
 }: {
   workspaceId: string;
   actorId: string;
   readOnly: boolean;
   onArtifacts: () => void;
+  initialSelection?: string | undefined;
 }) {
   const client = useQueryClient();
   const key = ["knowledge", workspaceId, "checkpoints"];
   const [author, setAuthor] = useState<string>();
   const [sessionId, setSession] = useState<string>();
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initialSelection);
   const [creating, setCreating] = useState(false);
   const filters = { actorId: author, sessionId };
   const list = useSequencePage([...key, "list", filters], (before, signal) =>
