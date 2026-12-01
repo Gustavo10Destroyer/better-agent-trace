@@ -904,4 +904,11 @@ it("turns stale revisions and missing resources into actionable tool errors", as
       cardId: randomUUID(),
     }),
   ).rejects.toMatchObject({ metadata: { status: 404 } });
+  await expect(
+    toolCall(runtime, openCodeSessionId, "card", {
+      action: "details",
+      boardId: board.id,
+      cardId: randomUUID(),
+    }),
+  ).rejects.toThrow(/resource id.*workspace scope.*archived/i);
 });

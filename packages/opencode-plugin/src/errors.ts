@@ -52,6 +52,18 @@ export function describeError(error: unknown, baseUrl: string): ToolFailure {
         ...(code ? { code } : {}),
       });
     }
+    if (api.status === 403) {
+      return toolFailure(`${detail} This action needs a Host credential or another capability.`, {
+        status: api.status,
+        ...(code ? { code } : {}),
+      });
+    }
+    if (api.status === 404) {
+      return toolFailure(
+        `${detail} Check the resource id, the workspace scope and whether the resource was archived.`,
+        { status: api.status, ...(code ? { code } : {}) },
+      );
+    }
     if (api.status === 409) {
       return toolFailure(`${detail} Read the resource again and retry with its current revision.`, {
         status: api.status,
