@@ -1,5 +1,10 @@
 import { and, asc, desc, eq, lt } from "drizzle-orm";
-import { DescriptionError, descriptionMarkdown, publishDescription } from "@agent-trace/editor";
+import {
+  DescriptionError,
+  descriptionMarkdown,
+  publishDescription,
+  replaceDescriptionBlock,
+} from "@agent-trace/editor";
 import { cardDetailsSchema, cardExpansionSchema, cardSchema } from "@agent-trace/contracts";
 import type { Actor, CardAddress, CardCommand, CardProjection, CardProjectionQuery } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
@@ -66,6 +71,7 @@ function writeProfile(
 }
 
 function commandChanges(tx: DbTransaction, cardId: string, command: CardCommand) {
+  if (command.type === "description.block.replace") return { blockIndex: command.index };
   if (command.type === "dates.set") {
     const saved = profile(tx, cardId);
     return {
@@ -85,9 +91,16 @@ function commandChanges(tx: DbTransaction, cardId: string, command: CardCommand)
 function applyCardCommand(tx: DbTransaction, address: CardAddress, actor: Actor, cmd: CardCommand, at: string) {
   const { cardId, boardId } = address;
   switch (cmd.type) {
-    case "description.set": {
+    case "description.set":
+    case "description.block.replace": {
       try {
-        writeProfile(tx, cardId, { description: cmd.value && publishDescription(cmd.value) });
+        if (cmd.type === "description.set") {
+          writeProfile(tx, cardId, { description: cmd.value && publishDescription(cmd.value) });
+        } else {
+          const current = profile(tx, cardId)?.description;
+          if (!current) throw new DescriptionError("This card has no description blocks.");
+          writeProfile(tx, cardId, { description: replaceDescriptionBlock(current, cmd.index, cmd.value) });
+        }
       } catch (error) {
         if (error instanceof DescriptionError) throw new DomainError(422, "DESCRIPTION_UNSUPPORTED", error.message);
         throw error;

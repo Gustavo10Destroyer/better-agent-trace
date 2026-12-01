@@ -1,6 +1,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { maxDescriptionLength } from "@agent-trace/contracts";
 import type { CardCommand } from "@agent-trace/contracts";
 import { expect, it } from "vitest";
 import { AgentTraceClient } from "../../../packages/client/src/index.js";
@@ -106,6 +108,100 @@ it("serves compact projections, explicit expansions and scoped paginated card re
     ).toEqual(
       expect.arrayContaining([expect.objectContaining({ name: "include" }), expect.objectContaining({ name: "view" })]),
     );
+  } finally {
+    await app.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+it("replaces a description block by revision and preserves the rest of the document", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "agent-trace-description-block-"));
+  const app = await createApp({ dataDir, port: 0 });
+  try {
+    const root = await app.listen({ host: "127.0.0.1", port: 0 });
+    const api = new AgentTraceClient(root, readHostToken(dataDir));
+    const { id: workspaceId } = await api.createWorkspace({ name: "Editorial" });
+    const { id: boardId } = await api.createKanbanItem({ workspaceId, kind: "board" }, "Roadmap");
+    const { id: listId } = await api.createKanbanItem({ workspaceId, boardId, kind: "list" }, "Drafts");
+    const card = await api.createKanbanItem({ workspaceId, boardId, listId, kind: "card" }, "Release guide");
+    const address = { workspaceId, boardId, cardId: card.id };
+    const replacement = {
+      type: "description.block.replace",
+      index: 1,
+      value: { format: "markdown", markdown: "| Estado |\n| --- |\n| **Pronto** |" },
+    } satisfies CardCommand;
+
+    await expect(api.changeCard(address, card.revision, replacement)).rejects.toMatchObject({ status: 422 });
+    await api.changeCard(address, card.revision, {
+      type: "description.set",
+      value: {
+        format: "markdown",
+        markdown: "# Publicação\n\n> Rascunho\n\n```typescript\nconst ready = true;\n```",
+      },
+    });
+    const before = await api.card(address, { include: "description" });
+    const revision = before.card.revision;
+    const key = randomUUID();
+    const updated = await api.changeCard(address, revision, replacement, key);
+    expect(updated.revision).toBe(revision + 1);
+    expect(await api.changeCard(address, revision, replacement, key)).toEqual(updated);
+    const after = await api.card(address, { include: "description" });
+    expect(after.description?.document).toMatchObject({
+      content: [{ type: "heading" }, { type: "table" }, { type: "codeBlock" }],
+    });
+    const originalBlocks = before.description?.document.content as unknown[];
+    const updatedBlocks = after.description?.document.content as unknown[];
+    expect([updatedBlocks[0], updatedBlocks[2]]).toEqual([originalBlocks[0], originalBlocks[2]]);
+    expect(after.description?.markdown).toContain("**Pronto**");
+
+    await expect(api.changeCard(address, revision, replacement)).rejects.toMatchObject({ status: 409 });
+    for (const change of [
+      { ...replacement, index: 3 },
+      { ...replacement, value: { format: "markdown", markdown: "First block\n\nSecond block" } },
+      { ...replacement, value: { format: "markdown", markdown: "![Unsafe](data:image/png;base64,AAAA)" } },
+    ] satisfies CardCommand[]) {
+      await expect(api.changeCard(address, updated.revision, change)).rejects.toMatchObject({ status: 422 });
+    }
+    expect(await api.card(address, { include: "description" })).toEqual(after);
+    const history = await api.workspaceHistory(workspaceId, {
+      entityId: card.id,
+      type: "card.description.block.replace",
+    });
+    expect(history.items).toHaveLength(1);
+    expect(await api.workspaceEvent(workspaceId, history.items[0]!.eventId)).toMatchObject({
+      payload: { blockIndex: 1, revision: updated.revision },
+    });
+
+    const withCode = await api.changeCard(address, updated.revision, {
+      ...replacement,
+      index: 2,
+      value: {
+        format: "tiptap",
+        version: 1,
+        document: {
+          type: "doc",
+          content: [
+            { type: "codeBlock", attrs: { language: "python" }, content: [{ type: "text", text: "print(1)" }] },
+          ],
+        },
+      },
+    });
+    expect((await api.card(address, { include: "description" })).description?.markdown).toContain("python\nprint(1)");
+
+    const longDescription = `${"a".repeat(maxDescriptionLength / 2)}\n\n> Rascunho`;
+    const withLongDescription = await api.changeCard(address, withCode.revision, {
+      type: "description.set",
+      value: { format: "markdown", markdown: longDescription },
+    });
+    await expect(
+      api.changeCard(address, withLongDescription.revision, {
+        ...replacement,
+        value: { format: "markdown", markdown: "b".repeat(maxDescriptionLength / 2) },
+      }),
+    ).rejects.toMatchObject({ status: 422, message: "The description is too large." });
+    const unchanged = await api.card(address, { include: "description" });
+    expect(unchanged.card.revision).toBe(withLongDescription.revision);
+    expect(unchanged.description?.markdown === longDescription).toBe(true);
   } finally {
     await app.close();
     rmSync(dataDir, { recursive: true, force: true });

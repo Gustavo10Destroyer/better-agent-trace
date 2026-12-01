@@ -14,6 +14,7 @@ const verbs: Record<string, string> = {
   "card.archived": "arquivou o cartão",
   "card.restored": "restaurou o cartão",
   "card.description.set": "editou a descrição",
+  "card.description.block.replace": "editou um bloco da descrição",
   "card.dates.set": "alterou as datas",
   "card.cover.set": "alterou a capa",
   "card.label.set": "atualizou as etiquetas",

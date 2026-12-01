@@ -246,6 +246,16 @@ test("retains an autosave conflict draft and retries a failed save", async ({ pa
   const { dialog, details, token, reopen } = await openCard(page, "Editor conflict workspace", "Conflict card");
   const headers = { Authorization: `Bearer ${token}` };
   const existing = await (await page.request.get(details, { headers })).json();
+  const initial = await page.request.patch(details, {
+    headers,
+    data: {
+      revision: existing.card.revision,
+      command: { type: "description.set", value: { format: "markdown", markdown: "Descrição original" } },
+    },
+  });
+  expect(initial.ok()).toBeTruthy();
+  const { revision } = await initial.json();
+  await expect(dialog.getByRole("textbox", { name: "Descrição rica" })).toHaveText("Descrição original");
   let simulatedConflict = false;
   await page.route(details, async (route) => {
     if (route.request().method() === "PATCH" && !simulatedConflict) {
@@ -253,8 +263,12 @@ test("retains an autosave conflict draft and retries a failed save", async ({ pa
       const conflict = await page.request.patch(details, {
         headers,
         data: {
-          revision: existing.card.revision,
-          command: { type: "description.set", value: { format: "markdown", markdown: "Versão de outra sessão" } },
+          revision,
+          command: {
+            type: "description.block.replace",
+            index: 0,
+            value: { format: "markdown", markdown: "Versão de outra sessão" },
+          },
         },
       });
       expect(conflict.ok()).toBeTruthy();

@@ -72,6 +72,11 @@ const commentId = { commentId: resourceIdSchema };
 const commentFields = { body: text, mentionIds: z.array(resourceIdSchema) };
 const cardCommand = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("description.set"), value: descriptionInputSchema.nullable() }),
+  z.strictObject({
+    type: z.literal("description.block.replace"),
+    index: z.number().int().nonnegative().describe("Zero-based top-level block position in this card revision."),
+    value: descriptionInputSchema.describe("A Markdown or Tiptap document containing exactly one block."),
+  }),
   z.strictObject({ type: z.literal("dates.set"), startDate: date, dueDate: date }),
   z.strictObject({ type: z.literal("cover.set"), value: coverSchema.nullable() }),
   z.strictObject({ type: z.literal("label.set"), labelId: resourceIdSchema, selected: z.boolean() }),

@@ -203,6 +203,22 @@ export function descriptionText(value: DescriptionDocument) {
   });
 }
 
+export function replaceDescriptionBlock(value: DescriptionDocument, index: number, replacement: DescriptionInput) {
+  const blocks = value.document.content;
+  if (!Array.isArray(blocks) || !Object.hasOwn(blocks, index)) {
+    throw new DescriptionError("No description block exists at that position.");
+  }
+  const next = publishDescription(replacement).document.content;
+  if (!Array.isArray(next) || next.length !== 1) {
+    throw new DescriptionError("A block replacement must contain exactly one top-level block.");
+  }
+  return publishDescription({
+    format: "tiptap",
+    version: value.version,
+    document: { ...value.document, content: blocks.with(index, next[0]!) },
+  });
+}
+
 export function publishDescription(input: DescriptionInput): DescriptionDocument {
   try {
     let node: Node;
