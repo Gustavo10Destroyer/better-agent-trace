@@ -153,6 +153,7 @@ test("previews images, plays and seeks video, and restores an archived attachmen
   await image.getByRole("button", { name: "Ações do anexo pixel.gif" }).click();
   await dialog.getByRole("menuitem", { name: "Usar imagem como capa" }).click();
   await expect(dialog.getByRole("img", { name: "Capa do cartão" })).toBeVisible();
+  await expect(assets.getByRole("button", { name: "Anexar arquivo" })).toBeEnabled();
 
   await input.setInputFiles({
     name: "sample.webm",
