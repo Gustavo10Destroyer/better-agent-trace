@@ -143,6 +143,54 @@ test("creates, filters and revises timeline records and follows workspace refere
   await capture(page, "17-artefato-vinculado.png");
 });
 
+test("drags a card with the cursor and clicks the exact completion control", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const { api, workspaceId, scope, doneId } = await setup(page, baseURL!, "Precisão do cursor");
+  const agent = await api.registerAgent({ name: "Mira" });
+  const client = new AgentTraceClient(baseURL!, agent.token);
+  const session = await client.startSession(workspaceId);
+  const card = await client.createKanbanItem(scope, "Arrastar com precisão", undefined, session.id);
+  const cursor = page.locator(".agent-cursor");
+  const source = page.locator(`.kanban-card[data-flip-id="${card.id}"]`);
+  const done = page.getByRole("region", { name: "Concluído" });
+  await expect(cursor).toHaveAttribute("data-agent", agent.actor.id);
+  await expect(cursor.locator(".agent-cursor-avatar-fallback")).toBeVisible();
+  await expect(source).toBeVisible();
+  await expect(cursor).not.toHaveAttribute("data-agent", /.+/);
+  const sourceBox = (await source.boundingBox())!;
+  const color = await cursor.evaluate((element) => getComputedStyle(element).getPropertyValue("--agent-color").trim());
+  expect(color).toMatch(/^hsl\(/);
+
+  await client.moveKanbanItem(scope, card.id, card.revision, null, doneId, session.id);
+  await expect(cursor).toHaveAttribute("data-phase", "drag");
+  await expect(cursor).toHaveAttribute("data-source-x", /.+/);
+  await expect(page.locator(".agent-cursor-drag")).toBeVisible();
+  await expect(source).toHaveCSS("visibility", "hidden");
+  await expect(done.getByRole("button", { name: "Arrastar com precisão", exact: true })).toHaveCount(0);
+  const origin = await cursor.evaluate((element) => ({
+    x: Number(element.getAttribute("data-source-x")),
+    y: Number(element.getAttribute("data-source-y")),
+  }));
+  expect(Math.abs(origin.x - (sourceBox.x + sourceBox.width / 2))).toBeLessThan(0.06);
+  expect(Math.abs(origin.y - (sourceBox.y + sourceBox.height / 2))).toBeLessThan(0.06);
+
+  await expect(done.getByRole("button", { name: "Arrastar com precisão", exact: true })).toBeVisible();
+  await expect(page.locator(".agent-cursor-drag")).toHaveCount(0);
+  const completion = done.getByRole("button", { name: "Concluir cartão Arrastar com precisão" });
+  const completionBox = (await completion.boundingBox())!;
+  const moved = await client.completeCard({ ...scope, listId: doneId }, card.id, card.revision + 1, true, session.id);
+  expect(moved.completed).toBe(true);
+  await expect(cursor).toHaveAttribute("data-target-x", /.+/);
+  const target = await cursor.evaluate((element) => ({
+    x: Number(element.getAttribute("data-target-x")),
+    y: Number(element.getAttribute("data-target-y")),
+  }));
+  expect(Math.abs(target.x - (completionBox.x + completionBox.width / 2))).toBeLessThan(0.06);
+  expect(Math.abs(target.y - (completionBox.y + completionBox.height / 2))).toBeLessThan(0.06);
+  await expect(cursor).toHaveAttribute("data-phase", "click");
+});
+
 test("shows scoped presence and animates agent events independently of API mutations", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: "dark" });
