@@ -1,5 +1,8 @@
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
-import { agentOptionsSchema, withEnvironmentToken } from "@agent-trace/sdk";
+import { agentOptionsSchema } from "@agent-trace/sdk";
 
 export const codexOptionsSchema = agentOptionsSchema.extend({
   sessionKey: z
@@ -23,6 +26,33 @@ function booleanValue(value: string | undefined): boolean | undefined {
   return !falseValues.has(value.toLowerCase());
 }
 
+/** Default credential file, kept outside the plugin cache and source tree. */
+export function defaultTokenFile(env: NodeJS.ProcessEnv = process.env): string {
+  return join(env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "agent-trace", "codex-token");
+}
+
+function resolveToken(options: CodexOptions, env: NodeJS.ProcessEnv): string | undefined {
+  if (options.token) return options.token;
+  if (env.AGENT_TRACE_TOKEN) return env.AGENT_TRACE_TOKEN;
+
+  const explicit = env.AGENT_TRACE_TOKEN_FILE;
+  const path = explicit ?? defaultTokenFile(env);
+  if (!existsSync(path)) {
+    if (explicit) throw new Error(`Agent Trace token file does not exist: ${path}`);
+    return undefined;
+  }
+
+  let token: string;
+  try {
+    token = readFileSync(path, "utf8").trim();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Could not read Agent Trace token file ${path}: ${message}`, { cause: error });
+  }
+  if (!token) throw new Error(`Agent Trace token file is empty: ${path}`);
+  return token;
+}
+
 /** Reads the Codex plugin configuration from the environment injected by the host. */
 export function parseCodexOptions(env: NodeJS.ProcessEnv = process.env): CodexOptions {
   const parsed = codexOptionsSchema.safeParse({
@@ -40,5 +70,6 @@ export function parseCodexOptions(env: NodeJS.ProcessEnv = process.env): CodexOp
       .join("; ");
     throw new Error(`Invalid Agent Trace Codex options: ${details}`);
   }
-  return withEnvironmentToken(parsed.data);
+  const token = resolveToken(parsed.data, env);
+  return token ? { ...parsed.data, token } : parsed.data;
 }

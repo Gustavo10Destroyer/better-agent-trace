@@ -32,17 +32,18 @@ O manifesto portátil é `plugin.json` + `mcp.json`. O arquivo `.codex-plugin/pl
 
 Defina as variáveis no ambiente em que o Codex é iniciado. O plugin encaminha `AGENT_TRACE_*` e `CODEX_THREAD_ID` ao servidor MCP.
 
-| Variável                      | Padrão                  | Descrição                                                                      |
-| ----------------------------- | ----------------------- | ------------------------------------------------------------------------------ |
-| `AGENT_TRACE_URL`             | `http://127.0.0.1:4310` | Origem da API do Agent Trace.                                                  |
-| `AGENT_TRACE_TOKEN`           | —                       | Credencial do agente ou do Host. Sem ela, as ferramentas falham com instrução. |
-| `AGENT_TRACE_WORKSPACE_ID`    | resolvido pelo vínculo  | Workspace usado quando a chamada não informa `workspaceId`.                    |
-| `AGENT_TRACE_WORKSPACE_PATH`  | raízes Git do turno     | Diretório resolvido pelos vínculos; substitui as raízes enviadas pelo Codex.   |
-| `AGENT_TRACE_AUTO_SESSION`    | `true`                  | Use `false`, `0`, `no` ou `off` para desativar a sessão automática.            |
-| `AGENT_TRACE_SESSION_KEY`     | `threadId` do Codex     | Força uma chave de sessão fixa para todas as chamadas.                         |
-| `AGENT_TRACE_SESSION_STORAGE` | `PLUGIN_DATA/sessions`  | Diretório dos vínculos de sessão; sem `PLUGIN_DATA`, usa o cache do usuário.   |
+| Variável                      | Padrão                              | Descrição                                                                      |
+| ----------------------------- | ----------------------------------- | ------------------------------------------------------------------------------ |
+| `AGENT_TRACE_URL`             | `http://127.0.0.1:4310`             | Origem da API do Agent Trace.                                                  |
+| `AGENT_TRACE_TOKEN`           | —                                   | Credencial do agente ou do Host. Sem ela, as ferramentas falham com instrução. |
+| `AGENT_TRACE_TOKEN_FILE`      | `~/.config/agent-trace/codex-token` | Arquivo com a credencial; usado quando `AGENT_TRACE_TOKEN` não está definida.  |
+| `AGENT_TRACE_WORKSPACE_ID`    | resolvido pelo vínculo              | Workspace usado quando a chamada não informa `workspaceId`.                    |
+| `AGENT_TRACE_WORKSPACE_PATH`  | raízes Git do turno                 | Diretório resolvido pelos vínculos; substitui as raízes enviadas pelo Codex.   |
+| `AGENT_TRACE_AUTO_SESSION`    | `true`                              | Use `false`, `0`, `no` ou `off` para desativar a sessão automática.            |
+| `AGENT_TRACE_SESSION_KEY`     | `threadId` do Codex                 | Força uma chave de sessão fixa para todas as chamadas.                         |
+| `AGENT_TRACE_SESSION_STORAGE` | `PLUGIN_DATA/sessions`              | Diretório dos vínculos de sessão; sem `PLUGIN_DATA`, usa o cache do usuário.   |
 
-`AGENT_TRACE_TOKEN` nunca deve entrar no `plugin.json`, no `mcp.json` ou no controle de versão. O manifesto apenas declara quais variáveis podem ser encaminhadas.
+`AGENT_TRACE_TOKEN` tem precedência sobre `AGENT_TRACE_TOKEN_FILE`. Se nenhum dos dois existir, o plugin tenta o arquivo padrão, que respeita `XDG_CONFIG_HOME`. O arquivo deve ter permissão `600` e nunca deve entrar no `plugin.json`, no `mcp.json` ou no controle de versão. O manifesto apenas declara quais variáveis podem ser encaminhadas.
 
 ### Aprovação de ferramentas
 

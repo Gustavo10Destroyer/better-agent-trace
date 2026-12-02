@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -78,6 +78,27 @@ describe("Codex plugin configuration", () => {
       workspaceId: "0f9c2d9a-62aa-4c4e-9f0b-0e3ce8a2d7f4",
     });
     expect(() => parseCodexOptions({ AGENT_TRACE_URL: "not a URL" })).toThrow(/baseUrl/);
+  });
+
+  it("reads the credential from an explicit or default token file", () => {
+    const explicit = join(directory, "codex-token");
+    writeFileSync(explicit, "at_agent_file\n", { mode: 0o600 });
+    expect(parseCodexOptions({ AGENT_TRACE_TOKEN_FILE: explicit }).token).toBe("at_agent_file");
+
+    const config = join(directory, "config");
+    mkdirSync(join(config, "agent-trace"), { recursive: true });
+    writeFileSync(join(config, "agent-trace", "codex-token"), "at_agent_default\n", { mode: 0o600 });
+    expect(parseCodexOptions({ XDG_CONFIG_HOME: config }).token).toBe("at_agent_default");
+
+    expect(() => parseCodexOptions({ AGENT_TRACE_TOKEN_FILE: join(directory, "missing") })).toThrow(
+      /token file does not exist/,
+    );
+    expect(
+      parseCodexOptions({
+        AGENT_TRACE_TOKEN: "at_agent_environment",
+        AGENT_TRACE_TOKEN_FILE: join(directory, "missing"),
+      }).token,
+    ).toBe("at_agent_environment");
   });
 
   it("extracts the Codex thread and Git workspace from MCP request metadata", () => {
