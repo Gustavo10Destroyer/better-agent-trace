@@ -136,6 +136,35 @@ function frame() {
   return new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 }
 
+function nextFrame() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+function centerOf(bounds: DOMRect): Point {
+  return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+}
+
+function sameBounds(left: DOMRect, right: DOMRect) {
+  return (
+    Math.abs(left.left - right.left) < 0.01 &&
+    Math.abs(left.top - right.top) < 0.01 &&
+    Math.abs(left.width - right.width) < 0.01 &&
+    Math.abs(left.height - right.height) < 0.01
+  );
+}
+
+async function settledBounds(element: HTMLElement) {
+  let bounds = element.getBoundingClientRect();
+  const deadline = performance.now() + 1000;
+  while (performance.now() < deadline) {
+    await nextFrame();
+    const next = element.getBoundingClientRect();
+    if (sameBounds(bounds, next)) return next;
+    bounds = next;
+  }
+  return bounds;
+}
+
 function dropPoint(root: HTMLElement, event: EventEnvelope, source: DOMRect, height: number) {
   const listId = payloadString(event, "parentId");
   const lane = target(root, listId);
@@ -398,8 +427,12 @@ export function AgentCursors({
     async function animateInspect(board: HTMLElement, event: EventEnvelope) {
       const source = target(board, event.entityId);
       const element = source ?? target(board, payloadString(event, "parentId"));
-      if (element) reveal(element);
-      await frame();
+      if (element) {
+        reveal(element);
+        await settledBounds(element);
+      } else {
+        await frame();
+      }
       const point = visibleCenter(element ?? null);
       if (!point) {
         await apply(event);
@@ -419,9 +452,8 @@ export function AgentCursors({
       const card = target(board, event.entityId);
       if (!card) return animateInspect(board, event);
       reveal(card);
-      await frame();
       const control = card.querySelector<HTMLElement>(".card-completion") ?? card;
-      const point = exactPoint(control);
+      const point = centerOf(await settledBounds(control));
       layer!.dataset.targetX = point.x.toFixed(2);
       layer!.dataset.targetY = point.y.toFixed(2);
       setPhase("approach");
@@ -437,9 +469,8 @@ export function AgentCursors({
       const card = target(board, event.entityId);
       if (!card) return animateInspect(board, event);
       reveal(card);
-      await frame();
-      const source = card.getBoundingClientRect();
-      const origin = exactPoint(card);
+      const source = await settledBounds(card);
+      const origin = centerOf(source);
       layer!.dataset.sourceX = origin.x.toFixed(2);
       layer!.dataset.sourceY = origin.y.toFixed(2);
       setPhase("approach");

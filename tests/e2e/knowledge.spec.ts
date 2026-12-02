@@ -158,7 +158,6 @@ test("drags a card with the cursor and clicks the exact completion control", asy
   await expect(cursor.locator(".agent-cursor-avatar-fallback")).toBeVisible();
   await expect(source).toBeVisible();
   await expect(cursor).not.toHaveAttribute("data-agent", /.+/);
-  const sourceBox = (await source.boundingBox())!;
   const color = await cursor.evaluate((element) => getComputedStyle(element).getPropertyValue("--agent-color").trim());
   expect(color).toMatch(/^hsl\(/);
 
@@ -168,27 +167,38 @@ test("drags a card with the cursor and clicks the exact completion control", asy
   await expect(page.locator(".agent-cursor-drag")).toBeVisible();
   await expect(source).toHaveCSS("visibility", "hidden");
   await expect(done.getByRole("button", { name: "Arrastar com precisão", exact: true })).toHaveCount(0);
-  const origin = await cursor.evaluate((element) => ({
-    x: Number(element.getAttribute("data-source-x")),
-    y: Number(element.getAttribute("data-source-y")),
-  }));
-  expect(Math.abs(origin.x - (sourceBox.x + sourceBox.width / 2))).toBeLessThan(0.06);
-  expect(Math.abs(origin.y - (sourceBox.y + sourceBox.height / 2))).toBeLessThan(0.06);
+  const drag = await page.evaluate((cardId) => {
+    const cardElement = document.querySelector(`.kanban-card[data-flip-id="${CSS.escape(cardId)}"]`)!;
+    const cursorElement = document.querySelector(".agent-cursor")!;
+    const box = cardElement.getBoundingClientRect();
+    return {
+      origin: {
+        x: Number(cursorElement.getAttribute("data-source-x")),
+        y: Number(cursorElement.getAttribute("data-source-y")),
+      },
+      center: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    };
+  }, card.id);
+  expect(Math.abs(drag.origin.x - drag.center.x)).toBeLessThan(0.06);
+  expect(Math.abs(drag.origin.y - drag.center.y)).toBeLessThan(0.06);
 
   await expect(done.getByRole("button", { name: "Arrastar com precisão", exact: true })).toBeVisible();
   await expect(page.locator(".agent-cursor-drag")).toHaveCount(0);
   const completion = done.getByRole("button", { name: "Concluir cartão Arrastar com precisão" });
-  const completionBox = (await completion.boundingBox())!;
   const moved = await client.completeCard({ ...scope, listId: doneId }, card.id, card.revision + 1, true, session.id);
   expect(moved.completed).toBe(true);
   await expect(cursor).toHaveAttribute("data-target-x", /.+/);
+  await expect(cursor).toHaveAttribute("data-phase", "click");
   const target = await cursor.evaluate((element) => ({
     x: Number(element.getAttribute("data-target-x")),
     y: Number(element.getAttribute("data-target-y")),
   }));
-  expect(Math.abs(target.x - (completionBox.x + completionBox.width / 2))).toBeLessThan(0.06);
-  expect(Math.abs(target.y - (completionBox.y + completionBox.height / 2))).toBeLessThan(0.06);
-  await expect(cursor).toHaveAttribute("data-phase", "click");
+  const completionCenter = await completion.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  });
+  expect(Math.abs(target.x - completionCenter.x)).toBeLessThan(0.06);
+  expect(Math.abs(target.y - completionCenter.y)).toBeLessThan(0.06);
 });
 
 test("projects a burst of agent mutations before the board syncs", async ({ page, baseURL }) => {
