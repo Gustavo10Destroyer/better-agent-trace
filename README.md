@@ -13,6 +13,8 @@ pnpm dev
 
 A interface de desenvolvimento fica em `http://127.0.0.1:5173`. A variável de ambiente `AGENT_TRACE_WEB_PORT` permite usar outra porta. O Vite encaminha as consultas à API local na porta 4310. A variável `AGENT_TRACE_PORT` altera a porta do Fastify e o destino do proxy.
 
+Antes de iniciar, `pnpm dev` verifica as duas portas. Se outra instância estiver ocupando alguma delas, o comando falha indicando a porta e a variável para trocá-la; pare `pnpm start` antes de rodar o modo de desenvolvimento.
+
 Para executar a versão compilada, faça o build e inicie o servidor. A interface passa a ser servida pelo Fastify em `http://127.0.0.1:4310` por padrão.
 
 ```sh

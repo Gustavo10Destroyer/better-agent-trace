@@ -7,7 +7,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter './apps/**' dev",
+    "dev": "node --conditions=development --import tsx scripts/dev-preflight.ts && pnpm --parallel --filter './apps/**' dev",
     "build": "pnpm -r build",
     "start": "pnpm --filter @agent-trace/server start",
     "typecheck": "tsc --noEmit && pnpm -r typecheck",
