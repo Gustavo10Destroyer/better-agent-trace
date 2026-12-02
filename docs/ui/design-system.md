@@ -29,6 +29,7 @@ Use tokens semânticos para superfícies, texto, bordas, foco e estados. Inspeci
 - **Edição direta.** Use `InlineTitle` para nomes curtos. Enter e perda de foco confirmam a alteração. Escape cancela. Preserve o rascunho se houver falha. Para documentos, use autosave, feedback discreto e escolha explícita em conflitos de descrição.
 - **Documento e propriedades.** Abra o cartão completo no primeiro acionamento. Apresente o texto para leitura com edição na própria superfície. Use um painel lateral de propriedades e um acesso direto em telas estreitas. Coloque anexos e checklists junto da descrição e das conversas no cartão.
 - **Kanban.** Mantenha cabeçalhos e criação rápida visíveis quando uma lista rolar. Revele ações rápidas no hover, na navegação por teclado e em dispositivos de toque. Use o dnd-kit para sensores e alvo de destino, GSAP Flip para elementos visuais internos e o servidor para validar a ordem.
+- **Cursores de agentes.** O ponteiro mostra o avatar do ator e usa uma cor derivada dele. A ponta do SVG é o ponto de clique: mova até o centro exato do cartão ou da checkbox antes de revelar a alteração, arraste um clone do cartão junto do ponteiro e só aplique o snapshot ao soltar. Use GSAP para aproximação, clique, elevação, arraste e acomodação; com movimento reduzido, aplique a atualização imediatamente.
 
 Na revisão, inspecione densidade, leitura em telas estreitas, foco, estados vazios e de erro, contraste e movimento reduzido. Use dados realistas em um ambiente temporário. Consulte a [revisão visual da Fase 3.5](revisao-fase-3.5.md).
 
