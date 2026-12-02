@@ -138,7 +138,7 @@ O pacote `@agent-trace/opencode-plugin` expõe o domínio completo como ferramen
 }
 ```
 
-Use `AGENT_TRACE_TOKEN` no ambiente do OpenCode para a credencial. Consulte o [README do plugin](packages/opencode-plugin/README.md) para instalação, opções, ferramentas, exemplos e tratamento de erros.
+Use `AGENT_TRACE_TOKEN` no ambiente do OpenCode para a credencial. Não carregue o mesmo plugin também por um diretório descoberto automaticamente, como `~/.config/opencode/plugins/`; use a entrada acima ou o diretório, nunca os dois. Consulte o [README do plugin](packages/opencode-plugin/README.md) para instalação, opções, ferramentas, exemplos e tratamento de erros.
 
 ### Rotas do Kanban
 

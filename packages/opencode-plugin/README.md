@@ -37,6 +37,8 @@ pnpm --filter @agent-trace/opencode-plugin build
 
 Prefira manter a credencial fora do arquivo de configuração, usando `AGENT_TRACE_TOKEN` no ambiente do servidor do OpenCode. O plugin também aceita `AGENT_TRACE_URL` para o endereço da API.
 
+Carregue o plugin por um único caminho. A entrada em `plugins` é necessária para passar opções. Se você também copiar ou linkar o diretório para um `plugins/` descoberto automaticamente (por exemplo, `~/.config/opencode/plugins/`), remova a entrada da configuração: o OpenCode encontra esse diretório sozinho e carregaria o mesmo plugin duas vezes.
+
 | Opção           | Padrão                                | Descrição                                                                      |
 | --------------- | ------------------------------------- | ------------------------------------------------------------------------------ |
 | `baseUrl`       | `AGENT_TRACE_URL` ou `127.0.0.1:4310` | Origem da API do Agent Trace.                                                  |
