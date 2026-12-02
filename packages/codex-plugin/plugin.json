@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "agent-trace",
+  "version": "0.1.0",
+  "description": "Agent Trace workspaces, Kanban, cards, timeline, checkpoints, artifacts and automations for Codex.",
+  "author": {
+    "name": "Agent Trace"
+  },
+  "keywords": ["agent-trace", "kanban", "mcp", "codex", "timeline"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Agent Trace",
+        "shortDescription": "Durable workspaces, Kanban and knowledge for coding agents",
+        "longDescription": "Connect Codex to the local Agent Trace server. Inspect workspaces, boards and cards, manage checklists, comments, attachments, dependencies, timeline notes and checkpoints, and read durable events through the same tools used by the OpenCode integration.",
+        "developerName": "Agent Trace",
+        "category": "Developer Tools"
+      }
+    }
+  }
+}

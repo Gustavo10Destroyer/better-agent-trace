@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "agent-trace": {
+      "command": "node",
+      "args": ["./dist/mcp.js"],
+      "cwd": "./",
+      "env_vars": [
+        "AGENT_TRACE_URL",
+        "AGENT_TRACE_TOKEN",
+        "AGENT_TRACE_WORKSPACE_ID",
+        "AGENT_TRACE_WORKSPACE_PATH",
+        "AGENT_TRACE_AUTO_SESSION",
+        "AGENT_TRACE_SESSION_KEY",
+        "AGENT_TRACE_SESSION_STORAGE",
+        "CODEX_THREAD_ID"
+      ]
+    }
+  }
+}

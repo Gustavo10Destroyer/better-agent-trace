@@ -1,0 +1,95 @@
+# @agent-trace/codex-plugin
+
+Plugin do [Codex](https://developers.openai.com/codex) que expõe o domínio do Agent Trace como servidor MCP stdio. As oito ferramentas são as mesmas do plugin do OpenCode e vêm do runtime compartilhado em [`@agent-trace/sdk`](../sdk/README.md); este pacote apenas traduz as chamadas MCP e o metadata de sessão do Codex.
+
+O plugin não tem interface própria. Ele inicia `dist/mcp.js`, conversa com o servidor local do Agent Trace e encerra as sessões abertas quando o Codex desliga o servidor MCP.
+
+## Requisitos
+
+- Node.js 24 e pnpm 10.34.9.
+- Codex 0.150 ou mais recente, com suporte a plugins e ao encaminhamento de variáveis para MCPs stdio.
+- Servidor do Agent Trace em execução, por padrão em `http://127.0.0.1:4310`.
+- Workspace criado e diretório do repositório vinculado, ou `AGENT_TRACE_WORKSPACE_ID`/`AGENT_TRACE_WORKSPACE_PATH`.
+- Credencial de agente (`at_agent_...`) ou do Host (`at_host_...`).
+
+## Instalação
+
+Compile o pacote e registre o marketplace local:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @agent-trace/codex-plugin build
+
+codex plugin marketplace add /caminho/para/better-agent-trace
+codex plugin add agent-trace@agent-trace
+```
+
+O repositório inclui `.agents/plugins/marketplace.json`; execute `codex plugin marketplace add .` na raiz do projeto para usar esse marketplace. Confira com `codex plugin list --available` e `codex plugin list`.
+
+O manifesto portátil é `plugin.json` + `mcp.json`. O arquivo `.codex-plugin/plugin.json` e o `.mcp.json` da raiz existem apenas para o Codex encaminhar as variáveis de ambiente ao processo MCP; os nomes dos servidores nos dois arquivos são iguais.
+
+## Configuração
+
+Defina as variáveis no ambiente em que o Codex é iniciado. O plugin encaminha `AGENT_TRACE_*` e `CODEX_THREAD_ID` ao servidor MCP.
+
+| Variável                      | Padrão                  | Descrição                                                                      |
+| ----------------------------- | ----------------------- | ------------------------------------------------------------------------------ |
+| `AGENT_TRACE_URL`             | `http://127.0.0.1:4310` | Origem da API do Agent Trace.                                                  |
+| `AGENT_TRACE_TOKEN`           | —                       | Credencial do agente ou do Host. Sem ela, as ferramentas falham com instrução. |
+| `AGENT_TRACE_WORKSPACE_ID`    | resolvido pelo vínculo  | Workspace usado quando a chamada não informa `workspaceId`.                    |
+| `AGENT_TRACE_WORKSPACE_PATH`  | raízes Git do turno     | Diretório resolvido pelos vínculos; substitui as raízes enviadas pelo Codex.   |
+| `AGENT_TRACE_AUTO_SESSION`    | `true`                  | Use `false`, `0`, `no` ou `off` para desativar a sessão automática.            |
+| `AGENT_TRACE_SESSION_KEY`     | `threadId` do Codex     | Força uma chave de sessão fixa para todas as chamadas.                         |
+| `AGENT_TRACE_SESSION_STORAGE` | `PLUGIN_DATA/sessions`  | Diretório dos vínculos de sessão; sem `PLUGIN_DATA`, usa o cache do usuário.   |
+
+`AGENT_TRACE_TOKEN` nunca deve entrar no `plugin.json`, no `mcp.json` ou no controle de versão. O manifesto apenas declara quais variáveis podem ser encaminhadas.
+
+### Aprovação de ferramentas
+
+No uso interativo, o Codex pede aprovação para chamadas MCP conforme a política da sessão. Para execuções não interativas, como `codex exec`, aprove as ferramentas do plugin no `~/.codex/config.toml`:
+
+```toml
+[plugins."agent-trace@agent-trace".mcp_servers.agent-trace]
+default_tools_approval_mode = "approve"
+```
+
+Prefira uma lista explícita com `enabled_tools` quando quiser limitar a superfície.
+
+## Sessão e workspace
+
+O Codex envia em cada chamada MCP:
+
+- `_meta.threadId`, usado como chave estável da sessão do Agent Trace;
+- `_meta.sessionId` e `CODEX_THREAD_ID`, usados como fallback;
+- `_meta["x-codex-turn-metadata"].workspaces`, com as raízes Git do turno.
+
+O plugin tenta as raízes na ordem informada e usa a primeira que tiver um workspace vinculado. Com `AGENT_TRACE_WORKSPACE_PATH`, esse caminho tem prioridade. Sem vínculo, a ferramenta devolve uma mensagem com o caminho testado e como corrigir.
+
+Com `autoSession` ativo, a primeira escrita abre uma sessão do Agent Trace e guarda o vínculo em `PLUGIN_DATA/sessions` (ou no cache do usuário). Leituras não abrem sessão. Uma sessão encerrada manualmente por `context session_end` é recriada na próxima escrita. No shutdown do servidor MCP, as sessões abertas são encerradas; falhas de rede nesse momento são ignoradas.
+
+## Ferramentas
+
+O servidor lista as oito ferramentas compartilhadas:
+
+| Ferramenta   | Ações                                                                                                                                                                                                                        |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `context`    | `status`, `resolve`, `session_current`, `session_get`, `session_start`, `session_end`, `session_list`.                                                                                                                       |
+| `workspace`  | `list`, `get`, `create`, `edit`, `archive`, `restore`, `resolve`, `bindings`, `binding_get`, `bind`, `binding_archive`, `binding_restore`.                                                                                   |
+| `board`      | `list`, `get`, `create`, `edit`, `archive`, `restore`, `duplicate`, `snapshot`, `catalog_list`, `catalog_get`, `catalog_create`, `catalog_edit`, `catalog_archive`.                                                          |
+| `list`       | `list`, `get`, `create`, `edit`, `archive`, `restore`, `move`, `duplicate`, `cards`.                                                                                                                                         |
+| `card`       | Ciclo de vida (`create`, `get`, `details`, `projection`, `activity`, `edit`, `archive`, `restore`, `move`, `complete`, `duplicate`, `bulk`, `command`), conteúdo, checklists, comentários, dependências, artefatos e anexos. |
+| `knowledge`  | `note`, `timeline_*`, `checkpoint_*`, `artifact_*`, `search`, `history_cursor`, `history_list`, `history_get`.                                                                                                               |
+| `template`   | `list`, `get`, `save`, `apply`, `archive`, `restore`.                                                                                                                                                                        |
+| `automation` | `list`, `get`, `create`, `edit`, `archive`, `restore`, `runs`.                                                                                                                                                               |
+
+Cada ferramenta recebe uma `action` discriminada. Os schemas Zod são convertidos para JSON Schema no `tools/list`; a validação acontece antes da chamada ao SDK. Consulte o [README do plugin do OpenCode](../opencode-plugin/README.md#ferramentas) para o detalhamento das ações, revisões, anexos e erros, que é compartilhado pelos dois adaptadores.
+
+## Desenvolvimento
+
+```sh
+pnpm --filter @agent-trace/codex-plugin typecheck
+pnpm vitest run packages/codex-plugin/tests/server.test.ts
+pnpm --filter @agent-trace/codex-plugin build
+```
+
+Os testes cobrem opções, extração de `_meta`, storage em arquivo, manifesto portátil e um servidor MCP real via transporte em memória. O build gera `dist/index.js` e empacota `dist/mcp.js` com `esbuild` para que o servidor funcione no cache de plugins do Codex sem depender do workspace.

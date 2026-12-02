@@ -1,0 +1,37 @@
+{
+  "name": "@agent-trace/codex-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Codex plugin and stdio MCP server for Agent Trace workspaces, Kanban, timeline and checkpoints.",
+  "bin": {
+    "agent-trace-mcp": "./dist/mcp.js"
+  },
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "plugin.json",
+    "mcp.json",
+    ".mcp.json",
+    ".codex-plugin",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc && esbuild src/mcp.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/mcp.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-trace/sdk": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
