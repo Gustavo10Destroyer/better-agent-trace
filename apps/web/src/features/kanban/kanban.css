@@ -499,6 +499,37 @@
 .kanban-card[data-completed="true"] .card-completion {
   color: var(--positive);
 }
+.kanban-card[data-completed="true"] {
+  background: color-mix(in srgb, var(--surface) 55%, var(--lane));
+  box-shadow: none;
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast),
+    box-shadow var(--duration-fast);
+}
+.kanban-card[data-completed="true"] .kanban-card-title {
+  color: var(--ink-muted);
+  font-weight: 590;
+}
+.kanban-card[data-completed="true"] .kanban-cover {
+  filter: saturate(0.35);
+  opacity: 0.6;
+}
+.kanban-card[data-completed="true"] .card-labels {
+  filter: saturate(0.4);
+}
+.kanban-card[data-completed="true"] .card-indicators {
+  color: var(--ink-subtle);
+}
+.kanban-card[data-completed="true"]:hover,
+.kanban-card[data-completed="true"]:focus-within {
+  background: var(--surface);
+  box-shadow: var(--elevation-low);
+}
+.kanban-card[data-completed="true"]:hover .kanban-card-title,
+.kanban-card[data-completed="true"]:focus-within .kanban-card-title {
+  color: var(--ink);
+}
 .card-labels {
   display: flex;
   flex-wrap: wrap;
