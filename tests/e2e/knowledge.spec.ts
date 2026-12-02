@@ -191,6 +191,95 @@ test("drags a card with the cursor and clicks the exact completion control", asy
   await expect(cursor).toHaveAttribute("data-phase", "click");
 });
 
+test("projects a burst of agent mutations before the board syncs", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const { api, workspaceId, scope, doneId } = await setup(page, baseURL!, "Rajada do cursor");
+  const agent = await api.registerAgent({ name: "Mira" });
+  const client = new AgentTraceClient(baseURL!, agent.token);
+  const session = await client.startSession(workspaceId);
+  const cursor = page.locator(".agent-cursor");
+  const done = page.getByRole("region", { name: "Concluído" });
+  const todo = page.getByRole("region", { name: "A fazer" });
+  await expect(cursor).not.toHaveAttribute("data-agent", /.+/);
+
+  type BurstSample = {
+    phase: string | null;
+    action: string | null;
+    entity: string | null;
+    source: string | null;
+    lanes: Record<string, string[]>;
+  };
+  await page.evaluate(() => {
+    const samples: BurstSample[] = [];
+    const board = document.querySelector(".kanban-view");
+    const cursor = document.querySelector(".agent-cursor");
+    let last = "";
+    const tick = () => {
+      const lanes: Record<string, string[]> = {};
+      for (const lane of document.querySelectorAll("[data-list-id]")) {
+        lanes[lane.getAttribute("data-list-id")!] = [...lane.querySelectorAll(".kanban-card")].map(
+          (card) => card.getAttribute("data-flip-id") ?? "",
+        );
+      }
+      const sample: BurstSample = {
+        phase: cursor?.getAttribute("data-phase") ?? null,
+        action: cursor?.getAttribute("data-visual-action") ?? null,
+        entity: cursor?.getAttribute("data-visual-entity") ?? null,
+        source: board?.getAttribute("data-agent-drag-source") ?? null,
+        lanes,
+      };
+      const key = JSON.stringify(sample);
+      if (key !== last) {
+        last = key;
+        samples.push(sample);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    (window as unknown as { __burstSamples: BurstSample[] }).__burstSamples = samples;
+  });
+
+  const first = await client.createKanbanItem(scope, "Rajada A", undefined, session.id);
+  const firstMoved = await client.moveKanbanItem(scope, first.id, first.revision, null, doneId, session.id);
+  await client.completeCard({ ...scope, listId: doneId }, first.id, firstMoved.revision, true, session.id);
+  const second = await client.createKanbanItem(scope, "Rajada B", undefined, session.id);
+  const secondMoved = await client.moveKanbanItem(scope, second.id, second.revision, null, doneId, session.id);
+  await client.completeCard({ ...scope, listId: doneId }, second.id, secondMoved.revision, true, session.id);
+
+  await expect(cursor).toHaveAttribute("data-agent", /.+/, { timeout: 10_000 });
+  for (const card of [first, second]) {
+    await expect(page.locator(`.kanban-card[data-flip-id="${card.id}"]`)).toHaveAttribute("data-completed", "true", {
+      timeout: 30_000,
+    });
+  }
+  await expect(cursor).not.toHaveAttribute("data-agent", /.+/, { timeout: 30_000 });
+  const samples = await page.evaluate(() => (window as unknown as { __burstSamples: BurstSample[] }).__burstSamples);
+  expect(samples.length).toBeGreaterThan(0);
+
+  const creations = samples.filter((sample) => sample.action === "card.created" && sample.phase === "approach");
+  expect(creations.length).toBeGreaterThan(0);
+  for (const sample of creations) {
+    expect(Object.values(sample.lanes).flat()).not.toContain(sample.entity);
+  }
+
+  const drags = samples.filter(
+    (sample) =>
+      sample.action === "card.moved" && ["pickup", "drag", "release"].includes(sample.phase ?? "") && sample.source,
+  );
+  expect(drags.length).toBeGreaterThan(0);
+  for (const sample of drags) {
+    expect(sample.lanes[doneId] ?? []).not.toContain(sample.source);
+  }
+
+  expect(samples.filter((sample) => sample.action === "card.completion_changed").length).toBeGreaterThan(0);
+  for (const card of [first, second]) {
+    await expect(done.getByRole("button", { name: card.title, exact: true })).toHaveCount(1);
+    await expect(todo.getByRole("button", { name: card.title, exact: true })).toHaveCount(0);
+  }
+});
+
 test("shows scoped presence and animates agent events independently of API mutations", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: "dark" });
