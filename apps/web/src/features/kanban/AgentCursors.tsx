@@ -1,10 +1,12 @@
-import type { EventActor, EventEnvelope } from "@agent-trace/contracts";
+import type { EventActor, EventEnvelope, KanbanSnapshot } from "@agent-trace/contracts";
+import { useQueryClient } from "@tanstack/react-query";
 import gsap from "gsap";
 import { Bot } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useWorkspaceFeed } from "../workspaces/WorkspaceFeed";
+import { projectKanbanEvent } from "./project-event";
 
 type Point = { x: number; y: number };
 type Gesture = { event: EventEnvelope; actor: EventActor };
@@ -171,7 +173,8 @@ export function AgentCursors({
   root: RefObject<HTMLElement | null>;
   active: boolean;
 }) {
-  const { listeners, refreshKanban } = useWorkspaceFeed();
+  const { workspaceId, listeners, refreshKanban } = useWorkspaceFeed();
+  const queryClient = useQueryClient();
   const cursor = useRef<HTMLDivElement>(null);
   const pulse = useRef<HTMLDivElement>(null);
   const avatar = useRef<HTMLImageElement>(null);
@@ -196,6 +199,7 @@ export function AgentCursors({
     let animation: gsap.core.Timeline | undefined;
     let interruptAnimation: (() => void) | undefined;
     let programmaticScroll = 0;
+    let projectedAny = false;
 
     function play(build: (timeline: gsap.core.Timeline) => void) {
       interruptAnimation?.();
@@ -251,6 +255,7 @@ export function AgentCursors({
     function clearIdentity() {
       delete layer!.dataset.agent;
       delete layer!.dataset.visualAction;
+      delete layer!.dataset.visualEntity;
       delete layer!.dataset.phase;
       delete layer!.dataset.sourceX;
       delete layer!.dataset.sourceY;
@@ -324,11 +329,35 @@ export function AgentCursors({
       });
     }
 
-    async function apply(eventId: string) {
+    function snapshot() {
+      const queries = queryClient.getQueryCache().findAll({
+        queryKey: ["kanban", workspaceId, "snapshot"],
+        type: "active",
+      });
+      for (const query of queries) {
+        const data = query.state.data as KanbanSnapshot | undefined;
+        if (data?.board?.id === boardId) return { query, data };
+      }
+      return undefined;
+    }
+
+    function applyProjection(event: EventEnvelope) {
+      const current = snapshot();
+      if (!current) return "failed" as const;
+      if (event.sequence <= current.data.sequence) return "current" as const;
+      const next = projectKanbanEvent(current.data, event);
+      if (!next) return "failed" as const;
+      queryClient.setQueryData(current.query.queryKey, next);
+      return "applied" as const;
+    }
+
+    async function apply(event: EventEnvelope) {
       try {
-        await refresh.current();
+        const result = applyProjection(event);
+        if (result === "failed") await refresh.current();
+        else if (result === "applied") projectedAny = true;
         await frame();
-        pending.delete(eventId);
+        pending.delete(event.eventId);
       } catch {
         /* Keep it pending so the drain flush retries once the queue empties. */
       }
@@ -373,14 +402,14 @@ export function AgentCursors({
       await frame();
       const point = visibleCenter(element ?? null);
       if (!point) {
-        await apply(event.eventId);
+        await apply(event);
         return true;
       }
       setPhase("approach");
       if (!(await moveTo(point))) return false;
       setPhase("click");
       await click();
-      await apply(event.eventId);
+      await apply(event);
       const current = target(board, event.entityId);
       settleCard(current, event.type === "card.updated" ? "click" : "enter");
       return true;
@@ -399,7 +428,7 @@ export function AgentCursors({
       if (!(await moveTo(point))) return false;
       setPhase("click");
       await click();
-      await apply(event.eventId);
+      await apply(event);
       settleCard(target(board, event.entityId), "click");
       return true;
     }
@@ -463,7 +492,7 @@ export function AgentCursors({
       });
       await click();
       setPhase("drop");
-      await apply(event.eventId);
+      await apply(event);
       const settled = target(board, event.entityId);
       if (settled) {
         settled.style.removeProperty("visibility");
@@ -476,11 +505,17 @@ export function AgentCursors({
       return true;
     }
 
-    function animate(gesture: Gesture) {
+    async function animate(gesture: Gesture) {
       const board = root.current;
-      if (!board) return Promise.resolve(false);
+      if (!board) return false;
+      const current = snapshot();
+      if (!current || current.data.sequence >= gesture.event.sequence) {
+        await apply(gesture.event);
+        return true;
+      }
       showActor(gesture.actor);
       layer!.dataset.visualAction = gesture.event.type;
+      layer!.dataset.visualEntity = gesture.event.entityId;
       if (gesture.event.type === "card.moved") return animateMove(board, gesture.event);
       if (gesture.event.type === "card.completion_changed") return animateCompletion(board, gesture.event);
       return animateInspect(board, gesture.event);
@@ -495,7 +530,8 @@ export function AgentCursors({
           const completed = await animate(gesture);
           if (!completed) break;
         }
-        if (!stopped && !queue.length && pending.size) {
+        if (!stopped && !queue.length && (projectedAny || pending.size)) {
+          projectedAny = false;
           for (const eventId of pending) pending.delete(eventId);
           try {
             await refresh.current();
@@ -541,8 +577,9 @@ export function AgentCursors({
       cancelAnimation();
       clearDrag();
       queue.length = 0;
-      if (pending.size) {
+      if (pending.size || projectedAny) {
         pending.clear();
+        projectedAny = false;
         void refresh.current();
       }
       gsap.set(layer, { autoAlpha: 0 });
@@ -574,8 +611,9 @@ export function AgentCursors({
       stopEverything();
       clearDrag();
       queue.length = 0;
-      if (pending.size) {
+      if (pending.size || projectedAny) {
         pending.clear();
+        projectedAny = false;
         void refresh.current();
       }
       listeners.delete(receive);
@@ -589,10 +627,10 @@ export function AgentCursors({
       gsap.set(layer, { autoAlpha: 0 });
       clearIdentity();
     };
-  }, [active, boardId, listeners, root]);
+  }, [active, boardId, listeners, queryClient, root, workspaceId]);
 
   return createPortal(
-    <div ref={cursor} className="agent-cursor" aria-hidden="true">
+    <div ref={cursor} className="agent-cursor" aria-hidden="true" data-active={active}>
       <div ref={pulse} className="agent-cursor-pulse" />
       <svg className="agent-cursor-arrow" viewBox="0 0 22 22" aria-hidden="true">
         <path d="M0 0L19.4 7.6L11.2 10.6L7.6 19.4Z" />

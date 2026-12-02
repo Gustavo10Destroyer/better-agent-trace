@@ -7,6 +7,7 @@ import { api } from "../../lib/api";
 
 type EventListener = (events: EventEnvelope[]) => readonly string[] | void;
 type Feed = {
+  workspaceId: string;
   connection: WorkspaceConnection;
   agents: EventActor[];
   listeners: Set<EventListener>;
@@ -129,7 +130,9 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
   }, [client, workspaceId]);
 
   return (
-    <WorkspaceFeedContext.Provider value={{ connection, agents, listeners: listeners.current, refreshKanban }}>
+    <WorkspaceFeedContext.Provider
+      value={{ workspaceId, connection, agents, listeners: listeners.current, refreshKanban }}
+    >
       {children}
     </WorkspaceFeedContext.Provider>
   );
