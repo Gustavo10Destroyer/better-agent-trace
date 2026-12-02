@@ -465,7 +465,6 @@ export function KanbanView({
             !checked &&
             !snapshot.isPlaceholderData
           }
-          captureLayout={motion.capture}
         />
       )}
       {editing && (

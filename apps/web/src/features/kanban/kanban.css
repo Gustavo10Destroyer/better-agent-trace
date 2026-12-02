@@ -760,59 +760,100 @@
   background: var(--accent-soft);
 }
 .agent-cursor {
+  --agent-color: var(--accent);
   position: fixed;
-  z-index: 35;
+  z-index: 45;
   top: 0;
   left: 0;
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
-  color: var(--accent);
+  color: var(--agent-color);
+  transform-origin: 0 0;
+  will-change: transform;
 }
-.agent-cursor > svg {
+.agent-cursor-arrow {
   width: 22px;
   height: 22px;
-  fill: var(--accent);
-  stroke: var(--accent-ink);
-  filter: drop-shadow(0 1px 2px var(--backdrop));
+  overflow: visible;
+}
+.agent-cursor-arrow path {
+  fill: var(--agent-color);
+  stroke: var(--surface);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.32));
 }
 .agent-cursor-label {
   display: flex;
   align-items: center;
   gap: 6px;
   position: absolute;
-  top: 19px;
-  left: 17px;
-  max-width: min(170px, 38vw);
+  top: 18px;
+  left: 14px;
+  max-width: min(190px, 40vw);
   width: max-content;
-  padding: 3px 7px;
+  padding: 3px 8px 3px 4px;
   background: var(--floating-surface);
   color: var(--floating-ink);
-  border: 1px solid var(--accent-ring);
-  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--agent-color) 62%, transparent);
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 650;
   box-shadow: var(--elevation-menu);
 }
-.agent-cursor-label span {
+.agent-cursor-label > span:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.agent-cursor-label img {
-  width: 16px;
-  height: 16px;
+.agent-cursor [hidden] {
+  display: none !important;
+}
+.agent-cursor-avatar {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  overflow: hidden;
   border-radius: 50%;
+  background: color-mix(in oklab, var(--agent-color) 18%, var(--surface));
+  color: var(--agent-color);
+  box-shadow: 0 0 0 1.5px var(--agent-color);
+}
+.agent-cursor-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.agent-cursor-avatar-fallback {
+  display: grid;
+  place-items: center;
+}
+.agent-cursor-avatar-fallback svg {
+  width: 13px;
+  height: 13px;
 }
 .agent-cursor-pulse {
   position: absolute;
-  width: 23px;
-  height: 23px;
-  top: -7px;
-  left: -6px;
-  border: 2px solid var(--accent-ring);
+  top: 0;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 2px solid var(--agent-color);
   border-radius: 50%;
   opacity: 0;
+  box-shadow: 0 0 0 5px color-mix(in oklab, var(--agent-color) 18%, transparent);
+}
+.agent-cursor-drag {
+  position: fixed;
+  z-index: 44;
+  pointer-events: none;
+  transform-origin: center;
+  box-shadow: 0 18px 42px rgb(0 0 0 / 0.28);
+  cursor: grabbing;
 }
 
 .template-row {

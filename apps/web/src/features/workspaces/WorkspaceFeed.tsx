@@ -1,12 +1,17 @@
 import type { WorkspaceConnection } from "@agent-trace/client";
 import type { EventActor, EventEnvelope } from "@agent-trace/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "../../lib/api";
 
-type EventListener = (events: EventEnvelope[]) => void;
-type Feed = { connection: WorkspaceConnection; agents: EventActor[]; listeners: Set<EventListener> };
+type EventListener = (events: EventEnvelope[]) => readonly string[] | void;
+type Feed = {
+  connection: WorkspaceConnection;
+  agents: EventActor[];
+  listeners: Set<EventListener>;
+  refreshKanban: () => Promise<void>;
+};
 const WorkspaceFeedContext = createContext<Feed | null>(null);
 
 export function useWorkspaceFeed() {
@@ -20,6 +25,10 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
   const listeners = useRef(new Set<EventListener>());
   const [connection, setConnection] = useState<WorkspaceConnection>("connecting");
   const [agents, setAgents] = useState<EventActor[]>([]);
+  const refreshKanban = useCallback(
+    () => client.invalidateQueries({ queryKey: ["kanban", workspaceId], refetchType: "active" }).then(() => undefined),
+    [client, workspaceId],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,9 +69,16 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
         stop = api.watchWorkspace(workspaceId, {
           after: sequence,
           onEvents: (events) => {
-            if (live) for (const listener of listeners.current) listener(events);
+            const claimed = new Set<string>();
+            if (live)
+              for (const listener of listeners.current) {
+                for (const eventId of listener(events) ?? []) claimed.add(eventId);
+              }
             const keys: string[][] = [];
-            if (events.some(({ type }) => /^(board|list|card|workspace)\./.test(type))) keys.push(kanban);
+            if (
+              events.some(({ eventId, type }) => /^(board|list|card|workspace)\./.test(type) && !claimed.has(eventId))
+            )
+              keys.push(kanban);
             if (
               events.some(({ type }) =>
                 /^(trace|checkpoint|artifact)\.|^(board|list|card)\.(updated|archived|restored|created|moved)$/.test(
@@ -113,7 +129,7 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
   }, [client, workspaceId]);
 
   return (
-    <WorkspaceFeedContext.Provider value={{ connection, agents, listeners: listeners.current }}>
+    <WorkspaceFeedContext.Provider value={{ connection, agents, listeners: listeners.current, refreshKanban }}>
       {children}
     </WorkspaceFeedContext.Provider>
   );

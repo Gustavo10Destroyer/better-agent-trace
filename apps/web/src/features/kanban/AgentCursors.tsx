@@ -1,16 +1,16 @@
 import type { EventActor, EventEnvelope } from "@agent-trace/contracts";
 import gsap from "gsap";
-import { MousePointer2 } from "lucide-react";
+import { Bot } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useWorkspaceFeed } from "../workspaces/WorkspaceFeed";
 
 type Point = { x: number; y: number };
-type Intent = { event: EventEnvelope; actor: EventActor; origin: Point | undefined };
+type Gesture = { event: EventEnvelope; actor: EventActor };
+type Drag = { clone: HTMLElement; original: HTMLElement; cardId: string };
 
-const interval = 500;
-const maxPending = 12;
+const maxPending = 24;
 const actions = new Set([
   "card.created",
   "card.duplicated",
@@ -26,76 +26,198 @@ const actions = new Set([
   "list.restored",
 ]);
 
-function target(root: HTMLElement, id: unknown) {
-  return typeof id === "string" ? root.querySelector<HTMLElement>(`[data-flip-id="${CSS.escape(id)}"]`) : null;
+const avatarColors = new Map<string, Promise<string>>();
+
+function hash(value: string) {
+  let result = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    result ^= value.charCodeAt(index);
+    result = Math.imul(result, 16777619);
+  }
+  return result >>> 0;
 }
 
-function visiblePoint(element: HTMLElement | null): Point | undefined {
-  if (!element) return undefined;
+export function fallbackAgentColor(actor: Pick<EventActor, "id">) {
+  return `hsl(${hash(actor.id) % 360} 68% 55%)`;
+}
+
+function hslColor(red: number, green: number, blue: number) {
+  const r = red / 255;
+  const g = green / 255;
+  const b = blue / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+  if (max === min) return null;
+  const delta = max - min;
+  const saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+  if (saturation < 0.16) return null;
+  let hue: number;
+  if (max === r) hue = ((g - b) / delta + (g < b ? 6 : 0)) / 6;
+  else if (max === g) hue = ((b - r) / delta + 2) / 6;
+  else hue = ((r - g) / delta + 4) / 6;
+  return `hsl(${Math.round(hue * 360)} ${Math.round(Math.min(0.82, Math.max(0.55, saturation)) * 100)}% ${Math.round(Math.min(0.64, Math.max(0.44, lightness)) * 100)}%)`;
+}
+
+function colorFromAvatar(url: string, fallback: string) {
+  const cached = avatarColors.get(url);
+  if (cached) return cached;
+  const color = new Promise<string>((resolve) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.referrerPolicy = "no-referrer";
+    image.decoding = "async";
+    image.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 24;
+        canvas.height = 24;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) return resolve(fallback);
+        context.drawImage(image, 0, 0, 24, 24);
+        const pixels = context.getImageData(0, 0, 24, 24).data;
+        let red = 0;
+        let green = 0;
+        let blue = 0;
+        let count = 0;
+        for (let index = 0; index < pixels.length; index += 4) {
+          if ((pixels[index + 3] ?? 0) < 128) continue;
+          red += pixels[index] ?? 0;
+          green += pixels[index + 1] ?? 0;
+          blue += pixels[index + 2] ?? 0;
+          count += 1;
+        }
+        resolve(count ? (hslColor(red / count, green / count, blue / count) ?? fallback) : fallback);
+      } catch {
+        resolve(fallback);
+      }
+    };
+    image.onerror = () => resolve(fallback);
+    image.src = url;
+  });
+  avatarColors.set(url, color);
+  return color;
+}
+
+function target(root: HTMLElement | null, id: unknown) {
+  return typeof id === "string" && root ? root.querySelector<HTMLElement>(`[data-flip-id="${CSS.escape(id)}"]`) : null;
+}
+
+function payloadString(event: EventEnvelope, key: string) {
+  const value = event.payload[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function exactPoint(element: HTMLElement): Point {
   const bounds = element.getBoundingClientRect();
-  const x = bounds.left + Math.min(bounds.width * 0.5, 120);
-  const y = bounds.top + Math.min(bounds.height * 0.5, 25);
-  if (!bounds.height || x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return undefined;
+  return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+}
+
+function pointInsideViewport(point: Point) {
+  return point.x >= 0 && point.y >= 0 && point.x <= window.innerWidth && point.y <= window.innerHeight;
+}
+
+function visibleCenter(element: HTMLElement | null): Point | undefined {
+  if (!element) return undefined;
+  const point = exactPoint(element);
+  if (!pointInsideViewport(point)) return undefined;
   const clips = [element.closest(".kanban-cards"), element.closest(".kanban-lanes")];
   for (const clip of clips) {
-    const box = clip?.getBoundingClientRect();
-    if (box && (x < box.left || x > box.right || y < box.top || y > box.bottom)) return undefined;
+    const bounds = clip?.getBoundingClientRect();
+    if (bounds && (point.x < bounds.left || point.x > bounds.right || point.y < bounds.top || point.y > bounds.bottom))
+      return undefined;
   }
-  return { x, y };
+  return point;
 }
 
-function pointFor(root: HTMLElement, event: EventEnvelope, before = false) {
-  const item = target(root, event.entityId);
-  if (event.type === "card.completion_changed") {
-    return visiblePoint(item?.querySelector<HTMLElement>(".card-completion") ?? item);
+function frame() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+}
+
+function dropPoint(root: HTMLElement, event: EventEnvelope, source: DOMRect, height: number) {
+  const listId = payloadString(event, "parentId");
+  const lane = target(root, listId);
+  if (!lane) return undefined;
+  const sourceList = target(root, event.entityId)?.closest<HTMLElement>("[data-list-id]")?.dataset.listId;
+  const before = target(root, payloadString(event, "beforeId"));
+  const gap = 7;
+  const sourceElement = target(root, event.entityId);
+  const sourceBounds = sourceElement?.getBoundingClientRect() ?? source;
+
+  if (before && before !== sourceElement) {
+    const bounds = before.getBoundingClientRect();
+    const top =
+      sourceList === listId && sourceBounds.top < bounds.top ? bounds.top - sourceBounds.height - gap : bounds.top;
+    return { x: bounds.left + bounds.width / 2, y: top + height / 2 };
   }
-  if (!before && event.type === "card.moved") {
-    const actualList = item?.closest<HTMLElement>("[data-list-id]")?.dataset.listId;
-    if (actualList !== event.payload.parentId) {
-      return visiblePoint(target(root, event.payload.beforeId)) ?? visiblePoint(target(root, event.payload.parentId));
-    }
-  }
-  return visiblePoint(item) ?? visiblePoint(target(root, event.payload.parentId));
+
+  const cards = [...lane.querySelectorAll<HTMLElement>(".kanban-card")].filter(
+    (card) => card !== sourceElement && card.dataset.flipId !== event.entityId,
+  );
+  const last = cards.map((card) => card.getBoundingClientRect()).sort((left, right) => right.bottom - left.bottom)[0];
+  const container = lane.querySelector<HTMLElement>(".kanban-cards");
+  if (!container) return visibleCenter(lane);
+  const bounds = container.getBoundingClientRect();
+  const top = last ? last.bottom + gap : bounds.top + 3;
+  return { x: bounds.left + bounds.width / 2, y: top + height / 2 };
 }
 
 export function AgentCursors({
   boardId,
   root,
   active,
-  captureLayout,
 }: {
   boardId: string;
   root: RefObject<HTMLElement | null>;
   active: boolean;
-  captureLayout: () => void;
 }) {
-  const { listeners } = useWorkspaceFeed();
+  const { listeners, refreshKanban } = useWorkspaceFeed();
   const cursor = useRef<HTMLDivElement>(null);
-  const label = useRef<HTMLSpanElement>(null);
+  const pulse = useRef<HTMLDivElement>(null);
   const avatar = useRef<HTMLImageElement>(null);
-  const capture = useRef(captureLayout);
+  const avatarFallback = useRef<HTMLSpanElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  const refresh = useRef(refreshKanban);
   useLayoutEffect(() => {
-    capture.current = captureLayout;
-  }, [captureLayout]);
+    refresh.current = refreshKanban;
+  }, [refreshKanban]);
 
   useEffect(() => {
     const layer = cursor.current;
     if (!active || !layer) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const queue: Gesture[] = [];
+    const pending = new Set<string>();
+    let running = false;
+    let stopped = false;
+    let currentPoint: Point | undefined;
+    let currentActor: string | undefined;
+    let drag: Drag | undefined;
     let animation: gsap.core.Timeline | undefined;
-    let lastStart = -Infinity;
-    const queue: Intent[] = [];
+    let interruptAnimation: (() => void) | undefined;
+    let programmaticScroll = 0;
 
-    function clear() {
-      clearTimeout(timer);
-      timer = undefined;
-      animation?.kill();
-      animation = undefined;
-      queue.length = 0;
-      gsap.set(layer, { autoAlpha: 0 });
-      delete layer!.dataset.agent;
-      delete layer!.dataset.visualAction;
+    function play(build: (timeline: gsap.core.Timeline) => void) {
+      interruptAnimation?.();
+      return new Promise<boolean>((resolve) => {
+        if (stopped) return resolve(false);
+        let settled = false;
+        const finish = (value: boolean) => {
+          if (settled) return;
+          settled = true;
+          if (animation === timeline) animation = undefined;
+          if (interruptAnimation === cancel) interruptAnimation = undefined;
+          resolve(value);
+        };
+        const cancel = () => {
+          timeline.kill();
+          finish(false);
+        };
+        const timeline = gsap.timeline({ onComplete: () => finish(true), onInterrupt: () => finish(false) });
+        animation = timeline;
+        interruptAnimation = cancel;
+        build(timeline);
+      });
     }
 
     function allowed() {
@@ -104,68 +226,293 @@ export function AgentCursors({
       );
     }
 
-    function schedule() {
-      if (!queue.length || timer || animation) return;
-      const elapsed = performance.now() - lastStart;
-      timer = setTimeout(
-        () => {
-          timer = undefined;
-          const board = root.current;
-          if (!board || !allowed()) {
-            clear();
-            return;
-          }
-          const intent = queue.shift();
-          if (!intent) return;
-          const { actor, event } = intent;
-          const destination = pointFor(board, event) ?? intent.origin;
-          if (!destination) {
-            schedule();
-            return;
-          }
-          const from = /\.moved$/.test(event.type) ? (intent.origin ?? destination) : destination;
-          const node = cursor.current;
-          if (!node) return;
-          lastStart = performance.now();
-          node.dataset.agent = actor.id;
-          node.dataset.visualAction = event.type;
-          if (label.current) label.current.textContent = actor.name;
-          if (avatar.current) {
-            avatar.current.hidden = !actor.avatar;
-            if (actor.avatar) avatar.current.src = actor.avatar;
-            else avatar.current.removeAttribute("src");
-          }
-          const pulse = node.querySelector(".agent-cursor-pulse");
-          gsap.set(node, { x: Math.max(4, from.x - 24), y: Math.max(4, from.y - 22), autoAlpha: 0 });
-          animation = gsap.timeline({
-            onComplete: () => {
-              animation = undefined;
-              delete node.dataset.agent;
-              delete node.dataset.visualAction;
-              schedule();
-            },
-          });
-          animation.to(node, { x: from.x, y: from.y, autoAlpha: 1, duration: 0.22, ease: "power2.out" });
-          if (from !== destination) {
-            animation.to(node, { x: destination.x, y: destination.y, duration: 0.33, ease: "power2.inOut" });
-          }
-          if (pulse) {
-            animation.fromTo(
-              pulse,
-              { scale: 0.4, opacity: 0.9 },
-              { scale: 1.5, opacity: 0, duration: 0.26, ease: "power2.out" },
-            );
-          }
-          animation.to(node, { autoAlpha: 0, duration: 0.18 }, "+=0.12");
-        },
-        Math.max(45, interval - elapsed),
+    function setPhase(phase: string) {
+      layer!.dataset.phase = phase;
+    }
+
+    function reveal(element: HTMLElement) {
+      programmaticScroll += 1;
+      element.scrollIntoView({ block: "nearest", inline: "nearest" });
+      setTimeout(() => {
+        programmaticScroll = Math.max(0, programmaticScroll - 1);
+      }, 300);
+    }
+
+    function clearDrag() {
+      if (drag) {
+        drag.clone.remove();
+        drag.original.style.removeProperty("visibility");
+        target(root.current, drag.cardId)?.style.removeProperty("visibility");
+        drag = undefined;
+      }
+      if (root.current) delete root.current.dataset.agentDragSource;
+    }
+
+    function clearIdentity() {
+      delete layer!.dataset.agent;
+      delete layer!.dataset.visualAction;
+      delete layer!.dataset.phase;
+      delete layer!.dataset.sourceX;
+      delete layer!.dataset.sourceY;
+      delete layer!.dataset.targetX;
+      delete layer!.dataset.targetY;
+      currentActor = undefined;
+    }
+
+    function conceal() {
+      const point = currentPoint;
+      void play((timeline) => {
+        timeline.to(layer, { autoAlpha: 0, duration: 0.18, ease: "power1.out" });
+      }).then(() => {
+        if (!running && !queue.length) {
+          clearIdentity();
+          currentPoint = point;
+        }
+      });
+    }
+
+    function showActor(actor: EventActor) {
+      layer!.dataset.agent = actor.id;
+      currentActor = actor.id;
+      if (label.current) label.current.textContent = actor.name;
+      const fallback = fallbackAgentColor(actor);
+      layer!.style.setProperty("--agent-color", fallback);
+      if (avatar.current) {
+        avatar.current.hidden = !actor.avatar;
+        avatar.current.onerror = () => {
+          avatar.current!.hidden = true;
+          if (avatarFallback.current) avatarFallback.current.hidden = false;
+        };
+        if (actor.avatar) avatar.current.src = actor.avatar;
+        else avatar.current.removeAttribute("src");
+      }
+      if (avatarFallback.current) avatarFallback.current.hidden = Boolean(actor.avatar);
+      if (actor.avatar) {
+        void colorFromAvatar(actor.avatar, fallback).then((color) => {
+          if (currentActor === actor.id) layer!.style.setProperty("--agent-color", color);
+        });
+      }
+    }
+
+    async function moveTo(point: Point, duration?: number) {
+      const visible = Number(gsap.getProperty(layer, "opacity")) > 0;
+      if (!visible || !currentPoint) {
+        currentPoint = { x: point.x - 28, y: point.y - 20 };
+        gsap.set(layer, { x: currentPoint.x, y: currentPoint.y, autoAlpha: 0, scale: 1, transformOrigin: "0 0" });
+      }
+      const distance = Math.hypot(point.x - currentPoint.x, point.y - currentPoint.y);
+      const time = duration ?? Math.min(0.82, Math.max(0.26, distance / 1500));
+      const done = await play((timeline) => {
+        timeline.to(layer, { x: point.x, y: point.y, autoAlpha: 1, duration: time, ease: "power3.inOut" });
+      });
+      if (done) currentPoint = point;
+      return done;
+    }
+
+    async function click() {
+      const ring = pulse.current;
+      return play((timeline) => {
+        timeline
+          .to(layer, { scale: 0.9, duration: 0.09, ease: "power2.in" }, 0)
+          .fromTo(
+            ring,
+            { scale: 0.25, opacity: 0.85 },
+            { scale: 2.6, opacity: 0, duration: 0.55, ease: "power2.out" },
+            0.04,
+          )
+          .to(layer, { scale: 1, duration: 0.18, ease: "back.out(2.8)" }, 0.1);
+      });
+    }
+
+    async function apply(eventId: string) {
+      try {
+        await refresh.current();
+        await frame();
+        pending.delete(eventId);
+      } catch {
+        /* Keep it pending so the drain flush retries once the queue empties. */
+      }
+    }
+
+    function settleCard(element: HTMLElement | null, mode: "enter" | "click") {
+      if (!element) return;
+      if (mode === "enter") {
+        gsap.fromTo(
+          element,
+          { autoAlpha: 0.35, scale: 0.975, y: -5 },
+          {
+            autoAlpha: 1,
+            scale: 1,
+            y: 0,
+            duration: 0.3,
+            ease: "back.out(1.6)",
+            clearProps: "transform,opacity,visibility",
+          },
+        );
+        return;
+      }
+      const control = element.querySelector<HTMLElement>(".card-completion");
+      if (control)
+        gsap.fromTo(
+          control,
+          { scale: 0.55, rotate: -8 },
+          { scale: 1, rotate: 0, duration: 0.42, ease: "back.out(3)", clearProps: "transform" },
+        );
+      const color = layer!.style.getPropertyValue("--agent-color") || "transparent";
+      gsap.fromTo(
+        element,
+        { boxShadow: `0 0 0 2px ${color}` },
+        { boxShadow: "0 0 0 0 transparent", duration: 0.45, ease: "power2.out", clearProps: "boxShadow" },
       );
     }
 
-    function receive(events: EventEnvelope[]) {
+    async function animateInspect(board: HTMLElement, event: EventEnvelope) {
+      const source = target(board, event.entityId);
+      const element = source ?? target(board, payloadString(event, "parentId"));
+      if (element) reveal(element);
+      await frame();
+      const point = visibleCenter(element ?? null);
+      if (!point) {
+        await apply(event.eventId);
+        return true;
+      }
+      setPhase("approach");
+      if (!(await moveTo(point))) return false;
+      setPhase("click");
+      await click();
+      await apply(event.eventId);
+      const current = target(board, event.entityId);
+      settleCard(current, event.type === "card.updated" ? "click" : "enter");
+      return true;
+    }
+
+    async function animateCompletion(board: HTMLElement, event: EventEnvelope) {
+      const card = target(board, event.entityId);
+      if (!card) return animateInspect(board, event);
+      reveal(card);
+      await frame();
+      const control = card.querySelector<HTMLElement>(".card-completion") ?? card;
+      const point = exactPoint(control);
+      layer!.dataset.targetX = point.x.toFixed(2);
+      layer!.dataset.targetY = point.y.toFixed(2);
+      setPhase("approach");
+      if (!(await moveTo(point))) return false;
+      setPhase("click");
+      await click();
+      await apply(event.eventId);
+      settleCard(target(board, event.entityId), "click");
+      return true;
+    }
+
+    async function animateMove(board: HTMLElement, event: EventEnvelope) {
+      const card = target(board, event.entityId);
+      if (!card) return animateInspect(board, event);
+      reveal(card);
+      await frame();
+      const source = card.getBoundingClientRect();
+      const origin = exactPoint(card);
+      layer!.dataset.sourceX = origin.x.toFixed(2);
+      layer!.dataset.sourceY = origin.y.toFixed(2);
+      setPhase("approach");
+      if (!(await moveTo(origin))) return false;
+      setPhase("click");
+      await click();
+      setPhase("pickup");
+
+      const clone = card.cloneNode(true) as HTMLElement;
+      clone.removeAttribute("data-flip-id");
+      clone.removeAttribute("data-board-motion");
+      clone.removeAttribute("id");
+      for (const element of clone.querySelectorAll<HTMLElement>("[id]")) element.removeAttribute("id");
+      clone.dataset.agentClone = "";
+      clone.classList.add("agent-cursor-drag");
+      clone.setAttribute("aria-hidden", "true");
+      clone.inert = true;
+      Object.assign(clone.style, {
+        left: `${source.left}px`,
+        top: `${source.top}px`,
+        width: `${source.width}px`,
+        height: `${source.height}px`,
+        margin: "0",
+      });
+      document.body.append(clone);
+      card.style.visibility = "hidden";
+      if (root.current) root.current.dataset.agentDragSource = event.entityId;
+      drag = { clone, original: card, cardId: event.entityId };
+      await play((timeline) => {
+        timeline.to(clone, { scale: 1.025, rotate: 0.6, duration: 0.16, ease: "power2.out" });
+      });
+
+      setPhase("drag");
+      const lane = target(board, payloadString(event, "parentId"));
+      if (lane) reveal(lane);
+      await frame();
+      const destination = dropPoint(board, event, source, source.height) ?? origin;
+      const delta = { x: destination.x - origin.x, y: destination.y - origin.y };
+      const distance = Math.hypot(delta.x, delta.y);
+      const time = Math.min(1.05, Math.max(0.36, distance / 1200));
+      const moved = await play((timeline) => {
+        timeline.to(layer, { x: destination.x, y: destination.y, duration: time, ease: "power3.inOut" }, 0);
+        timeline.to(clone, { x: delta.x, y: delta.y, rotate: 0, duration: time, ease: "power3.inOut" }, 0);
+      });
+      if (!moved) return false;
+      currentPoint = destination;
+      setPhase("release");
+      await play((timeline) => {
+        timeline.to(clone, { scale: 0.985, duration: 0.1, ease: "power2.in" });
+      });
+      await click();
+      setPhase("drop");
+      await apply(event.eventId);
+      const settled = target(board, event.entityId);
+      if (settled) {
+        settled.style.removeProperty("visibility");
+        settleCard(settled, "enter");
+      }
+      await play((timeline) => {
+        timeline.to(clone, { opacity: 0, duration: 0.12, ease: "power1.out" });
+      });
+      clearDrag();
+      return true;
+    }
+
+    function animate(gesture: Gesture) {
       const board = root.current;
-      if (!board || !allowed()) return;
-      let moves = false;
+      if (!board) return Promise.resolve(false);
+      showActor(gesture.actor);
+      layer!.dataset.visualAction = gesture.event.type;
+      if (gesture.event.type === "card.moved") return animateMove(board, gesture.event);
+      if (gesture.event.type === "card.completion_changed") return animateCompletion(board, gesture.event);
+      return animateInspect(board, gesture.event);
+    }
+
+    async function drain() {
+      if (running || stopped) return;
+      running = true;
+      try {
+        while (!stopped && queue.length) {
+          const gesture = queue.shift()!;
+          const completed = await animate(gesture);
+          if (!completed) break;
+        }
+        if (!stopped && !queue.length && pending.size) {
+          for (const eventId of pending) pending.delete(eventId);
+          try {
+            await refresh.current();
+          } catch {
+            /* The feed will retry on the next event. */
+          }
+        }
+      } finally {
+        running = false;
+        if (!stopped && queue.length) void drain();
+        else if (!stopped) conceal();
+      }
+    }
+
+    function receive(events: EventEnvelope[]) {
+      if (!allowed()) return;
+      const claimed: string[] = [];
       for (const event of events) {
         if (
           event.actor?.type !== "agent" ||
@@ -174,40 +521,89 @@ export function AgentCursors({
           !actions.has(event.type)
         )
           continue;
-        const origin = pointFor(board, event, true);
-        queue.push({ actor: event.actor, event, origin });
-        if (origin && event.type.endsWith(".moved")) moves = true;
+        claimed.push(event.eventId);
+        pending.add(event.eventId);
+        queue.push({ event, actor: event.actor });
       }
       if (queue.length > maxPending) queue.splice(0, queue.length - maxPending);
-      if (moves) capture.current();
-      schedule();
+      if (claimed.length) void drain();
+      return claimed;
+    }
+
+    function cancelAnimation() {
+      interruptAnimation?.();
+      animation?.kill();
+      animation = undefined;
+      interruptAnimation = undefined;
+    }
+
+    function interrupt() {
+      cancelAnimation();
+      clearDrag();
+      queue.length = 0;
+      if (pending.size) {
+        pending.clear();
+        void refresh.current();
+      }
+      gsap.set(layer, { autoAlpha: 0 });
+      clearIdentity();
+      currentPoint = undefined;
+    }
+
+    function onScroll() {
+      if (!programmaticScroll) interrupt();
+    }
+
+    function onVisibility() {
+      if (document.hidden) interrupt();
+    }
+
+    function stopEverything() {
+      stopped = true;
+      cancelAnimation();
     }
 
     listeners.add(receive);
-    motion.addEventListener("change", clear);
-    document.addEventListener("visibilitychange", clear);
-    window.addEventListener("scroll", clear, { capture: true, passive: true });
-    window.addEventListener("resize", clear);
-    window.addEventListener("pointerdown", clear);
-    window.addEventListener("keydown", clear);
+    motion.addEventListener("change", interrupt);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", interrupt);
+    window.addEventListener("pointerdown", interrupt);
+    window.addEventListener("keydown", interrupt);
     return () => {
+      stopEverything();
+      clearDrag();
+      queue.length = 0;
+      if (pending.size) {
+        pending.clear();
+        void refresh.current();
+      }
       listeners.delete(receive);
-      motion.removeEventListener("change", clear);
-      document.removeEventListener("visibilitychange", clear);
-      window.removeEventListener("scroll", clear, true);
-      window.removeEventListener("resize", clear);
-      window.removeEventListener("pointerdown", clear);
-      window.removeEventListener("keydown", clear);
-      clear();
+      motion.removeEventListener("change", interrupt);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", interrupt);
+      window.removeEventListener("pointerdown", interrupt);
+      window.removeEventListener("keydown", interrupt);
+      gsap.killTweensOf(layer);
+      gsap.set(layer, { autoAlpha: 0 });
+      clearIdentity();
     };
   }, [active, boardId, listeners, root]);
 
   return createPortal(
     <div ref={cursor} className="agent-cursor" aria-hidden="true">
-      <div className="agent-cursor-pulse" />
-      <MousePointer2 />
+      <div ref={pulse} className="agent-cursor-pulse" />
+      <svg className="agent-cursor-arrow" viewBox="0 0 22 22" aria-hidden="true">
+        <path d="M0 0L19.4 7.6L11.2 10.6L7.6 19.4Z" />
+      </svg>
       <div className="agent-cursor-label">
-        <img ref={avatar} hidden alt="" referrerPolicy="no-referrer" />
+        <span className="agent-cursor-avatar">
+          <img ref={avatar} hidden alt="" referrerPolicy="no-referrer" />
+          <span ref={avatarFallback} className="agent-cursor-avatar-fallback">
+            <Bot aria-hidden="true" />
+          </span>
+        </span>
         <span ref={label} />
       </div>
     </div>,
