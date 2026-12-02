@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted for Phase 7.
+Accepted for Phase 7. See [ADR 0015](0015-shared-agent-runtime-and-codex-plugin.md) for the later extraction of the tools and runtime into `@agent-trace/sdk`.
 
 ## Decision
 

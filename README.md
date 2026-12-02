@@ -121,7 +121,7 @@ const cards = await workspace.board(boardId).list(listId).cards.list();
 await workspace.timeline.note("discovery", "API inspecionada", `${cards.items.length} cartões ativos.`);
 ```
 
-O SDK é apenas a biblioteca de domínio; plugins fazem a ponte com as ferramentas dos agentes. `GET /api/v1/capabilities` informa as permissões do ator. Apenas o Host pode excluir recursos definitivamente ou moderar conteúdo de outros autores; agentes podem criar workspaces e arquivar recursos. Consulte o [ADR 0012](docs/adr/0012-automation-sdk.md) e o [README do SDK](packages/sdk/README.md).
+O SDK também expõe o runtime host-neutral, os schemas e as ferramentas compartilhadas pelos plugins; os adaptadores cuidam apenas do metadata e do canal de erro de cada agente. `GET /api/v1/capabilities` informa as permissões do ator. Apenas o Host pode excluir recursos definitivamente ou moderar conteúdo de outros autores; agentes podem criar workspaces e arquivar recursos. Consulte o [ADR 0012](docs/adr/0012-automation-sdk.md), o [ADR 0015](docs/adr/0015-shared-agent-runtime-and-codex-plugin.md) e o [README do SDK](packages/sdk/README.md).
 
 ## Plugin do OpenCode
 
@@ -139,6 +139,18 @@ O pacote `@agent-trace/opencode-plugin` expõe o domínio completo como ferramen
 ```
 
 Use `AGENT_TRACE_TOKEN` no ambiente do OpenCode para a credencial. Não carregue o mesmo plugin também por um diretório descoberto automaticamente, como `~/.config/opencode/plugins/`; use a entrada acima ou o diretório, nunca os dois. Consulte o [README do plugin](packages/opencode-plugin/README.md) para instalação, opções, ferramentas, exemplos e tratamento de erros.
+
+## Plugin do Codex
+
+O pacote `@agent-trace/codex-plugin` expõe as mesmas oito ferramentas como um servidor MCP stdio e usa o formato oficial de plugins do Codex. O Codex envia o `threadId` e as raízes Git do turno em cada chamada; o plugin usa esses dados para escolher a sessão e o workspace, sem configuração manual na maioria dos casos.
+
+```sh
+pnpm --filter @agent-trace/codex-plugin build
+codex plugin marketplace add .
+codex plugin add agent-trace@agent-trace
+```
+
+Defina `AGENT_TRACE_TOKEN` no ambiente do Codex. O manifesto `.mcp.json` encaminha as variáveis `AGENT_TRACE_*` ao processo MCP; o Codex 0.150 ou mais recente é necessário para esse encaminhamento. Para execuções não interativas, configure a aprovação das ferramentas em `~/.codex/config.toml` conforme o [README do plugin](packages/codex-plugin/README.md).
 
 ### Rotas do Kanban
 
