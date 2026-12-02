@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { AgentTrace } from "@agent-trace/sdk";
-import type { RequestOptions, WorkspaceScope } from "@agent-trace/sdk";
+import { AgentTrace } from "../sdk.js";
+import type { RequestOptions, WorkspaceScope } from "../sdk.js";
 import type { Capabilities, Session } from "@agent-trace/contracts";
 import { describeError, toolFailure } from "./errors.js";
-import type { PluginOptions } from "./options.js";
+import type { AgentOptions } from "./options.js";
 
-export interface RuntimeStorage {
+export interface AgentSessionStorage {
   get(key: string): Promise<unknown>;
   set(key: string, value: unknown): Promise<void>;
   remove(key: string): Promise<void>;
@@ -17,7 +17,7 @@ export interface RuntimeStorage {
 }
 
 const sessionBindingSchema = z.object({
-  openCodeSessionId: z.string().min(1),
+  sessionKey: z.string().min(1),
   workspaceId: z.string().min(1),
   sessionId: z.uuidv4(),
   actorId: z.uuidv4(),
@@ -36,6 +36,10 @@ export interface TraceScope {
 
 const workspaceTtlMs = 30_000;
 
+/**
+ * Host-neutral Agent Trace tool runtime. Agent hosts provide a stable session
+ * key, a storage adapter and the directory used for workspace resolution.
+ */
 export class AgentTraceRuntime {
   #sdk: Promise<AgentTrace> | undefined;
   readonly #workspaces = new Map<string, { id: string; expiresAt: number }>();
@@ -43,15 +47,16 @@ export class AgentTraceRuntime {
   readonly #sessionStarts = new Map<string, Promise<string>>();
 
   constructor(
-    readonly options: PluginOptions,
-    readonly storage: RuntimeStorage,
+    readonly options: AgentOptions,
+    readonly storage: AgentSessionStorage,
     readonly locationPath: string,
+    readonly integrationName = "Agent",
   ) {}
 
   async sdk(): Promise<AgentTrace> {
     if (!this.options.token) {
       throw toolFailure(
-        "Agent Trace credential is not configured. Pass a token in the plugin options or set AGENT_TRACE_TOKEN to an agent or host credential.",
+        "Agent Trace credential is not configured. Pass a token in the integration options or set AGENT_TRACE_TOKEN to an agent or host credential.",
       );
     }
     if (!this.#sdk) {
@@ -71,19 +76,19 @@ export class AgentTraceRuntime {
     return (await this.sdk()).ready();
   }
 
-  async read(openCodeSessionId: string, workspaceId?: string): Promise<TraceScope> {
+  async read(sessionKey: string, workspaceId?: string): Promise<TraceScope> {
     const sdk = await this.sdk();
     const resolved = await this.workspace(workspaceId);
-    const binding = await this.#readBinding(openCodeSessionId, resolved);
+    const binding = await this.#readBinding(sessionKey, resolved);
     const sessionId = binding?.sessionId;
     const workspace = sessionId ? sdk.workspace(resolved).session(sessionId) : sdk.workspace(resolved);
     return { sdk, workspaceId: resolved, sessionId, workspace, options: { sessionId } };
   }
 
-  async write(openCodeSessionId: string, workspaceId?: string, explicitSessionId?: string): Promise<TraceScope> {
+  async write(sessionKey: string, workspaceId?: string, explicitSessionId?: string): Promise<TraceScope> {
     const sdk = await this.sdk();
     const resolved = await this.workspace(workspaceId);
-    const sessionId = await this.writeSession(openCodeSessionId, resolved, explicitSessionId);
+    const sessionId = await this.writeSession(sessionKey, resolved, explicitSessionId);
     const workspace = sessionId ? sdk.workspace(resolved).session(sessionId) : sdk.workspace(resolved);
     return { sdk, workspaceId: resolved, sessionId, workspace, options: { sessionId } };
   }
@@ -115,77 +120,73 @@ export class AgentTraceRuntime {
     }
   }
 
-  async writeSession(
-    openCodeSessionId: string,
-    workspaceId: string,
-    explicitSessionId?: string,
-  ): Promise<string | undefined> {
+  async writeSession(sessionKey: string, workspaceId: string, explicitSessionId?: string): Promise<string | undefined> {
     if (explicitSessionId) return explicitSessionId;
     if (!this.options.autoSession) return undefined;
-    return this.#ensureSession(openCodeSessionId, workspaceId);
+    return this.#ensureSession(sessionKey, workspaceId);
   }
 
-  async currentSession(openCodeSessionId: string, workspaceId: string): Promise<SessionBinding | undefined> {
-    return this.#readBinding(openCodeSessionId, workspaceId);
+  async currentSession(sessionKey: string, workspaceId: string): Promise<SessionBinding | undefined> {
+    return this.#readBinding(sessionKey, workspaceId);
   }
 
-  async endSession(openCodeSessionId: string, workspaceId: string, sessionId?: string): Promise<Session> {
+  async endSession(sessionKey: string, workspaceId: string, sessionId?: string): Promise<Session> {
     const sdk = await this.sdk();
-    const binding = await this.#readBinding(openCodeSessionId, workspaceId);
+    const binding = await this.#readBinding(sessionKey, workspaceId);
     const target = sessionId ?? binding?.sessionId;
     if (!target) {
-      throw toolFailure("This OpenCode session has no Agent Trace session to end.", { workspaceId });
+      throw toolFailure(`This ${this.integrationName} session has no Agent Trace session to end.`, { workspaceId });
     }
     const current = await sdk.sessions.get(workspaceId, target);
     const ended = current.endedAt ? current : await sdk.sessions.end(workspaceId, target, current.revision);
-    await this.#clearBinding(openCodeSessionId, workspaceId);
+    await this.#clearBinding(sessionKey, workspaceId);
     return ended;
   }
 
-  /** Ends every Agent Trace session bound to an OpenCode session, ignoring unreachable servers. */
-  async closeSessions(openCodeSessionId: string): Promise<void> {
+  /** Ends every Agent Trace session bound to a host session, ignoring unreachable servers. */
+  async closeSessions(sessionKey: string): Promise<void> {
     const prefix = this.#storagePrefix();
     let cursor: string | undefined;
     do {
       const page = await this.storage.scan({ prefix, ...(cursor ? { after: cursor } : {}), limit: 100 });
       for (const entry of page.entries) {
         const binding = sessionBindingSchema.safeParse(entry.value);
-        if (!binding.success || binding.data.openCodeSessionId !== openCodeSessionId) continue;
+        if (!binding.success || binding.data.sessionKey !== sessionKey) continue;
         try {
-          await this.endSession(openCodeSessionId, binding.data.workspaceId, binding.data.sessionId);
+          await this.endSession(sessionKey, binding.data.workspaceId, binding.data.sessionId);
         } catch {
           await this.storage.remove(entry.key);
-          this.#sessions.delete(this.#key(openCodeSessionId, binding.data.workspaceId));
+          this.#sessions.delete(this.#key(sessionKey, binding.data.workspaceId));
         }
       }
       cursor = page.next;
     } while (cursor);
   }
 
-  async forgetSessions(openCodeSessionId: string, workspaceId?: string): Promise<void> {
+  async forgetSessions(sessionKey: string, workspaceId?: string): Promise<void> {
     const prefix = this.#storagePrefix();
     let cursor: string | undefined;
     do {
       const page = await this.storage.scan({ prefix, ...(cursor ? { after: cursor } : {}), limit: 100 });
       for (const entry of page.entries) {
         const binding = sessionBindingSchema.safeParse(entry.value);
-        if (!binding.success || binding.data.openCodeSessionId !== openCodeSessionId) continue;
+        if (!binding.success || binding.data.sessionKey !== sessionKey) continue;
         if (workspaceId && binding.data.workspaceId !== workspaceId) continue;
         await this.storage.remove(entry.key);
-        this.#sessions.delete(this.#key(openCodeSessionId, binding.data.workspaceId));
+        this.#sessions.delete(this.#key(sessionKey, binding.data.workspaceId));
       }
       cursor = page.next;
     } while (cursor);
   }
 
-  async #ensureSession(openCodeSessionId: string, workspaceId: string): Promise<string> {
-    const key = this.#key(openCodeSessionId, workspaceId);
+  async #ensureSession(sessionKey: string, workspaceId: string): Promise<string> {
+    const key = this.#key(sessionKey, workspaceId);
     const cached = this.#sessions.get(key);
     if (cached) return cached;
     const pending = this.#sessionStarts.get(key);
     if (pending) return pending;
 
-    const start = this.#loadOrStart(openCodeSessionId, workspaceId)
+    const start = this.#loadOrStart(sessionKey, workspaceId)
       .then((session) => {
         this.#sessions.set(key, session.id);
         return session.id;
@@ -195,10 +196,10 @@ export class AgentTraceRuntime {
     return start;
   }
 
-  async #loadOrStart(openCodeSessionId: string, workspaceId: string): Promise<Session> {
+  async #loadOrStart(sessionKey: string, workspaceId: string): Promise<Session> {
     const sdk = await this.sdk();
     const capabilities = await sdk.ready();
-    const stored = await this.#readBinding(openCodeSessionId, workspaceId);
+    const stored = await this.#readBinding(sessionKey, workspaceId);
     if (stored && stored.actorId === capabilities.actor.id) {
       try {
         const existing = await sdk.sessions.get(workspaceId, stored.sessionId);
@@ -210,37 +211,37 @@ export class AgentTraceRuntime {
 
     const created = await sdk.sessions.start(workspaceId);
     const binding: SessionBinding = {
-      openCodeSessionId,
+      sessionKey,
       workspaceId,
       sessionId: created.id,
       actorId: created.actorId,
       startedAt: created.startedAt,
     };
-    await this.storage.set(this.#storageKey(openCodeSessionId, workspaceId), binding);
+    await this.storage.set(this.#storageKey(sessionKey, workspaceId), binding);
     return created;
   }
 
-  async #readBinding(openCodeSessionId: string, workspaceId: string): Promise<SessionBinding | undefined> {
-    const value = await this.storage.get(this.#storageKey(openCodeSessionId, workspaceId));
+  async #readBinding(sessionKey: string, workspaceId: string): Promise<SessionBinding | undefined> {
+    const value = await this.storage.get(this.#storageKey(sessionKey, workspaceId));
     const parsed = sessionBindingSchema.safeParse(value);
     return parsed.success ? parsed.data : undefined;
   }
 
-  async #clearBinding(openCodeSessionId: string, workspaceId: string): Promise<void> {
-    await this.storage.remove(this.#storageKey(openCodeSessionId, workspaceId));
-    this.#sessions.delete(this.#key(openCodeSessionId, workspaceId));
+  async #clearBinding(sessionKey: string, workspaceId: string): Promise<void> {
+    await this.storage.remove(this.#storageKey(sessionKey, workspaceId));
+    this.#sessions.delete(this.#key(sessionKey, workspaceId));
   }
 
-  #key(openCodeSessionId: string, workspaceId: string) {
-    return `${workspaceId}:${openCodeSessionId}`;
+  #key(sessionKey: string, workspaceId: string) {
+    return `${workspaceId}:${sessionKey}`;
   }
 
   #storagePrefix() {
     return "agent-trace/session/";
   }
 
-  #storageKey(openCodeSessionId: string, workspaceId: string) {
-    return `${this.#storagePrefix()}${workspaceId}/${openCodeSessionId}`;
+  #storageKey(sessionKey: string, workspaceId: string) {
+    return `${this.#storagePrefix()}${workspaceId}/${sessionKey}`;
   }
 }
 

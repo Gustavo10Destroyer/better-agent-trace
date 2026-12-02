@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@agent-trace/client": "workspace:*",
-    "@agent-trace/contracts": "workspace:*"
+    "@agent-trace/contracts": "workspace:*",
+    "zod": "4.6.7"
   }
 }

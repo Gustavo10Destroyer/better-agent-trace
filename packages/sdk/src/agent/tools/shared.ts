@@ -1,12 +1,12 @@
 import { isAbsolute, resolve } from "node:path";
 import { z } from "zod";
-import type { CardLocation } from "@agent-trace/sdk";
+import type { CardLocation } from "../../sdk.js";
 import { toolFailure } from "../errors.js";
 import type { AgentTraceRuntime, TraceScope } from "../runtime.js";
 
 export interface ToolCallContext {
   runtime: AgentTraceRuntime;
-  openCodeSessionId: string;
+  sessionKey: string;
   signal: AbortSignal;
   progress: (metadata: Record<string, unknown>) => Promise<void>;
 }
@@ -48,10 +48,7 @@ export const referenceField = z.object({
 });
 export const referencesField = z.array(referenceField).max(50).optional();
 
-export const cardListIdField = z
-  .uuidv4()
-  .optional()
-  .describe("List id. Omit it to let the plugin read the card's current list.");
+export const cardListIdField = z.uuidv4().optional().describe("List id. Omit it to read the card's current list.");
 
 export function page(query: { cursor?: string; limit?: number } = {}) {
   return {

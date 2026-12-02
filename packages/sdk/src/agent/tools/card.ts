@@ -524,7 +524,7 @@ export const cardTool = defineTool({
 async function readCard(input: ReadInput, context: ToolCallContext) {
   const runtime = context.runtime;
   const signal = context.signal;
-  const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+  const scope = await runtime.read(context.sessionKey, input.workspaceId);
   const address: CardAddress = { workspaceId: scope.workspaceId, boardId: input.boardId, cardId: input.cardId };
   const query = resourceQuery(input);
 
@@ -589,7 +589,7 @@ async function readCard(input: ReadInput, context: ToolCallContext) {
 async function writeCard(input: WriteInput, context: ToolCallContext) {
   const runtime = context.runtime;
   const signal = context.signal;
-  const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+  const scope = await runtime.write(context.sessionKey, input.workspaceId);
 
   if (input.action === "bulk") {
     return scope.sdk.cards.bulk(

@@ -127,7 +127,7 @@ export const boardTool = defineTool({
     const signal = context.signal;
 
     if (input.action === "list") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.boards.list(
         {
           ...(input.status ? { status: input.status } : {}),
@@ -139,12 +139,12 @@ export const boardTool = defineTool({
     }
 
     if (input.action === "catalog_list") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.sdk.catalog.list({ workspaceId: scope.workspaceId, boardId: input.boardId }, { signal });
     }
 
     if (input.action === "catalog_get") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       const address = { workspaceId: scope.workspaceId, boardId: input.boardId };
       return input.definitionKind === "field"
         ? scope.sdk.catalog.field(address, input.definitionId, { signal })
@@ -152,16 +152,16 @@ export const boardTool = defineTool({
     }
 
     if (input.action === "snapshot") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.sdk.kanban.snapshot(scope.workspaceId, input.boardId, { signal });
     }
 
     if (input.action === "get") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.board(input.boardId).get({ signal });
     }
 
-    const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+    const scope = await runtime.write(context.sessionKey, input.workspaceId);
 
     if (input.action === "catalog_create") {
       return scope.sdk.catalog.create({ workspaceId: scope.workspaceId, boardId: input.boardId }, input.definition, {

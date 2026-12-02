@@ -1,20 +1,23 @@
 import { Plugin } from "@opencode/plugin";
-import { executeTool } from "./execute.js";
+import { AgentTraceHostRuntime, toolNamespaceDescription, tools } from "@agent-trace/sdk";
+import { toToolFailure } from "./errors.js";
 import { parsePluginOptions } from "./options.js";
-import { AgentTraceRuntime } from "./runtime.js";
-import { tools } from "./tools/index.js";
 
 export default Plugin.define({
   id: "agent-trace",
   async setup(ctx) {
     const options = parsePluginOptions(ctx.options);
-    const runtime = new AgentTraceRuntime(options, ctx.storage, options.workspacePath ?? ctx.location.directory);
+    const host = new AgentTraceHostRuntime({
+      options,
+      storage: ctx.storage,
+      integrationName: "OpenCode",
+      locationPath: options.workspacePath ?? ctx.location.directory,
+    });
 
     const registration = await ctx.tool.transform((editor) => {
       editor.namespace({
         name: options.namespace,
-        description:
-          "Agent Trace workspaces, Kanban, cards, checklists, comments, attachments, timeline, checkpoints, artifacts, templates, automations, search and session history.",
+        description: toolNamespaceDescription,
       });
       for (const tool of tools) {
         editor.add({
@@ -22,18 +25,17 @@ export default Plugin.define({
           description: tool.description,
           input: tool.input,
           options: { namespace: options.namespace, codemode: true },
-          execute: (input, call) =>
-            executeTool(
-              tool,
-              input,
-              {
-                runtime,
-                openCodeSessionId: call.sessionID,
+          execute: async (input, call) => {
+            try {
+              return await host.execute(tool, input, {
+                sessionKey: call.sessionID,
                 signal: call.signal,
                 progress: (metadata) => call.progress(metadata),
-              },
-              options.baseUrl,
-            ),
+              });
+            } catch (error) {
+              throw toToolFailure(error, options.baseUrl);
+            }
+          },
         });
       }
     });
@@ -46,7 +48,7 @@ export default Plugin.define({
             types: ["session.deleted"],
             signal: controller.signal,
           })) {
-            await runtime.closeSessions(event.data.sessionID);
+            await host.closeSession(event.data.sessionID);
           }
         } catch {
           // The subscription ends when the plugin unloads or the server stops.

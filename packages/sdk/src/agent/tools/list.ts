@@ -96,7 +96,7 @@ export const listTool = defineTool({
     const signal = context.signal;
 
     if (input.action === "cards") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace
         .board(input.boardId)
         .list(input.listId)
@@ -111,7 +111,7 @@ export const listTool = defineTool({
     }
 
     if (input.action === "list") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.boards.board(input.boardId).lists.list(
         {
           ...(input.status ? { status: input.status } : {}),
@@ -123,11 +123,11 @@ export const listTool = defineTool({
     }
 
     if (input.action === "get") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.board(input.boardId).list(input.listId).get({ signal });
     }
 
-    const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+    const scope = await runtime.write(context.sessionKey, input.workspaceId);
     const lists = scope.workspace.board(input.boardId).lists;
     if (input.action === "create") {
       return lists.create(input.title, { key: input.idempotencyKey, signal });

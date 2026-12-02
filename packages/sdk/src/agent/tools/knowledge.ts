@@ -172,7 +172,7 @@ export const knowledgeTool = defineTool({
     const signal = context.signal;
 
     if (input.action === "note") {
-      const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.write(context.sessionKey, input.workspaceId);
       return scope.workspace.timeline.create(
         {
           kind: input.kind as TraceKind,
@@ -185,7 +185,7 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "timeline_list") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.timeline.list(
         {
           status: input.status,
@@ -201,12 +201,12 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "timeline_get") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.timeline.get(input.traceId, { signal });
     }
 
     if (input.action === "timeline_edit") {
-      const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.write(context.sessionKey, input.workspaceId);
       return scope.workspace.timeline.edit(
         input.traceId,
         {
@@ -221,22 +221,22 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "timeline_archive") {
-      const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.write(context.sessionKey, input.workspaceId);
       return scope.workspace.timeline.archive(input.traceId, input.revision, { signal });
     }
 
     if (input.action === "timeline_restore") {
-      const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.write(context.sessionKey, input.workspaceId);
       return scope.workspace.timeline.restore(input.traceId, input.revision, { signal });
     }
 
     if (input.action === "timeline_revisions") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.timeline.revisions(input.traceId, input.before, { signal });
     }
 
     if (input.action === "checkpoint_create") {
-      const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.write(context.sessionKey, input.workspaceId);
       return scope.workspace.checkpoints.create(
         {
           objective: input.objective,
@@ -250,7 +250,7 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "checkpoint_list") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.checkpoints.list(
         {
           ...(input.actorId ? { actorId: input.actorId } : {}),
@@ -263,7 +263,7 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "checkpoint_latest") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.checkpoints.latest(
         {
           ...(input.actorId ? { actorId: input.actorId } : {}),
@@ -274,12 +274,12 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "checkpoint_get") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.checkpoints.get(input.checkpointId, { signal });
     }
 
     if (input.action === "artifact_create") {
-      const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.write(context.sessionKey, input.workspaceId);
       return scope.workspace.artifacts.create(
         {
           namespace: input.namespace,
@@ -294,7 +294,7 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "artifact_list") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.artifacts.list(
         {
           ...(input.namespace ? { namespace: input.namespace } : {}),
@@ -307,12 +307,12 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "artifact_get") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.artifacts.get(input.artifactId, { signal });
     }
 
     if (input.action === "artifact_references") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.artifacts.references(
         {
           kind: input.kind,
@@ -325,7 +325,7 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "search") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       return scope.workspace.search.run(
         {
           q: input.q,
@@ -340,7 +340,7 @@ export const knowledgeTool = defineTool({
       );
     }
 
-    const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+    const scope = await runtime.read(context.sessionKey, input.workspaceId);
     if (input.action === "history_cursor") return scope.workspace.history.cursor({ signal });
     if (input.action === "history_get") return scope.workspace.history.get(input.eventId, { signal });
     return scope.workspace.history.list(

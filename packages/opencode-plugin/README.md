@@ -159,7 +159,8 @@ O plugin não expõe exclusão definitiva: arquive recursos. As ações disponí
 ```sh
 pnpm --filter @agent-trace/opencode-plugin typecheck
 pnpm vitest run packages/opencode-plugin/tests/plugin.test.ts
+pnpm vitest run packages/sdk/tests/agent.test.ts
 pnpm --filter @agent-trace/opencode-plugin build
 ```
 
-Os testes de integração sobem um servidor real com `createApp`, registram um agente, vinculam o diretório e exercitam as ferramentas pelo mesmo caminho de execução do plugin.
+O teste do adaptador verifica as opções e o registro das oito ferramentas no namespace. O teste de integração do SDK sobe um servidor real com `createApp`, registra um agente, vincula o diretório e exercita as ferramentas pelo mesmo runtime compartilhado usado pelos plugins.

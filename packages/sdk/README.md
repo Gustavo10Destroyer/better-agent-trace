@@ -2,7 +2,7 @@
 
 Biblioteca tipada para agentes e automações operarem um servidor local do Agent Trace. O SDK cobre leitura e escrita de todo o domínio: workspaces, vínculos, sessões, Kanban, detalhes de cartão, catálogo, timeline, checkpoints, artefatos, templates, automações, busca, histórico e eventos.
 
-O SDK não é uma CLI nem um servidor de ferramentas. Plugins traduzem as ferramentas de cada agente para estas chamadas.
+O SDK não é uma CLI nem um servidor de ferramentas. Ele também expõe o runtime host-neutral, os schemas e as oito ferramentas usadas pelos plugins; cada adaptador traduz apenas o metadata e o canal de erro do seu agente.
 
 ## Conexão
 
@@ -89,26 +89,36 @@ for await (const frame of workspace.watch({
 
 O iterador entrega eventos duráveis e, com `presence: true`, a presença de agentes. Use a sequência do snapshot ou do cursor como ponto de partida para não perder eventos.
 
-## Plugins
+## Ferramentas e runtime para agentes
 
-Um plugin pode expor somente as ferramentas que fizerem sentido para o agente, mantendo o SDK como camada de domínio:
+O SDK exporta `tools`, `executeTool`, `AgentTraceHostRuntime`, `AgentTraceRuntime`, `agentOptionsSchema`, `agentInstructions` e os erros de domínio. O host runtime resolve o workspace, abre e reutiliza sessões, executa as ferramentas e encerra as sessões quando o adaptador pede:
 
 ```ts
-import { AgentTrace } from "@agent-trace/sdk";
+import { AgentTraceHostRuntime, tools } from "@agent-trace/sdk";
 
-export function createAgentTools(sdk: AgentTrace) {
-  return {
-    async create_card(input: { listId: string; boardId: string; workspaceId: string; title: string }) {
-      const created = await sdk
-        .workspace(input.workspaceId)
-        .board(input.boardId)
-        .list(input.listId)
-        .cards.create(input.title);
-      return { id: created.id, revision: created.revision };
-    },
-  };
-}
+const host = new AgentTraceHostRuntime({
+  options: { baseUrl: "http://127.0.0.1:4310", token: process.env.AGENT_TRACE_TOKEN, autoSession: true },
+  storage, // get, set, remove and scan, fornecido pelo agente
+  integrationName: "MeuAgente",
+  locationPath: process.cwd(),
+});
+
+const context = tools.find((tool) => tool.name === "context")!;
+const result = await host.execute(
+  context,
+  { action: "status" },
+  {
+    sessionKey: "sessao-estavel-do-agente",
+    workspacePaths: [process.cwd()],
+    signal: new AbortController().signal,
+  },
+);
+console.log(JSON.parse(result.content));
 ```
+
+`AgentTraceHostRuntime` tenta os caminhos informados até encontrar um workspace vinculado e mantém um `AgentTraceRuntime` por diretório. Cada runtime guarda o vínculo da sessão no storage do host, então o adaptador não precisa reimplementar resolução de workspace, sessão automática ou revisões. Use `closeSession(sessionKey)` quando o agente informar que a sessão terminou e `close()` no shutdown para encerrar todas as sessões observadas.
+
+As ferramentas usam uma `action` discriminada e validam a entrada com Zod antes de chamar o SDK. Adaptadores podem listar todas as ferramentas ou filtrar as que fizerem sentido para o agente.
 
 ## Permissões
 

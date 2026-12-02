@@ -83,7 +83,7 @@ export const automationTool = defineTool({
     const signal = context.signal;
 
     if (input.action === "list" || input.action === "get" || input.action === "runs") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       const address = { workspaceId: scope.workspaceId, boardId: input.boardId };
       if (input.action === "get") return scope.sdk.automations.get(address, input.automationId, { signal });
       if (input.action === "list") {
@@ -106,7 +106,7 @@ export const automationTool = defineTool({
       );
     }
 
-    const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+    const scope = await runtime.write(context.sessionKey, input.workspaceId);
     const address = { workspaceId: scope.workspaceId, boardId: input.boardId };
 
     switch (input.action) {

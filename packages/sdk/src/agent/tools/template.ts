@@ -77,7 +77,7 @@ export const templateTool = defineTool({
     const signal = context.signal;
 
     if (input.action === "list" || input.action === "get") {
-      const scope = await runtime.read(context.openCodeSessionId, input.workspaceId);
+      const scope = await runtime.read(context.sessionKey, input.workspaceId);
       if (input.action === "get") return scope.workspace.templates.get(input.templateId, { signal });
       return scope.workspace.templates.list(
         {
@@ -90,7 +90,7 @@ export const templateTool = defineTool({
       );
     }
 
-    const scope = await runtime.write(context.openCodeSessionId, input.workspaceId);
+    const scope = await runtime.write(context.sessionKey, input.workspaceId);
 
     switch (input.action) {
       case "save":

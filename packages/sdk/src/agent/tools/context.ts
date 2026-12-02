@@ -8,7 +8,7 @@ const input = z.discriminatedUnion("action", [
   }),
   z.strictObject({
     action: z.literal("resolve"),
-    path: z.string().min(1).optional().describe("Directory to resolve. Defaults to the OpenCode project directory."),
+    path: z.string().min(1).optional().describe("Directory to resolve. Defaults to the project directory."),
   }),
   z.strictObject({
     action: z.literal("session_current"),
@@ -27,10 +27,7 @@ const input = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("session_end"),
     workspaceId: workspaceField,
-    sessionId: z
-      .uuidv4()
-      .optional()
-      .describe("Session to end. Defaults to the session bound to this OpenCode session."),
+    sessionId: z.uuidv4().optional().describe("Session to end. Defaults to the session bound to this agent session."),
   }),
   z.strictObject({
     action: z.literal("session_list"),
@@ -48,7 +45,7 @@ export const contextTool = defineTool({
   description: [
     "Agent Trace connection, workspace and session context.",
     "status: actor, capabilities, resolved workspace and bound session. resolve: map a directory to a workspace binding.",
-    "session_current/session_get/session_start/session_end/session_list manage Agent Trace sessions for this OpenCode session.",
+    "session_current/session_get/session_start/session_end/session_list manage Agent Trace sessions for this agent session.",
   ].join(" "),
   input,
   async run(input, context) {
@@ -76,7 +73,7 @@ export const contextTool = defineTool({
 
     if (input.action === "session_current") {
       const workspaceId = await runtime.workspace(input.workspaceId);
-      const binding = await runtime.currentSession(context.openCodeSessionId, workspaceId);
+      const binding = await runtime.currentSession(context.sessionKey, workspaceId);
       if (!binding) return null;
       return { binding, session: await sdk.sessions.get(workspaceId, binding.sessionId, { signal: context.signal }) };
     }
@@ -89,7 +86,7 @@ export const contextTool = defineTool({
 
     if (input.action === "session_start") {
       const workspaceId = await runtime.workspace(input.workspaceId);
-      const sessionId = await runtime.writeSession(context.openCodeSessionId, workspaceId, input.sessionId);
+      const sessionId = await runtime.writeSession(context.sessionKey, workspaceId, input.sessionId);
       if (!sessionId) {
         throw new Error(
           "Automatic Agent Trace sessions are disabled. Enable autoSession or pass an existing sessionId.",
@@ -100,7 +97,7 @@ export const contextTool = defineTool({
 
     if (input.action === "session_end") {
       const workspaceId = await runtime.workspace(input.workspaceId);
-      return runtime.endSession(context.openCodeSessionId, workspaceId, input.sessionId);
+      return runtime.endSession(context.sessionKey, workspaceId, input.sessionId);
     }
 
     const capabilities = await sdk.ready();
@@ -120,10 +117,14 @@ export const contextTool = defineTool({
     }
 
     const workspaceId = typeof workspace.id === "string" ? workspace.id : undefined;
-    const binding = workspaceId ? await runtime.currentSession(context.openCodeSessionId, workspaceId) : undefined;
+    const binding = workspaceId ? await runtime.currentSession(context.sessionKey, workspaceId) : undefined;
     return {
       connection: { baseUrl: runtime.options.baseUrl, autoSession: runtime.options.autoSession },
-      opencode: { sessionId: context.openCodeSessionId, directory: runtime.locationPath },
+      integration: {
+        name: runtime.integrationName,
+        sessionKey: context.sessionKey,
+        directory: runtime.locationPath,
+      },
       actor: capabilities.actor,
       permissions: capabilities.permissions,
       workspace,

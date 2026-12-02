@@ -41,7 +41,7 @@ const input = z.discriminatedUnion("action", [
   }),
   z.strictObject({
     action: z.literal("resolve"),
-    path: z.string().min(1).optional().describe("Directory to resolve. Defaults to the OpenCode project directory."),
+    path: z.string().min(1).optional().describe("Directory to resolve. Defaults to the project directory."),
   }),
   z.strictObject({
     action: z.literal("bindings"),
