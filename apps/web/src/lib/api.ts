@@ -5,6 +5,10 @@ export const api = new AgentTraceClient();
 
 const messages: Readonly<Record<string, string>> = {
   UNAUTHORIZED: "Confira a credencial local e tente novamente.",
+  HOST_NOT_ALLOWED: "Use o endereço local configurado para abrir esta instância.",
+  ORIGIN_NOT_ALLOWED:
+    "Esta página não pode alterar esta instância. Abra a interface servida pela mesma instância do Agent Trace.",
+  ORIGIN_REQUIRED: "Abra a interface local do Agent Trace para fazer alterações.",
   WORKSPACE_NOT_BOUND: "Nenhum workspace está associado a esse diretório.",
   WORKSPACE_NOT_FOUND: "Este workspace não está disponível.",
   WORKSPACE_ARCHIVED: "Restaure o workspace antes de fazer alterações.",
