@@ -19,6 +19,7 @@ import {
 import { z } from "zod";
 import type { Sessions } from "../modules/sessions.js";
 import type { Workspaces } from "../modules/workspaces.js";
+import { DomainError } from "../modules/errors.js";
 import type { LocalAccess, LocalApp } from "./local-access.js";
 
 const workspaceParams = z.object({ workspaceId: resourceIdSchema });
@@ -41,8 +42,7 @@ export function registerWorkspaceRoutes(
       },
     },
     async (req) => {
-      auth(req);
-      return workspaces.list(req.query);
+      return workspaces.list(req.query, auth(req));
     },
   );
 
@@ -56,7 +56,10 @@ export function registerWorkspaceRoutes(
       },
     },
     async (req, reply) => {
-      const workspace = workspaces.create(auth(req).id, req.body, req.headers["idempotency-key"]);
+      const actor = auth(req);
+      if (actor.limitedToWorkspaces)
+        throw new DomainError(403, "WORKSPACE_CREATE_FORBIDDEN", "Ask the host to create the workspace.");
+      const workspace = workspaces.create(actor.id, req.body, req.headers["idempotency-key"]);
       return reply.code(201).send(workspace);
     },
   );
@@ -67,8 +70,7 @@ export function registerWorkspaceRoutes(
       schema: { body: directoryInputSchema, response: { 200: resolvedWorkspaceSchema, default: apiErrorSchema } },
     },
     async (req) => {
-      auth(req);
-      return workspaces.resolve(req.body.path);
+      return workspaces.resolve(req.body.path, auth(req));
     },
   );
 
@@ -78,8 +80,7 @@ export function registerWorkspaceRoutes(
       schema: { params: workspaceParams, response: { 200: workspaceSchema, default: apiErrorSchema } },
     },
     async (req) => {
-      auth(req);
-      return workspaces.get(req.params.workspaceId);
+      return workspaces.get(req.params.workspaceId, auth(req));
     },
   );
 

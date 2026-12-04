@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export * from "./common.js";
 export * from "./actors.js";
+export * from "./participants.js";
 export * from "./workspaces.js";
 export * from "./sessions.js";
 export * from "./kanban.js";

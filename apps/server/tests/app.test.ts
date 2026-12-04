@@ -30,7 +30,12 @@ function send(options: InjectOptions) {
 }
 
 async function registerAgent() {
-  const response = await send({ method: "POST", url: "/api/v1/actors", payload: { name: "Builder" } });
+  const response = await send({
+    method: "POST",
+    url: "/api/v1/actors",
+    payload: { name: "Builder" },
+    headers: { authorization: `Bearer ${readHostToken(dataDir)}` },
+  });
   expect(response.statusCode).toBe(201);
   return agentRegistrationSchema.parse(response.json());
 }

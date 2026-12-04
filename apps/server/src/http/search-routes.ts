@@ -7,8 +7,7 @@ export function registerSearchRoutes(app: LocalApp, search: Search, { auth }: Lo
     "/api/v1/search",
     { schema: { querystring: searchQuerySchema, response: { 200: searchPageSchema, default: apiErrorSchema } } },
     async (request) => {
-      auth(request);
-      return search.run(request.query);
+      return search.run(request.query, auth(request));
     },
   );
 }

@@ -1,11 +1,14 @@
 import { resourceIdSchema, workspaceSubscriptionSchema } from "@agent-trace/contracts";
 import type { EventActor, WorkspaceStreamMessage } from "@agent-trace/contracts";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import type { LocalAccess, LocalApp } from "../http/local-access.js";
 import type { AgentTraceDb } from "../infra/database.js";
+import { actors } from "../infra/schema.js";
 import { DomainError } from "../modules/errors.js";
 import { eventsAfter, latestSequence } from "../modules/events.js";
 import { getWorkspace } from "../modules/workspaces.js";
+import { requireWorkspaceAccess } from "../modules/workspace-access.js";
 
 const batchSize = 128;
 const maxBatchesPerPublish = 16;
@@ -76,7 +79,12 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
           const subscription = workspaceSubscriptionSchema.safeParse(JSON.parse(raw.toString()));
           if (!subscription.success) throw new SyntaxError("Invalid subscription");
           const { token, after, presence } = subscription.data;
-          const { id, type, name, avatar } = access.authSocket(request, token);
+          function authenticate() {
+            const current = access.authSocket(request, token);
+            requireWorkspaceAccess(db, current, workspaceId);
+            return current;
+          }
+          const { id, type, name, avatar } = authenticate();
           getWorkspace(db, workspaceId);
           let sequence = after;
           let ready = false;
@@ -87,6 +95,8 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
           }
 
           const workspacePeers = peers.get(workspaceId) ?? new Set<Peer>();
+          if (type === "agent")
+            db.update(actors).set({ lastConnectedAt: new Date().toISOString() }).where(eq(actors.id, id)).run();
           peers.set(workspaceId, workspacePeers);
           peer = {
             actor: { id, type, name, avatar },
@@ -103,6 +113,7 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
           function publish() {
             if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 256 * 1024) return;
             try {
+              authenticate();
               flushPresence();
               const deadline = Date.now() + publishBudgetMs;
               let caughtUp = false;
@@ -131,8 +142,9 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
                 ready = true;
                 send({ type: "ready", sequence });
               }
-            } catch {
-              socket.close(1011, "Event stream unavailable");
+            } catch (error) {
+              if (error instanceof DomainError) socket.close(error.status === 404 ? 4404 : 4401, "Access unavailable");
+              else socket.close(1011, "Event stream unavailable");
             }
           }
 
@@ -144,7 +156,7 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
             }
             if (socket.readyState !== socket.OPEN) return;
             try {
-              const current = access.authSocket(request, token);
+              const current = authenticate();
               if (peer && (current.name !== peer.actor.name || current.avatar !== peer.actor.avatar)) {
                 peer.actor = { id: current.id, type: current.type, name: current.name, avatar: current.avatar };
                 publishPresence(workspacePeers);

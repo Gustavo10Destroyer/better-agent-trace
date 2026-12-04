@@ -19,7 +19,7 @@ export const workspaceSummarySchema = z.object({
   updatedAt: utcTimestampSchema,
   archivedAt: utcTimestampSchema.nullable(),
 });
-export const workspaceSchema = workspaceSummarySchema.extend({ description });
+export const workspaceSchema = workspaceSummarySchema.extend({ description, canWrite: z.boolean().optional() });
 export const workspacePageQuerySchema = pageQuerySchema.extend({
   status: z.enum(["active", "archived"]).default("active"),
 });

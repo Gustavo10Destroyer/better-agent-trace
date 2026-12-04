@@ -17,6 +17,7 @@ import { registerCardResourceRoutes } from "./http/card-resource-routes.js";
 import { registerKnowledgeRoutes } from "./http/knowledge-routes.js";
 import { registerKanbanRoutes } from "./http/kanban-routes.js";
 import { protectLocalAccess } from "./http/local-access.js";
+import { registerParticipantRoutes } from "./http/participant-routes.js";
 import { registerSearchRoutes } from "./http/search-routes.js";
 import { registerTemplateRoutes } from "./http/template-routes.js";
 import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
@@ -35,6 +36,7 @@ import { KnowledgeReferences } from "./modules/knowledge-references.js";
 import { Kanban } from "./modules/kanban.js";
 import { Search } from "./modules/search.js";
 import { Sessions } from "./modules/sessions.js";
+import { Participants } from "./modules/participants.js";
 import { Templates } from "./modules/templates.js";
 import { Workspaces } from "./modules/workspaces.js";
 
@@ -75,7 +77,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
         headerPairs: 32,
       },
     });
-    const access = protectLocalAccess(app, actors, port, devWebPort);
+    const access = protectLocalAccess(app, actors, store.db, port, devWebPort);
 
     await app.register(swagger, {
       openapi: {
@@ -130,6 +132,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
     app.get("/api/v1/openapi.json", { schema: { hide: true } }, async () => app.swagger());
 
     registerActorRoutes(app, actors, access);
+    registerParticipantRoutes(app, new Participants(store.db), access);
     registerWorkspaceRoutes(app, new Workspaces(store.db), new Sessions(store.db), access);
 
     const kanban = new Kanban(store.db);

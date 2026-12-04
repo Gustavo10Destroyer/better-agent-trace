@@ -39,6 +39,9 @@ import {
   kanbanItemSchema,
   kanbanPageSchema,
   kanbanSnapshotSchema,
+  participantCredentialSchema,
+  participantPageSchema,
+  participantSchema,
   referencePageSchema,
   resolvedWorkspaceSchema,
   searchPageSchema,
@@ -69,17 +72,20 @@ import type {
   CheckpointPageQuery,
   CreateArtifact,
   CreateCheckpoint,
+  CreateParticipant,
   CreateTrace,
   CreateTemplate,
   CreateWorkspace,
   EditActor,
   EditAutomation,
+  EditParticipant,
   EditTrace,
   EditWorkspace,
   KanbanPageQuery,
   KanbanScope,
   NewAutomation,
   PageQuery,
+  Participant,
   ReferencePageQuery,
   RegisterAgent,
   SearchQuery,
@@ -188,6 +194,43 @@ export class AgentTraceClient {
 
   registerAgent(input: RegisterAgent) {
     return this.request("/actors", agentRegistrationSchema, { method: "POST", body: input });
+  }
+
+  participants(type: Participant["type"], query: PageQuery = {}, signal?: AbortSignal) {
+    return this.request("/participants", participantPageSchema, { query: { type, ...query }, signal });
+  }
+
+  participant(id: string, signal?: AbortSignal) {
+    return this.request(`/participants/${encodeURIComponent(id)}`, participantSchema, { signal });
+  }
+
+  createParticipant(input: CreateParticipant) {
+    return this.request("/participants", participantSchema, { method: "POST", body: input });
+  }
+
+  editParticipant(id: string, input: EditParticipant) {
+    return this.request(`/participants/${encodeURIComponent(id)}`, participantSchema, { method: "PATCH", body: input });
+  }
+
+  setParticipantActive(id: string, revision: number, active: boolean) {
+    return this.request(`/participants/${encodeURIComponent(id)}/status`, participantSchema, {
+      method: "POST",
+      body: { revision, active },
+    });
+  }
+
+  issueParticipantCredential(id: string, revision: number) {
+    return this.request(`/participants/${encodeURIComponent(id)}/credential`, participantCredentialSchema, {
+      method: "POST",
+      body: { revision },
+    });
+  }
+
+  revokeParticipantCredential(id: string, revision: number) {
+    return this.request(`/participants/${encodeURIComponent(id)}/credential/revoke`, participantSchema, {
+      method: "POST",
+      body: { revision },
+    });
   }
 
   rotateAgentCredential() {

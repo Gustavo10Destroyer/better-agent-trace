@@ -1,9 +1,9 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, asc, eq, gt, isNull } from "drizzle-orm";
-import { agentTokenSchema, hostTokenSchema } from "@agent-trace/contracts";
+import { and, asc, eq, gt, isNull, lte } from "drizzle-orm";
+import { agentTokenSchema, hostTokenSchema, humanTokenSchema } from "@agent-trace/contracts";
 import type { Actor, EditActor, PageQuery, RegisterAgent } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
-import { actors, agentCredentials } from "../infra/schema.js";
+import { actors, agentCredentials, browserSessions } from "../infra/schema.js";
 import { checkRevision, DomainError } from "./errors.js";
 import { can } from "./permissions.js";
 import { cursorPage } from "./pages.js";
@@ -12,12 +12,12 @@ function digest(token: string) {
   return createHash("sha256").update(token).digest();
 }
 
-function createAgentToken(tx: DbTransaction, actorId: string, createdAt: string) {
-  const token = `at_agent_${randomBytes(32).toString("base64url")}`;
+export function issueActorToken(tx: DbTransaction, actor: Pick<Actor, "id" | "type">, createdAt: string) {
+  const token = `at_${actor.type === "human" ? "user" : "agent"}_${randomBytes(32).toString("base64url")}`;
   tx.insert(agentCredentials)
     .values({
       id: randomUUID(),
-      actorId,
+      actorId: actor.id,
       tokenHash: digest(token).toString("hex"),
       createdAt,
     })
@@ -36,12 +36,14 @@ export class Actors {
     this.#hostHash = digest(hostTokenSchema.parse(hostToken));
     this.#hostId = db.transaction(
       (tx) => {
-        const host = tx.select({ id: actors.id }).from(actors).where(eq(actors.type, "human")).get();
+        const host = tx.select({ id: actors.id }).from(actors).where(eq(actors.isHost, true)).get();
         if (host) return host.id;
 
         const id = randomUUID();
         const now = new Date().toISOString();
-        tx.insert(actors).values({ id, type: "human", name: "Host", createdAt: now, updatedAt: now }).run();
+        tx.insert(actors)
+          .values({ id, type: "human", isHost: true, name: "Host", createdAt: now, updatedAt: now })
+          .run();
         return id;
       },
       { behavior: "immediate" },
@@ -61,10 +63,55 @@ export class Actors {
 
   authenticateBrowser(token: string | undefined) {
     const expected = this.browserCredential();
-    if (!token || !/^[\w-]{43}$/.test(token) || !timingSafeEqual(Buffer.from(token), Buffer.from(expected))) {
-      throw new DomainError(401, "UNAUTHORIZED", "Connect the browser to the local host.");
+    if (token && /^[\w-]{43}$/.test(token)) {
+      if (timingSafeEqual(Buffer.from(token), Buffer.from(expected))) return this.host();
+      const login = this.db
+        .select({ actor: actors })
+        .from(browserSessions)
+        .innerJoin(agentCredentials, eq(browserSessions.credentialId, agentCredentials.id))
+        .innerJoin(actors, eq(agentCredentials.actorId, actors.id))
+        .where(
+          and(
+            eq(browserSessions.tokenHash, digest(token).toString("hex")),
+            gt(browserSessions.expiresAt, new Date().toISOString()),
+            isNull(agentCredentials.revokedAt),
+            isNull(actors.deactivatedAt),
+          ),
+        )
+        .get();
+      if (login) return login.actor;
     }
-    return this.host();
+    throw new DomainError(401, "UNAUTHORIZED", "Connect the browser with a valid local credential.");
+  }
+
+  signIn(token: string) {
+    if (token.startsWith("at_host_")) {
+      return { actor: this.authenticateHost(token), cookie: this.browserCredential() };
+    }
+    const credential = this.#credential(token, "human");
+    const cookie = randomBytes(32).toString("base64url");
+    const now = new Date();
+    const maxAge = 7 * 24 * 60 * 60;
+    this.db.transaction((tx) => {
+      tx.delete(browserSessions).where(lte(browserSessions.expiresAt, now.toISOString())).run();
+      tx.insert(browserSessions)
+        .values({
+          tokenHash: digest(cookie).toString("hex"),
+          credentialId: credential.id,
+          expiresAt: new Date(now.getTime() + maxAge * 1_000).toISOString(),
+        })
+        .run();
+      tx.update(actors).set({ lastConnectedAt: now.toISOString() }).where(eq(actors.id, credential.actor.id)).run();
+    });
+    return { actor: credential.actor, cookie, maxAge };
+  }
+
+  signOut(cookie: string | undefined) {
+    if (cookie)
+      this.db
+        .delete(browserSessions)
+        .where(eq(browserSessions.tokenHash, digest(cookie).toString("hex")))
+        .run();
   }
 
   private host() {
@@ -90,25 +137,30 @@ export class Actors {
 
   authenticate(token: string | undefined): Actor {
     if (token?.startsWith("at_host_")) return this.authenticateHost(token);
-    if (token && agentTokenSchema.safeParse(token).success) {
+    return this.#credential(token, token?.startsWith("at_user_") ? "human" : "agent").actor;
+  }
+
+  #credential(token: string | undefined, type: "human" | "agent") {
+    if (token && (type === "human" ? humanTokenSchema : agentTokenSchema).safeParse(token).success) {
       const match = this.db
-        .select({ actor: actors })
+        .select({ actor: actors, id: agentCredentials.id })
         .from(agentCredentials)
         .innerJoin(actors, eq(agentCredentials.actorId, actors.id))
         .where(
           and(
             eq(agentCredentials.tokenHash, digest(token).toString("hex")),
             isNull(agentCredentials.revokedAt),
-            eq(actors.type, "agent"),
+            eq(actors.type, type),
+            isNull(actors.deactivatedAt),
           ),
         )
         .get();
-      if (match) return match.actor;
+      if (match) return match;
     }
     throw new DomainError(401, "UNAUTHORIZED", "A valid local credential is required.");
   }
 
-  register(input: RegisterAgent) {
+  register(input: RegisterAgent, unrestricted = false) {
     return this.db.transaction(
       (tx) => {
         const now = new Date().toISOString();
@@ -117,6 +169,7 @@ export class Actors {
           .values({
             id: randomUUID(),
             type: "agent",
+            limitedToWorkspaces: !unrestricted,
             name: input.name,
             avatar: input.avatar ?? null,
             createdAt: now,
@@ -124,7 +177,7 @@ export class Actors {
           })
           .returning()
           .get();
-        return { actor, token: createAgentToken(tx, actor.id, now) };
+        return { actor, token: issueActorToken(tx, actor, now) };
       },
       { behavior: "immediate" },
     );
@@ -164,7 +217,7 @@ export class Actors {
           .set({ revokedAt: now, revokedBy: actor.id })
           .where(and(eq(agentCredentials.actorId, actor.id), isNull(agentCredentials.revokedAt)))
           .run();
-        return { actor, token: createAgentToken(tx, actor.id, now) };
+        return { actor, token: issueActorToken(tx, actor, now) };
       },
       { behavior: "immediate" },
     );

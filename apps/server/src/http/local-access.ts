@@ -8,7 +8,9 @@ import type {
 } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Actors } from "../modules/actors.js";
+import type { AgentTraceDb } from "../infra/database.js";
 import { DomainError } from "../modules/errors.js";
+import { requireWorkspaceAccess } from "../modules/workspace-access.js";
 
 export type LocalApp = FastifyInstance<
   RawServerDefault,
@@ -22,7 +24,7 @@ function localUrls(port: number) {
   return ["127.0.0.1", "localhost"].map((host) => new URL(`http://${host}:${port}`));
 }
 
-export function protectLocalAccess(app: LocalApp, actors: Actors, apiPort: number, webPort?: number) {
+export function protectLocalAccess(app: LocalApp, actors: Actors, db: AgentTraceDb, apiPort: number, webPort?: number) {
   const devOrigins = webPort ? localUrls(webPort).map((url) => url.origin) : [];
   const cookie = `agent_trace_${apiPort}`;
 
@@ -43,13 +45,22 @@ export function protectLocalAccess(app: LocalApp, actors: Actors, apiPort: numbe
     return /^Bearer ([^\s]+)$/i.exec(request.headers.authorization ?? "")?.[1];
   }
 
-  function auth(request: FastifyRequest) {
+  function authenticate(request: FastifyRequest) {
     if (request.headers.authorization !== undefined) return actors.authenticate(bearer(request));
     const token = request.cookies[cookie];
     if (token && request.method !== "GET" && request.method !== "HEAD" && !request.headers.origin) {
       throw new DomainError(403, "ORIGIN_REQUIRED", "Browser mutations require a local origin.");
     }
     return actors.authenticateBrowser(token);
+  }
+
+  function auth(request: FastifyRequest) {
+    const actor = authenticate(request);
+    const params = request.params as { workspaceId?: string } | undefined;
+    if (params?.workspaceId) {
+      requireWorkspaceAccess(db, actor, params.workspaceId, request.method !== "GET" && request.method !== "HEAD");
+    }
+    return actor;
   }
 
   function authSocket(request: FastifyRequest, token: string | undefined) {

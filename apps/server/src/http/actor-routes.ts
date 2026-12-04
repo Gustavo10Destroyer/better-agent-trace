@@ -26,9 +26,9 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
       schema: { security: [], body: browserLoginSchema, response: { 200: actorSchema, default: apiErrorSchema } },
     },
     async (req, reply) => {
-      const actor = actors.authenticateHost(req.body.token);
+      const { actor, cookie, maxAge } = actors.signIn(req.body.token);
       reply.header("Cache-Control", "no-store");
-      reply.setCookie(access.cookie, actors.browserCredential(), cookieSettings);
+      reply.setCookie(access.cookie, cookie, { ...cookieSettings, ...(maxAge ? { maxAge } : {}) });
       return actor;
     },
   );
@@ -48,7 +48,10 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
       schema: { response: { 200: browserLogoutSchema, default: apiErrorSchema } },
     },
     async (req, reply) => {
-      access.auth(req);
+      if (req.cookies[access.cookie] && !req.headers.origin) {
+        throw new DomainError(403, "ORIGIN_REQUIRED", "Browser mutations require a local origin.");
+      }
+      actors.signOut(req.cookies[access.cookie]);
       reply.clearCookie(access.cookie, cookieSettings);
       return { ok: true as const };
     },
@@ -64,7 +67,9 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
       },
     },
     async (req, reply) => {
-      const issued = actors.register(req.body);
+      const authenticated = req.headers.authorization !== undefined || req.cookies[access.cookie];
+      const unrestricted = authenticated ? access.auth(req).isHost === true : false;
+      const issued = actors.register(req.body, unrestricted);
       return reply.header("Cache-Control", "no-store").code(201).send(issued);
     },
   );

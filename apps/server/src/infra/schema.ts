@@ -21,12 +21,21 @@ export const actors = sqliteTable(
     createdAt: text().notNull(),
     updatedAt: text().notNull(),
     revision: integer().notNull().default(1),
+    isHost: integer({ mode: "boolean" }).notNull().default(false),
+    limitedToWorkspaces: integer({ mode: "boolean" }).notNull().default(false),
+    identifier: text().notNull().default(""),
+    description: text().notNull().default(""),
+    integration: text().notNull().default(""),
+    ownerId: text(),
+    deactivatedAt: text(),
+    lastConnectedAt: text(),
   },
   (t) => [
     check("actor_type", sql`${t.type} IN ('human', 'agent', 'system')`),
     uniqueIndex("singleton_host")
-      .on(t.type)
-      .where(sql`${t.type} = 'human'`),
+      .on(t.isHost)
+      .where(sql`${t.isHost} = 1`),
+    foreignKey({ columns: [t.ownerId], foreignColumns: [t.id] }),
   ],
 );
 
@@ -63,6 +72,32 @@ export const workspaces = sqliteTable(
   },
   (t) => [index("workspaces_status_order").on(t.archivedAt, t.id)],
 );
+
+export const workspaceMembers = sqliteTable(
+  "workspace_members",
+  {
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    role: text({ enum: ["viewer", "editor"] }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.actorId, t.workspaceId] }),
+    index("workspace_members_by_workspace").on(t.workspaceId),
+    check("workspace_member_role", sql`${t.role} IN ('viewer', 'editor')`),
+  ],
+);
+
+export const browserSessions = sqliteTable("browser_sessions", {
+  tokenHash: text().primaryKey(),
+  credentialId: text()
+    .notNull()
+    .references(() => agentCredentials.id),
+  expiresAt: text().notNull(),
+});
 
 export const bindings = sqliteTable(
   "directory_bindings",
@@ -134,6 +169,7 @@ export const events = sqliteTable(
   },
   (t) => [
     index("event_entity_sequence").on(t.workspaceId, t.entityId, t.sequence),
+    index("event_actor_activity").on(t.actorId, t.occurredAt),
     uniqueIndex("event_workspace_sequence").on(t.workspaceId, t.sequence),
     foreignKey({
       columns: [t.sessionId, t.workspaceId],

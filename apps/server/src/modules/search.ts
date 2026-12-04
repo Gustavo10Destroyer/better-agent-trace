@@ -1,10 +1,12 @@
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
-import type { SearchResult, searchQuerySchema } from "@agent-trace/contracts";
+import type { Actor, SearchResult, searchQuerySchema } from "@agent-trace/contracts";
 import type { AgentTraceDb } from "../infra/database.js";
 import { requireBoard } from "./card-scope.js";
 import { getWorkspace } from "./workspaces.js";
 import { DomainError } from "./errors.js";
+import { workspaces } from "../infra/schema.js";
+import { requireWorkspaceAccess, workspaceScope } from "./workspace-access.js";
 
 type Row = Omit<SearchResult, "archived" | "workspaceArchived" | "completed"> & {
   archived: 0 | 1;
@@ -16,16 +18,20 @@ type Row = Omit<SearchResult, "archived" | "workspaceArchived" | "completed"> & 
 export class Search {
   constructor(private readonly db: AgentTraceDb) {}
 
-  run({
-    q,
-    workspaceId,
-    boardId,
-    status = "active",
-    kind,
-    completion,
-    cursor,
-    limit = 20,
-  }: z.output<typeof searchQuerySchema>) {
+  run(
+    {
+      q,
+      workspaceId,
+      boardId,
+      status = "active",
+      kind,
+      completion,
+      cursor,
+      limit = 20,
+    }: z.output<typeof searchQuerySchema>,
+    actor?: Actor,
+  ) {
+    if (workspaceId && actor) requireWorkspaceAccess(this.db, actor, workspaceId);
     if (workspaceId) getWorkspace(this.db, workspaceId);
     if (boardId) {
       if (!workspaceId) throw new DomainError(400, "SEARCH_BOARD_SCOPE", "Supply a workspace when filtering by board.");
@@ -33,11 +39,12 @@ export class Search {
     }
     const term = sql`fold_text(${q})`;
     const [score, id] = cursor?.split(".") ?? [];
+    const visible = and(workspaceId ? eq(workspaces.id, workspaceId) : undefined, workspaceScope(actor));
     const rows = this.db.all<Row>(sql`
       WITH scope AS (
         SELECT id, name, "archivedAt" IS NOT NULL AS archived
         FROM workspaces
-        ${workspaceId ? sql`WHERE id = ${workspaceId}` : sql``}
+        ${visible ? sql`WHERE ${visible}` : sql``}
       ),
       catalog AS (
         SELECT id, "workspaceId", title, kind, "parentId", "archivedAt" IS NOT NULL AS archived, completed

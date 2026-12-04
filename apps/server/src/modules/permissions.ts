@@ -2,7 +2,7 @@ import type { Actor, Capabilities, Permission } from "@agent-trace/contracts";
 import { DomainError } from "./errors.js";
 
 export function permissionsFor(actor: Actor): Capabilities["permissions"] {
-  const host = actor.type === "human";
+  const host = actor.isHost === true;
   return {
     manage: true,
     purge: host,
@@ -21,6 +21,6 @@ export function can(actor: Actor, permission: Permission) {
 
 export function requireHost(actor: Actor) {
   if (!can(actor, "purge")) {
-    throw new DomainError(403, "HOST_REQUIRED", "Permanent deletion is reserved for the local host.");
+    throw new DomainError(403, "HOST_REQUIRED", "This action is reserved for the local host.");
   }
 }

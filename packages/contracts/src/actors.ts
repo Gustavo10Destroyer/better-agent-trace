@@ -15,14 +15,17 @@ export const actorSchema = z.object({
   createdAt: utcTimestampSchema,
   updatedAt: utcTimestampSchema,
   revision: revisionSchema,
+  isHost: z.boolean().optional(),
+  limitedToWorkspaces: z.boolean().optional(),
 });
 export const actorPageSchema = pageSchema(actorSchema);
 
 export const registerAgentSchema = z.strictObject({ name, avatar: avatar.optional() });
 export const editActorSchema = z.strictObject({ name, avatar, revision: revisionSchema });
 export const agentTokenSchema = z.string().regex(/^at_agent_[\w-]{43}$/);
+export const humanTokenSchema = z.string().regex(/^at_user_[\w-]{43}$/);
 export const hostTokenSchema = z.string().regex(/^at_host_[\w-]{43}$/);
-export const browserLoginSchema = z.strictObject({ token: hostTokenSchema });
+export const browserLoginSchema = z.strictObject({ token: z.union([hostTokenSchema, humanTokenSchema]) });
 export const browserLogoutSchema = z.object({ ok: z.literal(true) });
 export const agentRegistrationSchema = z.object({ actor: actorSchema, token: agentTokenSchema });
 

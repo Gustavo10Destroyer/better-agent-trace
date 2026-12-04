@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { directoryBindingSchema, workspaceSchema } from "@agent-trace/contracts";
 import type {
+  Actor,
   CreateWorkspace,
   DirectoryBinding,
   EditWorkspace,
@@ -16,6 +17,7 @@ import { checkRevision, DomainError } from "./errors.js";
 import { appendEvent } from "./events.js";
 import { createOnce } from "./idempotency.js";
 import { cursorPage } from "./pages.js";
+import { workspaceRole, workspaceScope } from "./workspace-access.js";
 
 const workspaceSummaryColumns = {
   id: workspaces.id,
@@ -48,7 +50,7 @@ function getBinding(db: AgentTraceDb | DbTransaction, workspaceId: string, id: s
 export class Workspaces {
   constructor(private readonly db: AgentTraceDb) {}
 
-  list({ cursor, limit = 50, status = "active" }: WorkspacePageQuery) {
+  list({ cursor, limit = 50, status = "active" }: WorkspacePageQuery, actor?: Actor) {
     const rows = this.db
       .select(workspaceSummaryColumns)
       .from(workspaces)
@@ -56,6 +58,7 @@ export class Workspaces {
         and(
           status === "active" ? isNull(workspaces.archivedAt) : isNotNull(workspaces.archivedAt),
           cursor ? gt(workspaces.id, cursor) : undefined,
+          workspaceScope(actor),
         ),
       )
       .orderBy(asc(workspaces.id))
@@ -64,8 +67,11 @@ export class Workspaces {
     return cursorPage(rows, limit);
   }
 
-  get(id: string) {
-    return getWorkspace(this.db, id);
+  get(id: string, actor?: Actor) {
+    const workspace = getWorkspace(this.db, id);
+    return actor?.limitedToWorkspaces
+      ? { ...workspace, canWrite: workspaceRole(this.db, actor, id) === "editor" }
+      : workspace;
   }
 
   create(actorId: string, input: CreateWorkspace, key?: string) {
@@ -186,7 +192,7 @@ export class Workspaces {
     );
   }
 
-  resolve(input: string) {
+  resolve(input: string, actor?: Actor) {
     const path = normalizeDirectory(input);
     return this.db.transaction((tx) => {
       for (const ancestor of directoryAncestors(path)) {
@@ -194,7 +200,14 @@ export class Workspaces {
           .select({ workspace: workspaceSummaryColumns, binding: bindings })
           .from(bindings)
           .innerJoin(workspaces, eq(workspaces.id, bindings.workspaceId))
-          .where(and(eq(bindings.path, ancestor), isNull(bindings.archivedAt), isNull(workspaces.archivedAt)))
+          .where(
+            and(
+              eq(bindings.path, ancestor),
+              isNull(bindings.archivedAt),
+              isNull(workspaces.archivedAt),
+              workspaceScope(actor),
+            ),
+          )
           .get();
         if (match) return { ...match, match: ancestor === path ? ("exact" as const) : ("ancestor" as const) };
       }
