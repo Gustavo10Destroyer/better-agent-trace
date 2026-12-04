@@ -63,6 +63,7 @@ function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewPro
   });
   const reload = () => queryClient.invalidateQueries({ queryKey: ["workspace", workspace.id, "detail"] });
   const archived = Boolean(workspace.archivedAt);
+  const readOnly = archived || workspace.canWrite === false;
 
   return (
     <ReferenceNavigation.Provider
@@ -99,7 +100,7 @@ function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewPro
             workspaceId={workspace.id}
             workspaceName={workspace.name}
             actorId={actorId}
-            readOnly={archived}
+            readOnly={readOnly}
             linkedCard={view.card}
             initialBoardId={view.boardId}
             initialListId={view.listId}
@@ -112,7 +113,7 @@ function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewPro
             key={view.agentId ?? "all"}
             workspaceId={workspace.id}
             actorId={actorId}
-            readOnly={archived}
+            readOnly={readOnly}
             initialActor={view.agentId}
             selected={view.item}
             onSelect={(item) =>
@@ -128,7 +129,7 @@ function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewPro
           <Checkpoints
             workspaceId={workspace.id}
             actorId={actorId}
-            readOnly={archived}
+            readOnly={readOnly}
             initialSelection={view.item}
             onArtifacts={() => navigate({ panel: "artifacts" })}
           />
@@ -136,7 +137,7 @@ function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewPro
         {panel === "artifacts" && (
           <Artifacts
             workspaceId={workspace.id}
-            readOnly={archived}
+            readOnly={readOnly}
             selected={view.item}
             onBack={() => navigate({ panel: "checkpoints" })}
             onSelect={(item) => navigate(item ? { panel: "artifacts", item } : { panel: "artifacts" })}
@@ -152,23 +153,25 @@ function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewPro
               {workspace.description && <p className="muted">{workspace.description}</p>}
             </div>
             <div className="row">
-              {!archived && (
+              {!readOnly && (
                 <button className="action secondary" onClick={() => setEditing(!editing)}>
                   {editing ? "Fechar edição" : "Editar"}
                 </button>
               )}
-              <button
-                className="action secondary"
-                disabled={archive.isPending}
-                onClick={() => archive.mutate(!archived)}
-              >
-                {archived ? "Restaurar workspace" : "Arquivar workspace"}
-              </button>
+              {workspace.canWrite !== false && (
+                <button
+                  className="action secondary"
+                  disabled={archive.isPending}
+                  onClick={() => archive.mutate(!archived)}
+                >
+                  {archived ? "Restaurar workspace" : "Arquivar workspace"}
+                </button>
+              )}
             </div>
           </div>
         )}
         <RequestError error={archive.error} onRetry={reload} />
-        {panel === "settings" && editing && !archived && (
+        {panel === "settings" && editing && !readOnly && (
           <section className="panel panel-section">
             <h2>Editar workspace</h2>
             <form
@@ -242,7 +245,7 @@ function Bindings({ workspace }: { workspace: Workspace }) {
               <code>{binding.path}</code>
               {binding.archivedAt && <span className="resource-meta">Arquivado</span>}
             </div>
-            {!workspace.archivedAt && (
+            {!workspace.archivedAt && workspace.canWrite !== false && (
               <button
                 className="action quiet"
                 aria-label={`${binding.archivedAt ? "Restaurar vínculo" : "Arquivar vínculo"} ${binding.path}`}
@@ -261,7 +264,7 @@ function Bindings({ workspace }: { workspace: Workspace }) {
         loading={bindings.isFetchingNextPage}
         onClick={bindings.fetchNextPage}
       />
-      {!workspace.archivedAt && (
+      {!workspace.archivedAt && workspace.canWrite !== false && (
         <form
           className="inline-form"
           onSubmit={(event) => {
@@ -310,7 +313,7 @@ function WorkSessions({ workspace, actorId }: { workspace: Workspace; actorId: s
     <section className="panel panel-section" aria-labelledby="sessions-title">
       <div className="section-heading">
         <h2 id="sessions-title">Sessões de trabalho</h2>
-        {!workspace.archivedAt && (
+        {!workspace.archivedAt && workspace.canWrite !== false && (
           <button
             className="action secondary"
             onClick={() => start.mutate(crypto.randomUUID())}

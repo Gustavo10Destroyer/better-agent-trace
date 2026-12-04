@@ -1,14 +1,17 @@
 import type { Actor, SearchResult, Workspace } from "@agent-trace/contracts";
+import { ApiRequestError } from "@agent-trace/client";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Activity, FolderSearch, LogOut, PanelLeft, Plus, Search, X } from "lucide-react";
+import { Activity, FolderSearch, LogOut, PanelLeft, Plus, Search, Users, X } from "lucide-react";
 import { IconButton } from "../../ui/primitives";
 import { ThemeControl } from "../../ui/ThemeControl";
 import { api, useCursorPage } from "../../lib/api";
 import { SearchDialog } from "../search/SearchDialog";
 import { resultView } from "../knowledge/navigation";
+import { Participants } from "../participants/Participants";
 import { RequestError, LoadMore } from "./Feedback";
 import { WorkspaceOverview } from "./WorkspaceOverview";
+import { WorkspaceFeed } from "./WorkspaceFeed";
 import { useWorkspaceSelection } from "./selection";
 
 export function WorkspaceShell({
@@ -26,6 +29,7 @@ export function WorkspaceShell({
   const filter = useWorkspaceSelection((state) => state.filter);
   const remember = useWorkspaceSelection((state) => state.select);
   const [creating, setCreating] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [navigation, setNavigation] = useState(false);
   const navigationPanel = useRef<HTMLElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -102,11 +106,22 @@ export function WorkspaceShell({
     queryFn: selectedId && !creating ? ({ signal }) => api.workspace(selectedId, signal) : skipToken,
     retry: false,
   });
+  const firstVisibleWorkspace = items[0]?.id ?? null;
+  useEffect(() => {
+    if (
+      actor.limitedToWorkspaces &&
+      selected.error instanceof ApiRequestError &&
+      selected.error.status === 404 &&
+      savedId
+    )
+      remember(firstVisibleWorkspace === savedId ? null : firstVisibleWorkspace, filter);
+  }, [actor.limitedToWorkspaces, selected.error, savedId, firstVisibleWorkspace, remember, filter]);
 
   function show(id: string, view: "active" | "archived" = "active") {
     remember(id, view);
     setNavigation(false);
     setCreating(false);
+    setManaging(false);
     setDestination(undefined);
   }
 
@@ -158,18 +173,37 @@ export function WorkspaceShell({
           </span>
           <kbd aria-hidden="true">{navigator.platform.startsWith("Mac") ? "⌘ K" : "Ctrl K"}</kbd>
         </button>
+        {actor.isHost && (
+          <button
+            type="button"
+            className="action quiet sidebar-search"
+            aria-current={managing ? "page" : undefined}
+            onClick={() => {
+              setManaging(true);
+              setCreating(false);
+              setNavigation(false);
+            }}
+          >
+            <span>
+              <Users /> Participantes
+            </span>
+          </button>
+        )}
         <nav className="workspace-nav" aria-label="Workspaces">
           <div className="sidebar-heading">
             <span>Workspaces</span>
-            <IconButton
-              label="Criar workspace"
-              onClick={() => {
-                setCreating(true);
-                setNavigation(false);
-              }}
-            >
-              <Plus />
-            </IconButton>
+            {!actor.limitedToWorkspaces && (
+              <IconButton
+                label="Criar workspace"
+                onClick={() => {
+                  setCreating(true);
+                  setManaging(false);
+                  setNavigation(false);
+                }}
+              >
+                <Plus />
+              </IconButton>
+            )}
           </div>
           <div className="filter-set" aria-label="Filtro de workspaces" role="group">
             {(["active", "archived"] as const).map((status) => (
@@ -196,7 +230,7 @@ export function WorkspaceShell({
                 <button
                   type="button"
                   title={item.name}
-                  aria-current={!creating && selectedId === item.id ? "page" : undefined}
+                  aria-current={!creating && !managing && selectedId === item.id ? "page" : undefined}
                   onClick={() => show(item.id, filter)}
                 >
                   <span className="workspace-glyph" aria-hidden="true">
@@ -227,7 +261,17 @@ export function WorkspaceShell({
         </div>
       </aside>
       <main className="workspace-content" id="main-content" tabIndex={-1} inert={navigation || undefined}>
-        {creating ? (
+        {managing && actor.isHost ? (
+          <div className="workspace-stack">
+            {selected.data ? (
+              <WorkspaceFeed key={selected.data.id} workspaceId={selected.data.id}>
+                <Participants workspaceName={selected.data.name} />
+              </WorkspaceFeed>
+            ) : (
+              <Participants />
+            )}
+          </div>
+        ) : creating ? (
           <CreateWorkspace onCreated={afterCreate} onCancel={() => setCreating(false)} />
         ) : selected.data ? (
           <WorkspaceOverview
@@ -252,16 +296,24 @@ export function WorkspaceShell({
           </p>
         ) : (
           <section className="panel workspace-empty">
-            <h1>{filter === "active" ? "Crie seu primeiro workspace" : "Workspaces arquivados"}</h1>
-            {filter === "active" ? (
+            <h1>
+              {filter === "active"
+                ? actor.limitedToWorkspaces
+                  ? "Nenhum workspace associado"
+                  : "Crie seu primeiro workspace"
+                : "Workspaces arquivados"}
+            </h1>
+            {filter === "active" && !actor.limitedToWorkspaces ? (
               <>
                 <p className="muted">Reúna os diretórios de um projeto e acompanhe as sessões de trabalho.</p>
                 <button type="button" className="action primary" onClick={() => setCreating(true)}>
                   Novo workspace
                 </button>
               </>
-            ) : (
+            ) : filter === "archived" ? (
               <p className="muted">Os workspaces arquivados ficam disponíveis para restauração.</p>
+            ) : (
+              <p className="muted">Peça ao Host acesso a um workspace.</p>
             )}
           </section>
         )}

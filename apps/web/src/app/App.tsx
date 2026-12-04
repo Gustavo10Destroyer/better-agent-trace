@@ -8,6 +8,10 @@ import { ThemeControl } from "../ui/ThemeControl";
 
 export function App() {
   const queryClient = useQueryClient();
+  const clearWorkspaceQueries = () =>
+    queryClient.removeQueries({
+      predicate: ({ queryKey }) => queryKey[0] !== "actor" && queryKey[0] !== "health",
+    });
   const health = useQuery({ queryKey: ["health"], queryFn: ({ signal }) => api.health(signal), retry: false });
   const actor = useQuery({
     queryKey: ["actor"],
@@ -26,6 +30,7 @@ export function App() {
     mutationFn: (token: string) => api.signIn(token),
     gcTime: 0,
     onSuccess: (host) => {
+      clearWorkspaceQueries();
       queryClient.setQueryData(["actor"], host);
       signIn.reset();
     },
@@ -34,15 +39,7 @@ export function App() {
     mutationFn: () => api.signOut(),
     onSuccess: () => {
       queryClient.setQueryData(["actor"], null);
-      queryClient.removeQueries({ queryKey: ["workspaces"] });
-      queryClient.removeQueries({ queryKey: ["workspace"] });
-      queryClient.removeQueries({ queryKey: ["kanban"] });
-      queryClient.removeQueries({ queryKey: ["knowledge"] });
-      queryClient.removeQueries({ queryKey: ["templates"] });
-      queryClient.removeQueries({ queryKey: ["search"] });
-      queryClient.removeQueries({ queryKey: ["automations"] });
-      queryClient.removeQueries({ queryKey: ["actors"] });
-      queryClient.removeQueries({ queryKey: ["description-draft"] });
+      clearWorkspaceQueries();
     },
   });
 
@@ -88,7 +85,7 @@ export function App() {
           ) : (
             <>
               <p className="muted">
-                Execute <code>pnpm host:token</code> no terminal e cole a credencial para abrir seus workspaces.
+                Use sua credencial individual ou a credencial do Host gerada por <code>pnpm host:token</code>.
               </p>
               <form
                 className="stack"
