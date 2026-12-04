@@ -78,7 +78,13 @@ export function Timeline({
   const [sessionId, setSessionId] = useState<string>();
   const [status, setStatus] = useState<NonNullable<TracePageQuery["status"]>>("active");
   const [form, setForm] = useState<Trace | "new">();
-  const query = { search: useDeferredValue(search.trim()) || undefined, kind, actorId: author, sessionId, status };
+  const query = {
+    search: useDeferredValue(search.trim()) || undefined,
+    kind,
+    actorId: author,
+    status,
+    ...(sessionId ? { sessionId } : {}),
+  };
   const list = useSequencePage([...key, "list", query], (before, signal) =>
     api.traces(workspaceId, { ...query, before }, signal),
   );
@@ -175,19 +181,25 @@ export function Timeline({
             </p>
           )}
           {list.isSuccess && !rows.length && <p className="knowledge-empty muted">Nenhum registro encontrado.</p>}
-          <ul className="record-list">
+          <ul className="record-list" aria-label="Registros da timeline">
             {rows.map((row) => (
               <RecordRow
                 key={row.id}
                 title={row.title}
                 selected={row.id === selected && !form}
-                meta={`${row.actorName} · ${knowledgeDate.format(new Date(row.createdAt))}`}
+                meta={`${row.actorName} · ${knowledgeDate.format(new Date(row.createdAt))}${row.sessionId ? ` · Sessão ${row.sessionId.slice(0, 8)}` : ""}`}
                 badge={<TraceKindBadge kind={row.kind} />}
                 onClick={() => select(row.id)}
               />
             ))}
           </ul>
-          <LoadMore available={list.hasNextPage} loading={list.isFetchingNextPage} onClick={list.fetchNextPage} />
+          <LoadMore
+            available={list.hasNextPage}
+            loading={list.isFetchingNextPage}
+            onClick={list.fetchNextPage}
+            automatic={!list.isFetching && !list.isFetchNextPageError}
+            label="Carregar mais registros"
+          />
         </>
       }
       detail={

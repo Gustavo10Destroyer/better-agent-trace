@@ -143,6 +143,73 @@ test("creates, filters and revises timeline records and follows workspace refere
   await capture(page, "17-artefato-vinculado.png");
 });
 
+test("shows notes from every workspace session and updates the open timeline live", async ({ page, baseURL }) => {
+  const { api, workspaceId } = await setup(page, baseURL!, "Sessões da timeline");
+  const first = await api.registerAgent({ name: "Agente de pesquisa" });
+  const second = await api.registerAgent({ name: "Agente de revisão" });
+  const research = new AgentTraceClient(baseURL!, first.token);
+  const review = new AgentTraceClient(baseURL!, second.token);
+  const oldSession = await research.startSession(workspaceId);
+  const newSession = await review.startSession(workspaceId);
+  const emptySession = await research.startSession(workspaceId);
+  const note = (client: AgentTraceClient, title: string, sessionId?: string) =>
+    client.createTrace(workspaceId, {
+      kind: "discovery",
+      title,
+      body: "Observação de teste.",
+      ...(sessionId ? { sessionId } : {}),
+    });
+  const checkpoint = (client: AgentTraceClient, objective: string, sessionId: string) =>
+    client.createCheckpoint(workspaceId, { objective, currentStatus: "Registrado.", sessionId });
+  await note(research, "Nota da sessão encerrada", oldSession.id);
+  await checkpoint(research, "Checkpoint da sessão encerrada", oldSession.id);
+  await research.endSession(workspaceId, oldSession.id, oldSession.revision);
+  await Promise.all(
+    Array.from({ length: 27 }, (_, index) => note(review, `Nota de revisão ${index + 1}`, newSession.id)),
+  );
+  await note(api, "Nota sem sessão");
+  await checkpoint(review, "Checkpoint da sessão atual", newSession.id);
+  const outside = await api.createWorkspace({ name: "Workspace fora da timeline" });
+  await api.createTrace(outside.id, { kind: "discovery", title: "Nota de outro workspace", body: "Outro escopo." });
+
+  const nav = page.getByRole("navigation", { name: "Seções do workspace" });
+  await nav.getByRole("button", { name: "Timeline" }).click();
+  const rows = page.getByRole("list", { name: "Registros da timeline" });
+  const filter = page.getByRole("combobox", { name: "Sessão" });
+  await expect(filter).toHaveValue("");
+  await expect(filter.locator("option")).toHaveCount(4);
+  await expect(filter.locator(`option[value="${oldSession.id}"]`)).toContainText("Encerrada");
+  await expect(filter.locator(`option[value="${emptySession.id}"]`)).toHaveCount(1);
+  await expect(rows.getByRole("button", { name: "Nota sem sessão" })).toBeVisible();
+  await expect(rows.getByRole("button", { name: "Nota de outro workspace" })).toHaveCount(0);
+  await capture(page, "session-timeline-desktop.png");
+
+  const more = page.getByRole("button", { name: "Carregar mais registros" });
+  await more.scrollIntoViewIfNeeded();
+  await expect(rows.getByRole("button", { name: /Nota da sessão encerrada/ })).toBeVisible();
+  await note(review, "Nota nova recebida em tempo real", newSession.id);
+  await expect(rows.getByRole("button", { name: /Nota nova recebida em tempo real/ })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await filter.selectOption(oldSession.id);
+  await expect(rows.getByRole("button")).toHaveCount(1);
+  await expect(rows.getByRole("button", { name: /Nota da sessão encerrada/ })).toBeVisible();
+  await filter.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(filter).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(rows.getByRole("button", { name: /Nota nova recebida em tempo real/ })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await capture(page, "session-timeline-mobile.png");
+
+  await nav.getByRole("button", { name: "Checkpoints" }).click();
+  await expect(page.getByRole("combobox", { name: "Sessão" })).toHaveValue("");
+  await expect(page.getByRole("button", { name: /Checkpoint da sessão encerrada/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Checkpoint da sessão atual/ })).toBeVisible();
+});
+
 test("drags a card with the cursor and clicks the exact completion control", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: "dark" });

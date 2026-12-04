@@ -8,6 +8,8 @@ Accepted in Phase 4.
 
 Store explicit timeline entries with their original actor, optional session and immutable creation sequence. Append a revision containing the content and effective editor on creation, edit, archival or restoration. The original agent and the local host can change the entry with an expected revision. Record changes and their workspace events in the same transaction.
 
+Timeline and checkpoint lists span the workspace by default, including records from active and ended sessions and records without a session. A session limits a list only when selected explicitly. Load additional pages as users scroll and retain a keyboard-accessible pagination control.
+
 Persist immutable checkpoints containing the work needed to resume a session. Use the committed workspace sequence to order creations, resolve the latest checkpoint and paginate. New revisions of external artifact metadata receive distinct IDs. A workspace, namespace, type, external ID and metadata version identify one artifact version.
 
 Use workspace-scoped IDs for links to cards, timeline entries and artifacts. Store reference IDs in timeline revisions and checkpoints. Resolve display titles and archive status at read time. Treat the external ID and JSON metadata as opaque data. Card copies retain links to the same artifact versions.

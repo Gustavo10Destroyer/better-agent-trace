@@ -34,7 +34,7 @@ export function Checkpoints({
   const [sessionId, setSession] = useState<string>();
   const [selected, setSelected] = useState(initialSelection);
   const [creating, setCreating] = useState(false);
-  const filters = { actorId: author, sessionId };
+  const filters = { actorId: author, ...(sessionId ? { sessionId } : {}) };
   const list = useSequencePage([...key, "list", filters], (before, signal) =>
     api.checkpoints(workspaceId, { ...filters, before }, signal),
   );
@@ -121,7 +121,13 @@ export function Checkpoints({
               />
             ))}
           </ul>
-          <LoadMore available={list.hasNextPage} loading={list.isFetchingNextPage} onClick={list.fetchNextPage} />
+          <LoadMore
+            available={list.hasNextPage}
+            loading={list.isFetchingNextPage}
+            onClick={list.fetchNextPage}
+            automatic={!list.isFetching && !list.isFetchNextPageError}
+            label="Carregar mais checkpoints"
+          />
         </>
       }
       detail={

@@ -303,7 +303,12 @@ export function IdentityFilters({
               ))}
             </select>
           </label>
-          <LoadMore available={actors.hasNextPage} loading={actors.isFetchingNextPage} onClick={actors.fetchNextPage} />
+          <LoadMore
+            available={actors.hasNextPage}
+            loading={actors.isFetchingNextPage}
+            onClick={actors.fetchNextPage}
+            label="Carregar mais autores"
+          />
           <RequestError error={actors.error} onRetry={actors.refetch} />
         </div>
       )}
@@ -314,7 +319,8 @@ export function IdentityFilters({
             <option value="">{onlySessionOf ? "Sem sessão vinculada" : "Todas as sessões"}</option>
             {sessionChoices.map((entry) => (
               <option key={entry.id} value={entry.id}>
-                {entry.actorName} · {knowledgeDate.format(new Date(entry.startedAt))} · {entry.id.slice(0, 6)}
+                {entry.actorName} · {knowledgeDate.format(new Date(entry.startedAt))} · {entry.id.slice(0, 8)}
+                {entry.state === "ended" && " · Encerrada"}
               </option>
             ))}
           </select>
@@ -323,6 +329,7 @@ export function IdentityFilters({
           available={sessions.hasNextPage}
           loading={sessions.isFetchingNextPage}
           onClick={sessions.fetchNextPage}
+          label="Carregar mais sessões"
         />
         <RequestError error={sessions.error} onRetry={sessions.refetch} />
       </div>
