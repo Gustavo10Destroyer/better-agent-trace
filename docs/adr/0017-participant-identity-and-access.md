@@ -13,3 +13,5 @@ Use workspace membership to grant read or write access to managed participants. 
 Reuse the existing hashed credential store for humans and agents. Individual browser sessions store a separate expiring cookie hash tied to the issuing credential. Revocation and deactivation invalidate the associated browser sessions. Deactivation and permission removal end affected work sessions so that future writes can bind to the current workspace and identity.
 
 Track the last authenticated agent subscription without changing the participant revision. Derive the most recent activity from durable events. The participant screen scopes live presence to the current workspace and uses its existing feed.
+
+A preliminary development copy of migration `0007` created the same schema before the Host backfill was added. Startup recognizes that exact migration signature, fills in the missing Host flag and records the published signature in one transaction. Backup verification accepts both known signatures so the development database can be backed up before repair.

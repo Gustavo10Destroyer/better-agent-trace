@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import Database from "better-sqlite3";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { z } from "zod";
-import { migrationsFolder } from "./database.js";
+import { isPreliminaryParticipantMigration, migrationsFolder } from "./database.js";
 
 export const BACKUP_FORMAT = "agent-trace-backup";
 export const BACKUP_VERSION = 1;
@@ -181,7 +181,8 @@ function checkMigrations(sqlite: SqliteDatabase) {
     );
   }
   for (const [index, row] of rows.entries()) {
-    if (row.id !== index || row.hash !== migrations[index]?.hash) {
+    const expected = migrations[index]?.hash;
+    if (row.id !== index || (row.hash !== expected && !isPreliminaryParticipantMigration(row.id, row.hash, expected))) {
       throw new BackupError("BACKUP_DATABASE_INVALID", "The database migration history differs from this build.");
     }
   }

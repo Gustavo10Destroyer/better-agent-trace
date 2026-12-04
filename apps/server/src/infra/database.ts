@@ -11,6 +11,15 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 export const migrationsFolder = fileURLToPath(new URL("../../drizzle/", import.meta.url));
 export const defaultDataDir = fileURLToPath(new URL("../../../../data/", import.meta.url));
 
+/** The preliminary participant migration has the same schema and lacks the Host backfill. */
+export function isPreliminaryParticipantMigration(id: number, applied: string, expected: string | undefined) {
+  return (
+    id === 7 &&
+    applied === "c784c04b8902a847940fd377a0423c661a9c9e59568705eb99f1732635423eea" &&
+    expected === "3c4cca1819a82792c67b5eb3b62ef159618c32499a6801de0c5ad6886dad2e06"
+  );
+}
+
 export function configuredDataDir() {
   return process.env.AGENT_TRACE_DATA_DIR ? resolve(process.env.AGENT_TRACE_DATA_DIR) : defaultDataDir;
 }
@@ -55,9 +64,16 @@ export function openDatabase(dataDir: string) {
           .prepare<[], { id: number; hash: string }>("SELECT id, hash FROM __agent_trace_migrations ORDER BY id")
           .all();
         for (const [index, row] of applied.entries()) {
-          if (row.id !== index || row.hash !== migrations[index]?.hash) {
-            throw new Error("The database migrations differ from the checked-in migration history.");
+          const expected = migrations[index]?.hash;
+          if (row.id === index && row.hash === expected) continue;
+          if (row.id === index && expected && isPreliminaryParticipantMigration(row.id, row.hash, expected)) {
+            sqlite.exec(
+              "UPDATE actors SET isHost = 1 WHERE type = 'human' AND NOT EXISTS (SELECT 1 FROM actors WHERE isHost = 1)",
+            );
+            sqlite.prepare("UPDATE __agent_trace_migrations SET hash = ? WHERE id = ?").run(expected, row.id);
+            continue;
           }
+          throw new Error("The database migrations differ from the checked-in migration history.");
         }
         const insert = sqlite.prepare("INSERT INTO __agent_trace_migrations (id, hash) VALUES (?, ?)");
         for (const [offset, migration] of migrations.slice(applied.length).entries()) {
