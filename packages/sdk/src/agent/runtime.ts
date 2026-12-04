@@ -44,7 +44,6 @@ const workspaceTtlMs = 30_000;
 export class AgentTraceRuntime {
   #sdk: Promise<AgentTrace> | undefined;
   readonly #workspaces = new Map<string, { id: string; expiresAt: number }>();
-  readonly #sessions = new Map<string, string>();
   readonly #sessionStarts = new Map<string, Promise<string>>();
 
   constructor(
@@ -165,7 +164,6 @@ export class AgentTraceRuntime {
           await this.endSession(sessionKey, binding.data.workspaceId, binding.data.sessionId);
         } catch {
           await this.storage.remove(entry.key);
-          this.#sessions.delete(this.#key(sessionKey, binding.data.workspaceId));
         }
       }
       cursor = page.next;
@@ -182,7 +180,6 @@ export class AgentTraceRuntime {
         if (!binding.success || binding.data.sessionKey !== sessionKey) continue;
         if (workspaceId && binding.data.workspaceId !== workspaceId) continue;
         await this.storage.remove(entry.key);
-        this.#sessions.delete(this.#key(sessionKey, binding.data.workspaceId));
       }
       cursor = page.next;
     } while (cursor);
@@ -190,16 +187,11 @@ export class AgentTraceRuntime {
 
   async #ensureSession(sessionKey: string, workspaceId: string): Promise<string> {
     const key = this.#key(sessionKey, workspaceId);
-    const cached = this.#sessions.get(key);
-    if (cached) return cached;
     const pending = this.#sessionStarts.get(key);
     if (pending) return pending;
 
     const start = this.#loadOrStart(sessionKey, workspaceId)
-      .then((session) => {
-        this.#sessions.set(key, session.id);
-        return session.id;
-      })
+      .then((session) => session.id)
       .finally(() => this.#sessionStarts.delete(key));
     this.#sessionStarts.set(key, start);
     return start;
@@ -238,7 +230,6 @@ export class AgentTraceRuntime {
 
   async #clearBinding(sessionKey: string, workspaceId: string): Promise<void> {
     await this.storage.remove(this.#storageKey(sessionKey, workspaceId));
-    this.#sessions.delete(this.#key(sessionKey, workspaceId));
   }
 
   #key(sessionKey: string, workspaceId: string) {

@@ -102,8 +102,20 @@ describe("AgentTraceHostRuntime", () => {
     expect(binding).toMatchObject({ workspaceId: second.id, sessionKey: "thread-1" });
     expect((await hostSdk.sessions.get(second.id, binding.sessionId)).endedAt).toBeNull();
 
+    const agentSdk = await AgentTrace.connect({ baseUrl, token: agent.token });
+    const current = await agentSdk.sessions.get(second.id, binding.sessionId);
+    await agentSdk.sessions.end(second.id, current.id, current.revision);
+    await host.execute(
+      tool("board"),
+      { action: "create", title: "After session ended" },
+      { sessionKey: "thread-1", workspacePaths: [secondPath], signal },
+    );
+    const reopened = (await hostSdk.sessions.list(second.id, { actorId: agent.actor.id, state: "active" })).items;
+    expect(reopened).toHaveLength(1);
+    expect(reopened[0]?.id).not.toBe(current.id);
+
     await host.close();
-    expect((await hostSdk.sessions.get(second.id, binding.sessionId)).endedAt).not.toBeNull();
+    expect((await hostSdk.sessions.get(second.id, reopened[0]!.id)).endedAt).not.toBeNull();
   });
 
   it("falls back to the host location and reports unbound candidates", async () => {
