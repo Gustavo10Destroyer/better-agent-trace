@@ -88,6 +88,16 @@ Em **Anexos e capa**, envie um arquivo ou escolha uma cor, e use uma imagem anex
 
 Veja a [validação visual da Fase 4](docs/ui/revisao-fase-4.md).
 
+## Participantes
+
+Entre como Host e abra **Participantes** na barra lateral. Use as abas **Humanos** e **Agentes** para cadastrar pessoas ou integrações, editar perfis e atribuir acesso de leitura ou edição por workspace. O Host mantém a administração e as ações reservadas. A presença exibida acompanha o workspace selecionado na barra lateral. A última conexão vem do WebSocket autenticado e a última atividade vem dos eventos gravados.
+
+O menu de cada participante permite gerar, substituir ou revogar credenciais. A credencial aparece uma única vez. Humanos entram na tela de conexão com uma credencial `at_user_…`. Agentes usam `at_agent_…` na configuração da integração. Uma credencial nova conserva o UUID e o histórico do participante. A desativação revoga a credencial e encerra as sessões abertas. Após reativar, gere uma credencial para restabelecer o acesso.
+
+Os agentes ainda podem se cadastrar pela API e retomar a identidade com sua credencial. Cadastros sem autorização do Host aguardam a atribuição de workspaces. Agentes que já tinham acesso global preservam esse acesso até o Host restringi-lo.
+
+Os endpoints de administração estão em `/api/v1/participants`. A coleção aceita `type=human|agent` e paginação por cursor. Use a revisão do participante nas edições e operações de credencial. O endpoint de login `/api/v1/auth/host` também aceita credenciais humanas individuais para manter a compatibilidade com os clientes.
+
 ## API local
 
 A API atende em loopback. Consulte `GET /api/v1/health` e a documentação gerada em `GET /api/v1/openapi.json`.

@@ -10,6 +10,8 @@
 
 - Use immutable UUIDv4 resource IDs and UTC timestamps. Store external references and directory paths as metadata or bindings. Validate authorship and workspace scope on the server.
 - Bind the service to loopback by default. Keep credentials and sensitive content out of source control and logs.
+- Reserve participant administration and host capabilities for the bootstrap Host identity. Enforce workspace membership and permissions in REST, cross-workspace queries, and realtime subscriptions. Preserve actor IDs when credentials change.
+- Derive connectivity from authenticated sockets and activity from recorded events. Represent operational activity only when an integration supplies an explicit state.
 - Keep mutations and durable events in the same database transaction. Publish events after commit and keep workspace sequences monotonic. Use REST as the source of truth for snapshots.
 - Validate revisions before writing, use explicit ordering, and preserve recoverable resources with archival. Apply batch operations atomically.
 - Use versioned structured editor content as the canonical representation. Validate Markdown imports and export fidelity before saving. Keep animation independent of persistence.
