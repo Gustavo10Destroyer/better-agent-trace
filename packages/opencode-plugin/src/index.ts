@@ -1,7 +1,9 @@
 import { Plugin } from "@opencode/plugin";
 import { AgentTraceHostRuntime, toolNamespaceDescription, tools } from "@agent-trace/sdk";
+import { z } from "zod";
 import { toToolFailure } from "./errors.js";
 import { parsePluginOptions } from "./options.js";
+import { pluginVersion } from "./version.js";
 
 export default Plugin.define({
   id: "agent-trace",
@@ -17,7 +19,21 @@ export default Plugin.define({
     const registration = await ctx.tool.transform((editor) => {
       editor.namespace({
         name: options.namespace,
-        description: toolNamespaceDescription,
+        description: `${toolNamespaceDescription} Use version to check the release loaded by OpenCode.`,
+      });
+      editor.add({
+        name: "version",
+        description: "Report the loaded Agent Trace plugin release and the OpenCode server version.",
+        input: z.strictObject({}),
+        options: { namespace: options.namespace, codemode: true },
+        execute: async () => ({
+          content: JSON.stringify({
+            plugin: "@agent-trace/opencode-plugin",
+            version: pluginVersion,
+            openCodeVersion: ctx.app.version,
+          }),
+          metadata: { version: pluginVersion },
+        }),
       });
       for (const tool of tools) {
         editor.add({

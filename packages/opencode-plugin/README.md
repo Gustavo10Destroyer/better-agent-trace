@@ -56,9 +56,13 @@ Com `autoSession: true`, a primeira operação de escrita abre uma sessão do Ag
 
 Toda mutação envia a sessão ativa para que o histórico do Agent Trace atribua autoria e sessão aos eventos. O servidor continua sendo a fonte de verdade para permissões e escopo do workspace.
 
+Com uma credencial de agente, a primeira chamada que resolve um workspace, como `agent_trace_context({"action":"status"})`, inicia a presença naquele workspace. Confira o campo `workspace` da resposta e abra esse mesmo workspace no Agent Trace. Após reiniciar o servidor do OpenCode, essa chamada também restabelece a presença sem criar uma sessão de trabalho.
+
 ## Ferramentas
 
-O namespace agrupa oito ferramentas. Cada uma recebe uma `action` discriminada; schemas Zod validam a entrada antes da chamada ao SDK.
+Use `agent_trace_version({})` para consultar a versão do plugin carregado e a versão do servidor OpenCode. A resposta vem do código carregado no processo e funciona sem credencial, workspace ou conexão com o Agent Trace. Em instalações locais, reconstrua o pacote e reinicie o serviço para carregar a nova versão.
+
+O namespace também expõe as oito ferramentas compartilhadas pelo SDK. Cada uma recebe uma `action` discriminada e valida a entrada com Zod.
 
 | Ferramenta   | Ações                                                                                                                                                                                                                        |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

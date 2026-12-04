@@ -1,6 +1,6 @@
 {
   "name": "@agent-trace/opencode-plugin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "OpenCode 2.x plugin for Agent Trace workspaces, Kanban, timeline and checkpoints.",

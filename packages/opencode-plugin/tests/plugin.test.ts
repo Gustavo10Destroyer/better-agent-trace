@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -61,11 +61,17 @@ describe("OpenCode adapter", () => {
     expect(() => parsePluginOptions({ namespace: "not a namespace" })).toThrow(/namespace/);
   });
 
-  it("registers every shared tool group in the configured namespace", async () => {
-    const added: { name: string; input: unknown; options: unknown; execute: unknown }[] = [];
+  it("registers the shared tools and reports its loaded release without contacting Agent Trace", async () => {
+    const added: {
+      name: string;
+      input: unknown;
+      options: unknown;
+      execute: (input: object) => Promise<{ content: string }>;
+    }[] = [];
     const namespaces: { name: string; description: string }[] = [];
     const context = {
-      options: { baseUrl: "http://127.0.0.1:4310" },
+      options: { baseUrl: "http://127.0.0.1:1" },
+      app: { version: "2.4.3" },
       location: { directory },
       storage: memoryStorage(),
       tool: {
@@ -95,9 +101,19 @@ describe("OpenCode adapter", () => {
         description: expect.stringContaining("Kanban"),
       },
     ]);
-    expect(added.map((tool) => tool.name)).toEqual(tools.map((tool) => tool.name));
+    expect(added.map((tool) => tool.name)).toEqual(["version", ...tools.map((tool) => tool.name)]);
     expect(added.every((tool) => tool.input !== undefined && typeof tool.execute === "function")).toBe(true);
     expect(added.every((tool) => tool.options !== undefined)).toBe(true);
+    const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+      name: string;
+      version: string;
+    };
+    const version = await added.find(({ name }) => name === "version")!.execute({});
+    expect(JSON.parse(version.content)).toEqual({
+      plugin: manifest.name,
+      version: manifest.version,
+      openCodeVersion: "2.4.3",
+    });
     await cleanup?.();
   });
 
