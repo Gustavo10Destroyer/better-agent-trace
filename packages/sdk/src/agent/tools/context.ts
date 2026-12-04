@@ -57,7 +57,7 @@ export const contextTool = defineTool({
     }
 
     if (input.action === "session_list") {
-      const workspaceId = await runtime.workspace(input.workspaceId);
+      const workspaceId = await runtime.workspace(input.workspaceId, context.sessionKey);
       return sdk.sessions.list(
         workspaceId,
         {
@@ -72,20 +72,20 @@ export const contextTool = defineTool({
     }
 
     if (input.action === "session_current") {
-      const workspaceId = await runtime.workspace(input.workspaceId);
+      const workspaceId = await runtime.workspace(input.workspaceId, context.sessionKey);
       const binding = await runtime.currentSession(context.sessionKey, workspaceId);
       if (!binding) return null;
       return { binding, session: await sdk.sessions.get(workspaceId, binding.sessionId, { signal: context.signal }) };
     }
 
     if (input.action === "session_get") {
-      return sdk.sessions.get(await runtime.workspace(input.workspaceId), input.sessionId, {
+      return sdk.sessions.get(await runtime.workspace(input.workspaceId, context.sessionKey), input.sessionId, {
         signal: context.signal,
       });
     }
 
     if (input.action === "session_start") {
-      const workspaceId = await runtime.workspace(input.workspaceId);
+      const workspaceId = await runtime.workspace(input.workspaceId, context.sessionKey);
       const sessionId = await runtime.writeSession(context.sessionKey, workspaceId, input.sessionId);
       if (!sessionId) {
         throw new Error(
@@ -103,10 +103,11 @@ export const contextTool = defineTool({
     const capabilities = await sdk.ready();
     let workspace: Record<string, unknown>;
     if (input.workspaceId) {
-      workspace = { ...(await sdk.workspaces.get(input.workspaceId)), source: "argument" };
+      const workspaceId = await runtime.workspace(input.workspaceId, context.sessionKey);
+      workspace = { ...(await sdk.workspaces.get(workspaceId)), source: "argument" };
     } else {
       try {
-        const workspaceId = await runtime.workspace();
+        const workspaceId = await runtime.workspace(undefined, context.sessionKey);
         workspace = {
           ...(await sdk.workspaces.get(workspaceId)),
           source: runtime.options.workspaceId ? "option" : "binding",

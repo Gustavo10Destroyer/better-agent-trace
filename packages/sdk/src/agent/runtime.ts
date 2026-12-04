@@ -4,6 +4,7 @@ import type { RequestOptions, WorkspaceScope } from "../sdk.js";
 import type { Capabilities, Session } from "@agent-trace/contracts";
 import { describeError, toolFailure } from "./errors.js";
 import type { AgentOptions } from "./options.js";
+import type { AgentPresence } from "./presence.js";
 
 export interface AgentSessionStorage {
   get(key: string): Promise<unknown>;
@@ -51,6 +52,7 @@ export class AgentTraceRuntime {
     readonly storage: AgentSessionStorage,
     readonly locationPath: string,
     readonly integrationName = "Agent",
+    private readonly presence?: AgentPresence,
   ) {}
 
   async sdk(): Promise<AgentTrace> {
@@ -78,7 +80,7 @@ export class AgentTraceRuntime {
 
   async read(sessionKey: string, workspaceId?: string): Promise<TraceScope> {
     const sdk = await this.sdk();
-    const resolved = await this.workspace(workspaceId);
+    const resolved = await this.workspace(workspaceId, sessionKey);
     const binding = await this.#readBinding(sessionKey, resolved);
     const sessionId = binding?.sessionId;
     const workspace = sessionId ? sdk.workspace(resolved).session(sessionId) : sdk.workspace(resolved);
@@ -87,13 +89,19 @@ export class AgentTraceRuntime {
 
   async write(sessionKey: string, workspaceId?: string, explicitSessionId?: string): Promise<TraceScope> {
     const sdk = await this.sdk();
-    const resolved = await this.workspace(workspaceId);
+    const resolved = await this.workspace(workspaceId, sessionKey);
     const sessionId = await this.writeSession(sessionKey, resolved, explicitSessionId);
     const workspace = sessionId ? sdk.workspace(resolved).session(sessionId) : sdk.workspace(resolved);
     return { sdk, workspaceId: resolved, sessionId, workspace, options: { sessionId } };
   }
 
-  async workspace(override?: string): Promise<string> {
+  async workspace(override?: string, sessionKey?: string): Promise<string> {
+    const workspaceId = await this.#resolveWorkspace(override);
+    if (sessionKey) this.presence?.join(workspaceId, sessionKey, () => this.sdk());
+    return workspaceId;
+  }
+
+  async #resolveWorkspace(override?: string): Promise<string> {
     if (override) return override;
     if (this.options.workspaceId) return this.options.workspaceId;
 
@@ -139,6 +147,7 @@ export class AgentTraceRuntime {
     }
     const current = await sdk.sessions.get(workspaceId, target);
     const ended = current.endedAt ? current : await sdk.sessions.end(workspaceId, target, current.revision);
+    this.presence?.leave(workspaceId, sessionKey);
     await this.#clearBinding(sessionKey, workspaceId);
     return ended;
   }

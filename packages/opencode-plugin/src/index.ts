@@ -41,24 +41,22 @@ export default Plugin.define({
     });
 
     const controller = new AbortController();
-    if (options.autoSession) {
-      void (async () => {
-        try {
-          for await (const event of ctx.event.subscribe({
-            types: ["session.deleted"],
-            signal: controller.signal,
-          })) {
-            await host.closeSession(event.data.sessionID);
-          }
-        } catch {
-          // The subscription ends when the plugin unloads or the server stops.
+    void (async () => {
+      try {
+        for await (const event of ctx.event.subscribe({
+          types: ["session.deleted"],
+          signal: controller.signal,
+        })) {
+          await host.closeSession(event.data.sessionID).catch(() => {});
         }
-      })();
-    }
+      } catch {
+        // The subscription ends when the plugin unloads or the server stops.
+      }
+    })();
 
     return async () => {
       controller.abort();
-      await registration.dispose();
+      await Promise.all([registration.dispose(), host.close()]);
     };
   },
 });

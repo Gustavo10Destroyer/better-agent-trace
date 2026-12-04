@@ -1,8 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { AgentTrace } from "@agent-trace/sdk";
@@ -171,6 +173,48 @@ describe("Codex plugin configuration", () => {
 });
 
 describe("Codex MCP server", () => {
+  it("closes presence and the bound session when the stdio client disconnects", async () => {
+    const app = await createApp({ dataDir: directory, port: 0 });
+    const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
+    const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
+    const workspace = await host.workspaces.create({ name: "Codex presence" });
+    const agent = await host.actors.register({ name: "Codex" });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: ["--conditions=development", "--import", "tsx", fileURLToPath(new URL("../src/mcp.ts", import.meta.url))],
+      env: {
+        AGENT_TRACE_URL: baseUrl,
+        AGENT_TRACE_TOKEN: agent.token,
+        AGENT_TRACE_WORKSPACE_ID: workspace.id,
+        AGENT_TRACE_SESSION_STORAGE: join(directory, "bindings"),
+      },
+    });
+    const client = new Client({ name: "codex-presence-test", version: "0.1.0" });
+
+    try {
+      await client.connect(transport);
+      const create = (title: string) => client.callTool({ name: "board", arguments: { action: "create", title } });
+      expect((await create("New board")).isError).not.toBe(true);
+      await expect.poll(() => app.websocketServer.clients.size).toBe(1);
+      const sessions = () => host.sessions.list(workspace.id, { actorId: agent.actor.id, state: "active" });
+      expect((await sessions()).items).toHaveLength(1);
+
+      const ended = await client.callTool({ name: "context", arguments: { action: "session_end" } });
+      expect(ended.isError).not.toBe(true);
+      await expect.poll(() => app.websocketServer.clients.size).toBe(0);
+      expect((await sessions()).items).toHaveLength(0);
+      expect((await create("Reopened board")).isError).not.toBe(true);
+      await expect.poll(() => app.websocketServer.clients.size).toBe(1);
+
+      await client.close();
+      await expect.poll(() => app.websocketServer.clients.size).toBe(0);
+      expect((await sessions()).items).toHaveLength(0);
+    } finally {
+      await client.close();
+      await app.close();
+    }
+  });
+
   it("lists every shared tool and drives a workspace over MCP", async () => {
     const app = await createApp({ dataDir: directory, port: 0 });
     const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });

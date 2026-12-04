@@ -131,6 +131,7 @@ describe("AgentTraceHostRuntime", () => {
       { sessionKey: "thread-2", workspacePaths: [unboundPath], signal },
     );
     expect(JSON.parse(boards.content)).toMatchObject({ items: [] });
+    await host.close();
 
     const missing = new AgentTraceHostRuntime({
       options: { baseUrl, token: agent.token, autoSession: false },
@@ -145,5 +146,65 @@ describe("AgentTraceHostRuntime", () => {
         { sessionKey: "thread-3", workspacePaths: [unboundPath], signal },
       ),
     ).rejects.toMatchObject({ metadata: { code: "WORKSPACE_NOT_BOUND" } });
+    await missing.close();
+  });
+
+  it("shares live presence across host sessions, reconnects, and releases each workspace independently", async () => {
+    const hostSdk = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
+    const first = await hostSdk.workspaces.create({ name: "First workspace" });
+    const second = await hostSdk.workspaces.create({ name: "Second workspace" });
+    const agent = await hostSdk.actors.register({ name: "Agent presence" });
+    const host = new AgentTraceHostRuntime({
+      options: { baseUrl, token: agent.token, autoSession: false },
+      storage: memoryStorage(),
+      integrationName: "Test host",
+      locationPath: directory,
+    });
+    const connected = new Map<string, boolean>();
+    const stop = await Promise.all(
+      [first.id, second.id].map(async (workspaceId) =>
+        hostSdk.client.watchWorkspace(workspaceId, {
+          after: (await hostSdk.client.workspaceCursor(workspaceId)).sequence,
+          onEvents: () => {},
+          onReset: async () => (await hostSdk.client.workspaceCursor(workspaceId)).sequence,
+          onPresence: (actors) =>
+            connected.set(
+              workspaceId,
+              actors.some(({ id }) => id === agent.actor.id),
+            ),
+        }),
+      ),
+    );
+    const signal = new AbortController().signal;
+    const list = (workspaceId: string, sessionKey: string) =>
+      host.execute(tool("board"), { action: "list", workspaceId }, { sessionKey, signal });
+
+    try {
+      await expect.poll(() => connected.size).toBe(2);
+      const monitors = new Set(app.websocketServer.clients);
+      await Promise.all([list(first.id, "one"), list(first.id, "two"), list(first.id, "one")]);
+      await expect.poll(() => connected.get(first.id)).toBe(true);
+      expect(connected.get(second.id)).toBe(false);
+      expect(app.websocketServer.clients.size).toBe(3);
+      expect((await hostSdk.sessions.list(first.id, { actorId: agent.actor.id })).items).toEqual([]);
+
+      const incoming = [...app.websocketServer.clients].find((socket) => !monitors.has(socket))!;
+      incoming.terminate();
+      await expect.poll(() => connected.get(first.id), { interval: 25 }).toBe(false);
+      await expect.poll(() => connected.get(first.id)).toBe(true);
+      expect(app.websocketServer.clients.size).toBe(3);
+
+      await list(second.id, "one");
+      await expect.poll(() => connected.get(second.id)).toBe(true);
+      await host.closeSession("one");
+      await expect.poll(() => connected.get(second.id)).toBe(false);
+      expect(connected.get(first.id)).toBe(true);
+      await host.close();
+      await expect.poll(() => connected.get(first.id)).toBe(false);
+      expect(app.websocketServer.clients.size).toBe(2);
+    } finally {
+      await host.close();
+      for (const unsubscribe of stop) unsubscribe();
+    }
   });
 });

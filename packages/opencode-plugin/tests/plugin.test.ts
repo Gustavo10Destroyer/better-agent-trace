@@ -2,7 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { tools } from "@agent-trace/sdk";
+import { AgentTrace, tools } from "@agent-trace/sdk";
+import { createApp } from "../../../apps/server/src/app.js";
+import { readHostToken } from "../../../apps/server/src/infra/database.js";
 import plugin from "../src/index.js";
 import { toToolFailure } from "../src/errors.js";
 import { parsePluginOptions } from "../src/options.js";
@@ -102,5 +104,59 @@ describe("OpenCode adapter", () => {
   it("translates shared domain failures into OpenCode tool errors", () => {
     const failure = toToolFailure(new Error("Agent Trace is unavailable."), "http://127.0.0.1:4310");
     expect(failure).toMatchObject({ message: "Agent Trace is unavailable." });
+  });
+
+  it("closes presence on session deletion and plugin disposal even with automatic sessions disabled", async () => {
+    const app = await createApp({ dataDir: directory, port: 0 });
+    const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
+    const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
+    const workspace = await host.workspaces.create({ name: "OpenCode presence" });
+    const agent = await host.actors.register({ name: "OpenCode" });
+    let deleteFirstSession!: () => void;
+    const sessionDeleted = new Promise<void>((resolve) => {
+      deleteFirstSession = resolve;
+    });
+    type Execute = (input: { action: string }, call: { sessionID: string; signal: AbortSignal }) => Promise<unknown>;
+    const registered = new Map<string, Execute>();
+    const context = {
+      options: { baseUrl, token: agent.token, workspaceId: workspace.id, autoSession: false },
+      location: { directory },
+      storage: memoryStorage(),
+      tool: {
+        async transform(callback: (editor: unknown) => void) {
+          callback({
+            namespace() {},
+            add(tool: { name: string; execute: Execute }) {
+              registered.set(tool.name, tool.execute);
+            },
+          });
+          return { dispose: async () => {} };
+        },
+      },
+      event: {
+        async *subscribe() {
+          await sessionDeleted;
+          yield { data: { sessionID: "first" } };
+        },
+      },
+    } as unknown as Parameters<typeof plugin.setup>[0];
+    const cleanup = await plugin.setup(context);
+    const list = registered.get("board")!;
+    const signal = new AbortController().signal;
+    try {
+      await list({ action: "list" }, { sessionID: "first", signal });
+      await expect.poll(() => app.websocketServer.clients.size).toBe(1);
+      deleteFirstSession();
+      await expect.poll(() => app.websocketServer.clients.size).toBe(0);
+
+      await list({ action: "list" }, { sessionID: "second", signal });
+      await expect.poll(() => app.websocketServer.clients.size).toBe(1);
+      await cleanup?.();
+      await expect.poll(() => app.websocketServer.clients.size).toBe(0);
+    } finally {
+      deleteFirstSession();
+      await cleanup?.();
+      await app.close();
+    }
   });
 });

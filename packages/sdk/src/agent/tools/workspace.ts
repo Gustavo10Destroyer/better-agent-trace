@@ -85,7 +85,7 @@ export const workspaceTool = defineTool({
   async run(input, context) {
     const runtime = context.runtime;
     const sdk = await runtime.sdk();
-    const signal = context.signal;
+    const { sessionKey, signal } = context;
 
     switch (input.action) {
       case "list":
@@ -98,14 +98,14 @@ export const workspaceTool = defineTool({
           { signal },
         );
       case "get":
-        return sdk.workspaces.get(await runtime.workspace(input.workspaceId), { signal });
+        return sdk.workspaces.get(await runtime.workspace(input.workspaceId, sessionKey), { signal });
       case "create":
         return sdk.workspaces.create(
           { name: input.name, description: input.description ?? "" },
           { key: input.idempotencyKey, signal },
         );
       case "edit": {
-        const workspaceId = await runtime.workspace(input.workspaceId);
+        const workspaceId = await runtime.workspace(input.workspaceId, sessionKey);
         const current = await sdk.workspaces.get(workspaceId, { signal });
         return sdk.workspaces.edit(
           workspaceId,
@@ -118,14 +118,18 @@ export const workspaceTool = defineTool({
         );
       }
       case "archive":
-        return sdk.workspaces.archive(await runtime.workspace(input.workspaceId), input.revision, { signal });
+        return sdk.workspaces.archive(await runtime.workspace(input.workspaceId, sessionKey), input.revision, {
+          signal,
+        });
       case "restore":
-        return sdk.workspaces.restore(await runtime.workspace(input.workspaceId), input.revision, { signal });
+        return sdk.workspaces.restore(await runtime.workspace(input.workspaceId, sessionKey), input.revision, {
+          signal,
+        });
       case "resolve":
         return sdk.workspaces.resolve(input.path ?? runtime.locationPath, { signal });
       case "bindings":
         return sdk.bindings.list(
-          await runtime.workspace(input.workspaceId),
+          await runtime.workspace(input.workspaceId, sessionKey),
           {
             ...(input.cursor ? { cursor: input.cursor } : {}),
             ...(input.limit ? { limit: input.limit } : {}),
@@ -133,17 +137,27 @@ export const workspaceTool = defineTool({
           { signal },
         );
       case "binding_get":
-        return sdk.bindings.get(await runtime.workspace(input.workspaceId), input.bindingId, { signal });
+        return sdk.bindings.get(await runtime.workspace(input.workspaceId, sessionKey), input.bindingId, { signal });
       case "bind":
-        return sdk.bindings.create(await runtime.workspace(input.workspaceId), input.path, { signal });
+        return sdk.bindings.create(await runtime.workspace(input.workspaceId, sessionKey), input.path, { signal });
       case "binding_archive":
-        return sdk.bindings.archive(await runtime.workspace(input.workspaceId), input.bindingId, input.revision, {
-          signal,
-        });
+        return sdk.bindings.archive(
+          await runtime.workspace(input.workspaceId, sessionKey),
+          input.bindingId,
+          input.revision,
+          {
+            signal,
+          },
+        );
       case "binding_restore":
-        return sdk.bindings.restore(await runtime.workspace(input.workspaceId), input.bindingId, input.revision, {
-          signal,
-        });
+        return sdk.bindings.restore(
+          await runtime.workspace(input.workspaceId, sessionKey),
+          input.bindingId,
+          input.revision,
+          {
+            signal,
+          },
+        );
     }
   },
 });

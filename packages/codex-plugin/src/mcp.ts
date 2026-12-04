@@ -5,7 +5,6 @@ import { createAgentTraceMcpServer } from "./server.js";
 async function main(): Promise<void> {
   const { server, close } = createAgentTraceMcpServer();
   const transport = new StdioServerTransport();
-  await server.connect(transport);
 
   let stopping = false;
   async function shutdown(): Promise<void> {
@@ -19,8 +18,12 @@ async function main(): Promise<void> {
     }
   }
 
-  process.on("SIGINT", () => void shutdown());
-  process.on("SIGTERM", () => void shutdown());
+  const stop = () => void shutdown();
+  server.onclose = stop;
+  process.stdin.once("end", stop);
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  await server.connect(transport);
 }
 
 main().catch((error: unknown) => {
