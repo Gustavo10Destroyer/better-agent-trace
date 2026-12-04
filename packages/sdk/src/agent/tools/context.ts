@@ -86,7 +86,8 @@ export const contextTool = defineTool({
 
     if (input.action === "session_start") {
       const workspaceId = await runtime.workspace(input.workspaceId, context.sessionKey);
-      const sessionId = await runtime.writeSession(context.sessionKey, workspaceId, input.sessionId);
+      if (input.sessionId) return runtime.attachSession(context.sessionKey, workspaceId, input.sessionId);
+      const sessionId = await runtime.writeSession(context.sessionKey, workspaceId);
       if (!sessionId) {
         throw new Error(
           "Automatic Agent Trace sessions are disabled. Enable autoSession or pass an existing sessionId.",

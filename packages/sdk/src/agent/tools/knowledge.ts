@@ -172,7 +172,7 @@ export const knowledgeTool = defineTool({
     const signal = context.signal;
 
     if (input.action === "note") {
-      const scope = await runtime.write(context.sessionKey, input.workspaceId);
+      const scope = await runtime.write(context.sessionKey, input.workspaceId, input.sessionId);
       return scope.workspace.timeline.create(
         {
           kind: input.kind as TraceKind,
@@ -180,7 +180,7 @@ export const knowledgeTool = defineTool({
           body: input.body,
           references: input.references ?? [],
         },
-        { sessionId: input.sessionId ?? scope.sessionId, signal },
+        { signal },
       );
     }
 
@@ -236,7 +236,7 @@ export const knowledgeTool = defineTool({
     }
 
     if (input.action === "checkpoint_create") {
-      const scope = await runtime.write(context.sessionKey, input.workspaceId);
+      const scope = await runtime.write(context.sessionKey, input.workspaceId, input.sessionId);
       return scope.workspace.checkpoints.create(
         {
           objective: input.objective,
@@ -245,7 +245,7 @@ export const knowledgeTool = defineTool({
           blockers: input.blockers ?? "",
           references: input.references ?? [],
         },
-        { sessionId: input.sessionId ?? scope.sessionId, signal },
+        { signal },
       );
     }
 

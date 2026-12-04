@@ -17,13 +17,20 @@ export interface AgentSessionStorage {
   }): Promise<{ entries: readonly { key: string; value: unknown }[]; next?: string }>;
 }
 
-const sessionBindingSchema = z.object({
+const currentSessionBindingSchema = z.object({
   sessionKey: z.string().min(1),
   workspaceId: z.string().min(1),
   sessionId: z.uuidv4(),
   actorId: z.uuidv4(),
   startedAt: z.string().min(1),
 });
+const sessionBindingSchema = z.union([
+  currentSessionBindingSchema,
+  currentSessionBindingSchema
+    .omit({ sessionKey: true })
+    .extend({ openCodeSessionId: z.string().min(1) })
+    .transform(({ openCodeSessionId, ...binding }) => ({ ...binding, sessionKey: openCodeSessionId })),
+]);
 
 export type SessionBinding = z.infer<typeof sessionBindingSchema>;
 
@@ -137,6 +144,20 @@ export class AgentTraceRuntime {
     return this.#readBinding(sessionKey, workspaceId);
   }
 
+  async attachSession(sessionKey: string, workspaceId: string, sessionId: string): Promise<Session> {
+    const sdk = await this.sdk();
+    const session = await sdk.sessions.get(workspaceId, sessionId);
+    if (session.actorId !== (await sdk.ready()).actor.id) {
+      throw toolFailure("Only the session owner may use it.", { status: 403, code: "SESSION_OWNER_REQUIRED" });
+    }
+    if (session.state === "ended") {
+      throw toolFailure("The session has already ended.", { status: 409, code: "SESSION_ENDED" });
+    }
+    await this.#sessionStarts.get(this.#key(sessionKey, workspaceId));
+    await this.#saveBinding(sessionKey, session);
+    return session;
+  }
+
   async endSession(sessionKey: string, workspaceId: string, sessionId?: string): Promise<Session> {
     const sdk = await this.sdk();
     const binding = await this.#readBinding(sessionKey, workspaceId);
@@ -146,8 +167,10 @@ export class AgentTraceRuntime {
     }
     const current = await sdk.sessions.get(workspaceId, target);
     const ended = current.endedAt ? current : await sdk.sessions.end(workspaceId, target, current.revision);
-    this.presence?.leave(workspaceId, sessionKey);
-    await this.#clearBinding(sessionKey, workspaceId);
+    if (binding?.sessionId === target) {
+      this.presence?.leave(workspaceId, sessionKey);
+      await this.#clearBinding(sessionKey, workspaceId);
+    }
     return ended;
   }
 
@@ -211,15 +234,19 @@ export class AgentTraceRuntime {
     }
 
     const created = await sdk.sessions.start(workspaceId);
+    await this.#saveBinding(sessionKey, created);
+    return created;
+  }
+
+  async #saveBinding(sessionKey: string, session: Session): Promise<void> {
     const binding: SessionBinding = {
       sessionKey,
-      workspaceId,
-      sessionId: created.id,
-      actorId: created.actorId,
-      startedAt: created.startedAt,
+      workspaceId: session.workspaceId,
+      sessionId: session.id,
+      actorId: session.actorId,
+      startedAt: session.startedAt,
     };
-    await this.storage.set(this.#storageKey(sessionKey, workspaceId), binding);
-    return created;
+    await this.storage.set(this.#storageKey(sessionKey, session.workspaceId), binding);
   }
 
   async #readBinding(sessionKey: string, workspaceId: string): Promise<SessionBinding | undefined> {

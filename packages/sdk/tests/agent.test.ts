@@ -327,6 +327,47 @@ it("drives the full workspace through typed tools and an automatic session", asy
   expect(await toolCall(runtime, sessionKey, "context", { action: "session_current" })).toBeNull();
 });
 
+it("recovers old OpenCode bindings and respects explicit sessions without opening unused ones", async () => {
+  const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
+  const workspace = await host.workspaces.create({ name: "Session bindings" });
+  const registered = await host.actors.register({ name: "OpenCode" });
+  const agent = await AgentTrace.connect({ baseUrl, token: registered.token });
+  const legacy = await agent.sessions.start(workspace.id);
+  const other = await agent.sessions.start(workspace.id);
+  const storage = memoryStorage();
+  const sessionKey = "existing-conversation";
+  await storage.set(`agent-trace/session/${workspace.id}/${sessionKey}`, {
+    openCodeSessionId: sessionKey,
+    workspaceId: workspace.id,
+    sessionId: legacy.id,
+    actorId: legacy.actorId,
+    startedAt: legacy.startedAt,
+  });
+  const runtime = new AgentTraceRuntime(
+    { baseUrl, token: registered.token, workspaceId: workspace.id, autoSession: true },
+    storage,
+    directory,
+  );
+  const note = (key: string, title: string, sessionId?: string) =>
+    toolCall<Trace>(runtime, key, "knowledge", {
+      action: "note",
+      kind: "discovery",
+      title,
+      body: "A note.",
+      sessionId,
+    });
+  expect((await note(sessionKey, "Recovered note")).sessionId).toBe(legacy.id);
+  expect((await note("unbound-conversation", "Explicit note", other.id)).sessionId).toBe(other.id);
+  expect(await runtime.currentSession("unbound-conversation", workspace.id)).toBeUndefined();
+  await toolCall(runtime, sessionKey, "context", { action: "session_start", sessionId: other.id });
+  await toolCall(runtime, sessionKey, "context", { action: "session_end", sessionId: legacy.id });
+  expect((await note(sessionKey, "Attached note")).sessionId).toBe(other.id);
+  expect((await agent.sessions.list(workspace.id)).items).toHaveLength(2);
+
+  const notes = await toolCall<Page<Trace>>(runtime, sessionKey, "knowledge", { action: "timeline_list" });
+  expect(notes.items.map(({ title }) => title)).toEqual(["Attached note", "Explicit note", "Recovered note"]);
+});
+
 it("covers card content, catalog, lists, templates, automations and history", async () => {
   const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
   const workspace = await host.workspaces.create({ name: "Content" });
