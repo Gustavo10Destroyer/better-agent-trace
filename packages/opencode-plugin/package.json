@@ -1,6 +1,6 @@
 {
   "name": "@agent-trace/opencode-plugin",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "OpenCode 2.x plugin for Agent Trace workspaces, Kanban, timeline and checkpoints.",
@@ -15,12 +15,15 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc --emitDeclarationOnly && esbuild src/index.ts --bundle --platform=node --format=esm --target=node24 --conditions=development --external:@opencode/plugin --outfile=dist/index.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@agent-trace/sdk": "workspace:*",
     "@opencode/plugin": "^2.4.0",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

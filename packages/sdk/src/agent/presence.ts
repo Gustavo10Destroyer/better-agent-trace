@@ -8,7 +8,7 @@ export type AgentPresence = {
 };
 
 type Subscription = {
-  sessions: Set<string>;
+  subscribers: Set<string | symbol>;
   controller: AbortController;
   stop?: () => void;
 };
@@ -17,29 +17,29 @@ type Subscription = {
 export class WorkspacePresence implements AgentPresence {
   readonly #subscriptions = new Map<string, Subscription>();
 
-  join(workspaceId: string, sessionKey: string, connect: () => Promise<AgentTrace>) {
+  join(workspaceId: string, subscriber: string | symbol, connect: () => Promise<AgentTrace>) {
     const current = this.#subscriptions.get(workspaceId);
     if (current) {
-      current.sessions.add(sessionKey);
+      current.subscribers.add(subscriber);
       return;
     }
-    const entry: Subscription = { sessions: new Set([sessionKey]), controller: new AbortController() };
+    const entry: Subscription = { subscribers: new Set([subscriber]), controller: new AbortController() };
     this.#subscriptions.set(workspaceId, entry);
     void this.#subscribe(workspaceId, entry, connect).catch(() => {
       if (this.#subscriptions.get(workspaceId) === entry) this.#subscriptions.delete(workspaceId);
     });
   }
 
-  leave(workspaceId: string, sessionKey: string) {
+  leave(workspaceId: string, subscriber: string | symbol) {
     const entry = this.#subscriptions.get(workspaceId);
-    if (!entry || !entry.sessions.delete(sessionKey) || entry.sessions.size) return;
+    if (!entry || !entry.subscribers.delete(subscriber) || entry.subscribers.size) return;
     this.#subscriptions.delete(workspaceId);
     entry.controller.abort();
     entry.stop?.();
   }
 
-  leaveSession(sessionKey: string) {
-    for (const workspaceId of this.#subscriptions.keys()) this.leave(workspaceId, sessionKey);
+  release(subscriber: string | symbol) {
+    for (const workspaceId of this.#subscriptions.keys()) this.leave(workspaceId, subscriber);
   }
 
   async #subscribe(workspaceId: string, entry: Subscription, connect: () => Promise<AgentTrace>) {

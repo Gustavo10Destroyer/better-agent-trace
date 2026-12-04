@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { AgentTraceToolError, describeError, toolFailure } from "./errors.js";
 import { executeTool, type ToolOutput } from "./execute.js";
 import type { AgentOptions } from "./options.js";
@@ -32,6 +33,7 @@ function unique(values: readonly (string | undefined)[]): string[] {
 }
 
 type HostSession = { calls: Set<Promise<ToolOutput>>; closing?: Promise<void> };
+const locationPresence = Symbol("locationPresence");
 
 /**
  * Coordinates host sessions and workspace resolution around the shared tools.
@@ -41,9 +43,38 @@ export class AgentTraceHostRuntime {
   readonly #runtimes = new Map<string, AgentTraceRuntime>();
   readonly #sessions = new Map<string, HostSession>();
   readonly #presence = new WorkspacePresence();
+  readonly #lifetime = new AbortController();
+  #locationPresenceStarted = false;
   #shutdown: Promise<void> | undefined;
 
   constructor(readonly options: AgentHostRuntimeOptions) {}
+
+  /** Keeps the configured location online independently of agent calls and work sessions. */
+  startLocationPresence(): void {
+    if (this.#locationPresenceStarted || !this.options.options.token) return;
+    this.#locationPresenceStarted = true;
+    void this.#connectLocation().catch(() => {});
+  }
+
+  async #connectLocation(): Promise<void> {
+    const runtime = this.#runtimeFor(this.options.locationPath);
+    const { signal } = this.#lifetime;
+    let retryMs = 250;
+    while (!signal.aborted) {
+      try {
+        const sdk = await runtime.sdk();
+        if (sdk.actor?.type !== "agent" || signal.aborted) return;
+        const workspaceId = await runtime.workspace();
+        if (!signal.aborted) this.#presence.join(workspaceId, locationPresence, () => Promise.resolve(sdk));
+        return;
+      } catch (error) {
+        const status = error instanceof AgentTraceToolError ? Number(error.metadata?.status) : 0;
+        if (isWorkspaceNotBound(error) || (status >= 400 && status < 500 && status !== 408 && status !== 429)) return;
+      }
+      await delay(retryMs, undefined, { signal });
+      retryMs = Math.min(retryMs * 2, 5_000);
+    }
+  }
 
   async execute(tool: AnyToolDefinition, input: unknown, call: AgentToolCall): Promise<ToolOutput> {
     const session = this.#sessions.get(call.sessionKey) ?? { calls: new Set<Promise<ToolOutput>>() };
@@ -88,14 +119,18 @@ export class AgentTraceHostRuntime {
     throw describeError(lastError, this.options.options.baseUrl);
   }
 
-  async closeSession(sessionKey: string): Promise<void> {
+  closeSession(sessionKey: string): Promise<void> {
+    return this.#closeSession(sessionKey, true);
+  }
+
+  async #closeSession(sessionKey: string, endSession: boolean): Promise<void> {
     const session = this.#sessions.get(sessionKey) ?? { calls: new Set<Promise<ToolOutput>>() };
     if (session.closing) return session.closing;
     this.#sessions.set(sessionKey, session);
-    this.#presence.leaveSession(sessionKey);
+    this.#presence.release(sessionKey);
     session.closing = (async () => {
       await Promise.allSettled(session.calls);
-      await this.#firstRuntime()?.closeSessions(sessionKey);
+      if (endSession) await this.#runtimeFor(this.options.locationPath).closeSessions(sessionKey);
     })();
     try {
       await session.closing;
@@ -104,15 +139,13 @@ export class AgentTraceHostRuntime {
     }
   }
 
-  /** Ends every observed host session, ignoring an unreachable Agent Trace server. */
-  close(): Promise<void> {
+  /** Releases connections and optionally ends the observed host's durable work sessions. */
+  close({ endSessions = true } = {}): Promise<void> {
+    this.#lifetime.abort();
+    this.#presence.release(locationPresence);
     return (this.#shutdown ??= Promise.allSettled(
-      [...this.#sessions.keys()].map((sessionKey) => this.closeSession(sessionKey)),
+      [...this.#sessions.keys()].map((sessionKey) => this.#closeSession(sessionKey, endSessions)),
     ).then(() => undefined));
-  }
-
-  #firstRuntime(): AgentTraceRuntime | undefined {
-    return this.#runtimes.values().next().value;
   }
 
   #runtimeFor(path: string): AgentTraceRuntime {

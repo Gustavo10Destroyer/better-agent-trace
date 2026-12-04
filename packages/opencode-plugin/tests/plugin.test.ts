@@ -1,4 +1,5 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { EventEmitter, on } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -122,22 +123,32 @@ describe("OpenCode adapter", () => {
     expect(failure).toMatchObject({ message: "Agent Trace is unavailable." });
   });
 
-  it("closes presence on session deletion and plugin disposal even with automatic sessions disabled", async () => {
+  it("announces location presence before the first tool call and closes other workspace presence on deletion", async () => {
     const app = await createApp({ dataDir: directory, port: 0 });
     const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
     const workspace = await host.workspaces.create({ name: "OpenCode presence" });
+    const otherWorkspace = await host.workspaces.create({ name: "Tool workspace" });
+    await host.bindings.create(workspace.id, directory);
     const agent = await host.actors.register({ name: "OpenCode" });
     let deleteFirstSession!: () => void;
     const sessionDeleted = new Promise<void>((resolve) => {
       deleteFirstSession = resolve;
     });
-    type Execute = (input: { action: string }, call: { sessionID: string; signal: AbortSignal }) => Promise<unknown>;
+    type Execute = (
+      input: { action: string; workspaceId?: string },
+      call: { sessionID: string; signal: AbortSignal },
+    ) => Promise<unknown>;
     const registered = new Map<string, Execute>();
     const context = {
-      options: { baseUrl, token: agent.token, workspaceId: workspace.id, autoSession: false },
+      options: { baseUrl, token: agent.token, autoSession: false },
       location: { directory },
       storage: memoryStorage(),
+      session: {
+        async get() {
+          return {};
+        },
+      },
       tool: {
         async transform(callback: (editor: unknown) => void) {
           callback({
@@ -160,10 +171,13 @@ describe("OpenCode adapter", () => {
     const list = registered.get("board")!;
     const signal = new AbortController().signal;
     try {
-      await list({ action: "list" }, { sessionID: "first", signal });
       await expect.poll(() => app.websocketServer.clients.size).toBe(1);
+      expect((await host.sessions.list(workspace.id)).items).toEqual([]);
+
+      await list({ action: "list", workspaceId: otherWorkspace.id }, { sessionID: "first", signal });
+      await expect.poll(() => app.websocketServer.clients.size).toBe(2);
       deleteFirstSession();
-      await expect.poll(() => app.websocketServer.clients.size).toBe(0);
+      await expect.poll(() => app.websocketServer.clients.size).toBe(1);
 
       await list({ action: "list" }, { sessionID: "second", signal });
       await expect.poll(() => app.websocketServer.clients.size).toBe(1);
@@ -171,6 +185,84 @@ describe("OpenCode adapter", () => {
       await expect.poll(() => app.websocketServer.clients.size).toBe(0);
     } finally {
       deleteFirstSession();
+      await cleanup?.();
+      await app.close();
+    }
+  });
+
+  it("shares a work session with nested subagents, resumes it after reload and ends it when the conversation is deleted", async () => {
+    const app = await createApp({ dataDir: directory, port: 0 });
+    const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
+    const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
+    const workspace = await host.workspaces.create({ name: "OpenCode sessions" });
+    const agent = await host.actors.register({ name: "OpenCode" });
+    const storage = memoryStorage();
+    const events = new EventEmitter();
+    const parents = new Map([
+      ["child", "root"],
+      ["grandchild", "child"],
+    ]);
+    const registered = new Map<
+      string,
+      (input: unknown, call: { sessionID: string; signal: AbortSignal }) => Promise<{ content: string }>
+    >();
+    const context = {
+      options: { baseUrl, token: agent.token, workspaceId: workspace.id },
+      location: { directory },
+      storage,
+      session: {
+        async get({ sessionID }: { sessionID: string }) {
+          return { parentID: parents.get(sessionID) };
+        },
+      },
+      tool: {
+        async transform(callback: (editor: unknown) => void) {
+          callback({
+            namespace() {},
+            add({ name, execute }: { name: string; execute: NonNullable<ReturnType<typeof registered.get>> }) {
+              registered.set(name, execute);
+            },
+          });
+          return { dispose: async () => registered.clear() };
+        },
+      },
+      event: {
+        async *subscribe({ signal }: { signal: AbortSignal }) {
+          for await (const [sessionID] of on(events, "deleted", { signal })) yield { data: { sessionID } };
+        },
+      },
+    } as unknown as Parameters<typeof plugin.setup>[0];
+    const signal = new AbortController().signal;
+    const note = async (sessionID: string, title: string) => {
+      const output = await registered.get("knowledge")!(
+        { action: "note", kind: "discovery", title, body: "Reported from OpenCode." },
+        { sessionID, signal },
+      );
+      return JSON.parse(output.content) as { sessionId: string };
+    };
+    const sessions = () => host.sessions.list(workspace.id, { actorId: agent.actor.id }).then(({ items }) => items);
+    let cleanup = await plugin.setup(context);
+    try {
+      const [root, child] = await Promise.all([note("root", "Root note"), note("grandchild", "Nested note")]);
+      expect(child.sessionId).toBe(root.sessionId);
+      expect(await sessions()).toMatchObject([{ id: root.sessionId, state: "active" }]);
+      await expect.poll(() => app.websocketServer.clients.size).toBe(1);
+
+      await cleanup?.();
+      await expect.poll(() => app.websocketServer.clients.size).toBe(0);
+      expect(await sessions()).toMatchObject([{ id: root.sessionId, state: "active" }]);
+      cleanup = await plugin.setup(context);
+      expect((await note("child", "Note after reload")).sessionId).toBe(root.sessionId);
+      const separate = await note("other-root", "Independent conversation");
+      expect(separate.sessionId).not.toBe(root.sessionId);
+
+      await cleanup?.();
+      cleanup = await plugin.setup(context);
+      events.emit("deleted", "child");
+      events.emit("deleted", "root");
+      await expect.poll(async () => (await host.sessions.get(workspace.id, root.sessionId)).state).toBe("ended");
+      expect((await host.sessions.get(workspace.id, separate.sessionId)).state).toBe("active");
+    } finally {
       await cleanup?.();
       await app.close();
     }

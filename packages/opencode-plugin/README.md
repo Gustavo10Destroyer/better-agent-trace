@@ -52,11 +52,11 @@ Carregue o plugin por um único caminho. A entrada em `plugins` é necessária p
 
 Cada ferramenta aceita `workspaceId`. Sem ele, o plugin usa `workspaceId` das opções ou resolve o caminho do projeto pelos vínculos do Agent Trace. Quando não há vínculo, o erro indica o caminho e como corrigir.
 
-Com `autoSession: true`, a primeira operação de escrita abre uma sessão do Agent Trace, guarda o vínculo no storage do OpenCode e o reutiliza nas chamadas seguintes. As leituras não abrem sessão. Ao receber `session.deleted` do OpenCode, o plugin encerra as sessões do Agent Trace correspondentes. Uma sessão encerrada manualmente por `context session_end` é recriada na próxima escrita.
+Com `autoSession: true`, a primeira escrita abre uma sessão do Agent Trace por conversa principal e workspace. Os subagentes usam esse mesmo vínculo, que o OpenCode conserva entre reinícios. Leituras não abrem sessões. O plugin encerra a sessão de trabalho quando a conversa correspondente é excluída ou quando alguém chama `context session_end`. A próxima escrita após um encerramento manual abre outra sessão. Use `context session_start` com um `sessionId` para vincular a conversa a uma sessão ativa da mesma identidade.
 
 Toda mutação envia a sessão ativa para que o histórico do Agent Trace atribua autoria e sessão aos eventos. O servidor continua sendo a fonte de verdade para permissões e escopo do workspace.
 
-Com uma credencial de agente, a primeira chamada que resolve um workspace, como `agent_trace_context({"action":"status"})`, inicia a presença naquele workspace. Confira o campo `workspace` da resposta e abra esse mesmo workspace no Agent Trace. Após reiniciar o servidor do OpenCode, essa chamada também restabelece a presença sem criar uma sessão de trabalho.
+Com uma credencial de agente, o plugin abre a presença no workspace vinculado ao diretório assim que carrega e restabelece a conexão após reinícios. Uma chamada que aponta para outro workspace abre presença nele para a conversa. Use `agent_trace_context({"action":"status"})` para conferir o workspace resolvido. A conexão de presença funciona sem iniciar uma sessão de trabalho.
 
 ## Ferramentas
 

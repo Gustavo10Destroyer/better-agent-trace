@@ -1,9 +1,19 @@
 import { Plugin } from "@opencode/plugin";
+import type { ToolContext } from "@opencode/plugin/promise/tool";
 import { AgentTraceHostRuntime, toolNamespaceDescription, tools } from "@agent-trace/sdk";
 import { z } from "zod";
 import { toToolFailure } from "./errors.js";
 import { parsePluginOptions } from "./options.js";
 import { pluginVersion } from "./version.js";
+
+async function conversationId(ctx: Plugin.Context, call: ToolContext) {
+  let sessionID: string = call.sessionID;
+  while (true) {
+    const { parentID } = await ctx.session.get({ sessionID }, { signal: call.signal });
+    if (!parentID) return sessionID;
+    sessionID = parentID;
+  }
+}
 
 export default Plugin.define({
   id: "agent-trace",
@@ -44,7 +54,7 @@ export default Plugin.define({
           execute: async (input, call) => {
             try {
               return await host.execute(tool, input, {
-                sessionKey: call.sessionID,
+                sessionKey: await conversationId(ctx, call),
                 signal: call.signal,
                 progress: (metadata) => call.progress(metadata),
               });
@@ -57,6 +67,7 @@ export default Plugin.define({
     });
 
     const controller = new AbortController();
+    host.startLocationPresence();
     void (async () => {
       try {
         for await (const event of ctx.event.subscribe({
@@ -72,7 +83,7 @@ export default Plugin.define({
 
     return async () => {
       controller.abort();
-      await Promise.all([registration.dispose(), host.close()]);
+      await Promise.all([registration.dispose(), host.close({ endSessions: false })]);
     };
   },
 });
