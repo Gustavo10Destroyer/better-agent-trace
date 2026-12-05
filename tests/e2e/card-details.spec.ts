@@ -173,6 +173,14 @@ test("previews images, plays and seeks video, and restores an archived attachmen
     .poll(() => movie.evaluate((video: HTMLVideoElement) => !video.seeking && video.currentTime >= 0.6))
     .toBe(true);
 
+  await assets.getByRole("button", { name: "Lista", exact: true }).click();
+  await assets.getByRole("button", { name: "Visualizar sample.webm" }).click();
+  const videoPreview = assets.getByRole("region", { name: "Prévia de sample.webm" });
+  await expect(videoPreview.locator("video")).toBeVisible();
+  await videoPreview.getByRole("button", { name: "Fechar visualização" }).press("Escape");
+  await expect(videoPreview).toHaveCount(0);
+  await assets.getByRole("button", { name: "Ícones grandes" }).click();
+
   await image.getByRole("button", { name: "Ações do anexo pixel.gif" }).click();
   await dialog.getByRole("menuitem", { name: "Arquivar anexo" }).click();
   await expect(dialog.getByRole("img", { name: "Capa do cartão" })).toHaveCount(0);
@@ -187,6 +195,96 @@ test("previews images, plays and seeks video, and restores an archived attachmen
   await reopen();
   await expect(assets.getByRole("article", { name: "pixel.gif" })).toBeVisible();
   await expect(movie).toBeVisible();
+});
+
+test("switches attachment layouts and pans and zooms an embedded image", async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+  const { dialog, reopen } = await openCard(page, "Revisão de anexos", "Materiais da campanha");
+  const directory = process.env.AGENT_TRACE_VISUAL_DIR;
+  const input = dialog.getByLabel("Arquivo para anexar");
+  const assets = dialog.getByRole("region", { name: /^Anexos/ });
+  const picture = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1440;
+    canvas.height = 960;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#e9e6fc";
+    context.fillRect(0, 0, 1440, 960);
+    context.fillStyle = "#282353";
+    context.fillRect(0, 0, 1440, 280);
+    context.fillStyle = "#f5f2ff";
+    context.font = "bold 88px sans-serif";
+    context.fillText("Campanha de lançamento", 90, 165);
+    for (const [index, color] of ["#6056b6", "#8069d1", "#a78de4"].entries()) {
+      context.fillStyle = color;
+      context.fillRect(90 + index * 430, 350, 400, 480);
+    }
+    return canvas.toDataURL("image/png").split(",")[1]!;
+  });
+  await input.setInputFiles({ name: "campanha.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") });
+  const trigger = assets.getByRole("button", { name: "Visualizar campanha.png" });
+  await expect(trigger).toBeVisible();
+  for (const name of ["Briefing.txt", "Revisões.txt"]) {
+    await input.setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("Material de referência.") });
+    await expect(assets.getByRole("article", { name })).toBeVisible();
+  }
+
+  const grid = assets.getByRole("button", { name: "Ícones grandes" });
+  const list = assets.getByRole("button", { name: "Lista", exact: true });
+  await expect(grid).toHaveAttribute("aria-pressed", "true");
+  if (directory) await page.screenshot({ path: join(directory, "attachments-grid.png"), animations: "disabled" });
+  await list.click();
+  await expect(list).toHaveAttribute("aria-pressed", "true");
+  if (directory) await page.screenshot({ path: join(directory, "attachments-list.png"), animations: "disabled" });
+  const download = page.waitForEvent("download");
+  await assets.getByRole("link", { name: "Baixar Briefing.txt" }).click();
+  expect((await download).suggestedFilename()).toBe("Briefing.txt");
+
+  await trigger.press("Enter");
+  const viewer = assets.getByRole("region", { name: "Prévia de campanha.png" });
+  const viewport = viewer.getByRole("region", { name: "Área da imagem" });
+  const image = viewer.getByRole("img", { name: "campanha.png" });
+  const level = viewer.getByLabel("Nível de zoom");
+  const width = () => image.evaluate((element) => element.getBoundingClientRect().width);
+  await expect(viewport).toBeFocused();
+  const fit = await width();
+  await viewport.press("Equal");
+  await expect.poll(width).toBeGreaterThan(fit);
+  await viewer.getByRole("button", { name: "Diminuir zoom" }).click();
+  await expect.poll(width).toBe(fit);
+  await viewer.getByRole("button", { name: "Tamanho original" }).click();
+  await expect(level).toHaveText("100%");
+  await expect.poll(width).toBe(1440);
+
+  const before = await viewport.evaluate((element) => element.scrollLeft);
+  const bounds = (await viewport.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width / 2 - 100, bounds.y + bounds.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(before);
+
+  await viewer.getByRole("button", { name: "Ajustar à área" }).click();
+  await expect.poll(width).toBe(fit);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await dialog.getByRole("button", { name: "Fechar cartão" }).click();
+  await reopen();
+  await expect(list).toHaveAttribute("aria-pressed", "true");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await trigger.click();
+  await expect(image).toBeVisible();
+  await expect.poll(width).toBeLessThan(fit);
+  if (directory) {
+    await assets.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(directory, "attachments-preview-mobile.png"), animations: "disabled" });
+  }
+  await viewer.getByRole("button", { name: "Fechar visualização" }).click();
+  await expect(viewer).toHaveCount(0);
 });
 
 test("uses slash commands, selection formatting, rich paste, and language search", async ({ page }) => {

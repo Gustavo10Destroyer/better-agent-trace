@@ -7,3 +7,5 @@ Keep the detailed card record behind an explicit endpoint with revision-checked 
 Stream each upload into a private file identified by its generated attachment ID. SQLite stores the filename, byte count, SHA-256, detected type, and archive state. Complete the file before committing metadata. A failed database mutation discards the unreferenced file it wrote, and a replay returns the prior attachment. Archive preserves the bytes for restoration.
 
 Serve recognized raster images and browser video formats inline with sniffing disabled. Serve other types as downloads. Support single HTTP byte ranges for seeking. Use the detected MIME type for inline responses and a generated storage path for reads. [Fastify multipart documentation](https://github.com/fastify/fastify-multipart)
+
+Keep the attachment layout preference in the browser. Grid and list presentation share the authorized attachment URLs. Open raster images inside the card with fit, original size, zoom, and a scrollable viewport. The viewer changes presentation without modifying the stored file.

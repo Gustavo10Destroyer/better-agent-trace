@@ -48,6 +48,7 @@ export function CardDetailsPanel(props: Props) {
   const dialog = useRef<HTMLDivElement>(null);
   const flush = useRef<(() => void) | null>(null);
   const editorKeyboard = useRef<((event: KeyboardEvent) => boolean) | null>(null);
+  const escapeViewer = useRef<(() => void) | null>(null);
   const close = () => {
     flush.current?.();
     props.onClose();
@@ -85,6 +86,9 @@ export function CardDetailsPanel(props: Props) {
                 (active.closest(".tiptap") && editorKeyboard.current?.(event)))
             ) {
               event.preventDefault();
+            } else if (escapeViewer.current) {
+              event.preventDefault();
+              escapeViewer.current();
             }
           }}
           onCloseAutoFocus={(event) => {
@@ -101,6 +105,7 @@ export function CardDetailsPanel(props: Props) {
               cardCode={cardCode}
               flush={flush}
               editorKeyboard={editorKeyboard}
+              escapeViewer={escapeViewer}
             />
             <div ref={setSurface} />
           </SurfaceProvider>
@@ -124,10 +129,12 @@ function CardDetailContent({
   cardCode,
   flush,
   editorKeyboard,
+  escapeViewer,
 }: Props & {
   cardCode: string;
   flush: React.RefObject<(() => void) | null>;
   editorKeyboard: React.RefObject<((event: KeyboardEvent) => boolean) | null>;
+  escapeViewer: React.RefObject<(() => void) | null>;
 }) {
   const [showArchived, setShowArchived] = useState(false);
   const [newChecklist, setNewChecklist] = useState(false);
@@ -377,6 +384,7 @@ function CardDetailContent({
               />
               <AttachmentsSection
                 input={files}
+                escapeViewer={escapeViewer}
                 address={address}
                 data={data}
                 change={change}
