@@ -1,5 +1,7 @@
 import { z } from "zod";
 import {
+  agentHistoryPageSchema,
+  agentHistoryQuerySchema,
   apiErrorSchema,
   artifactPageQuerySchema,
   artifactPageSchema,
@@ -30,7 +32,8 @@ import type { Knowledge } from "../modules/knowledge.js";
 import type { KnowledgeReferences } from "../modules/knowledge-references.js";
 import type { AgentTraceDb } from "../infra/database.js";
 import { DomainError } from "../modules/errors.js";
-import { latestSequence, workspaceEvent, workspaceHistory } from "../modules/events.js";
+import { agentHistory, latestSequence, workspaceEvent, workspaceHistory } from "../modules/events.js";
+import { requireWorkspaceAccess } from "../modules/workspace-access.js";
 import { getWorkspace } from "../modules/workspaces.js";
 import { idempotencyHeaders } from "./card-detail-routes.js";
 import type { LocalAccess, LocalApp } from "./local-access.js";
@@ -48,6 +51,19 @@ export function registerKnowledgeRoutes(
   { auth }: LocalAccess,
 ) {
   const root = "/api/v1/workspaces/:workspaceId";
+
+  app.get(
+    "/api/v1/agent-history",
+    { schema: { querystring: agentHistoryQuerySchema, response: response(agentHistoryPageSchema) } },
+    async (req) => {
+      const actor = auth(req);
+      if (req.query.workspaceId) {
+        requireWorkspaceAccess(db, actor, req.query.workspaceId);
+        getWorkspace(db, req.query.workspaceId);
+      }
+      return agentHistory(db, actor, req.query);
+    },
+  );
 
   app.get(
     `${root}/events/cursor`,

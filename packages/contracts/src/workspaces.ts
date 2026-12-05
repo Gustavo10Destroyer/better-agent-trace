@@ -21,7 +21,7 @@ export const workspaceSummarySchema = z.object({
 });
 export const workspaceSchema = workspaceSummarySchema.extend({ description, canWrite: z.boolean().optional() });
 export const workspacePageQuerySchema = pageQuerySchema.extend({
-  status: z.enum(["active", "archived"]).default("active"),
+  status: z.enum(["active", "archived", "all"]).default("active"),
 });
 export const workspacePageSchema = pageSchema(workspaceSummarySchema);
 export const createWorkspaceSchema = z.strictObject({ name, description: description.default("") });

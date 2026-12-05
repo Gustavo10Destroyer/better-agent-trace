@@ -34,6 +34,20 @@ export const workspaceHistoryPageSchema = z.object({
   nextCursor: eventCursorSchema.positive().nullable(),
 });
 
+export const agentHistoryQuerySchema = workspaceHistoryQuerySchema.pick({ limit: true }).extend({
+  workspaceId: resourceIdSchema.optional(),
+  cursor: resourceIdSchema.optional(),
+});
+export const agentHistoryItemSchema = eventEnvelopeSchema.omit({ payload: true }).extend({
+  actor: eventActorSchema,
+  workspaceName: z.string().min(1),
+  entityName: z.string().nullable(),
+});
+export const agentHistoryPageSchema = z.object({
+  items: z.array(agentHistoryItemSchema),
+  nextCursor: resourceIdSchema.nullable(),
+});
+
 export const workspaceSubscriptionSchema = z.strictObject({
   type: z.literal("subscribe"),
   after: eventCursorSchema,
@@ -52,3 +66,5 @@ export type EventActor = z.infer<typeof eventActorSchema>;
 export type EventEnvelope = z.infer<typeof eventEnvelopeSchema>;
 export type WorkspaceStreamMessage = z.infer<typeof workspaceStreamMessageSchema>;
 export type WorkspaceHistoryQuery = Partial<z.output<typeof workspaceHistoryQuerySchema>>;
+export type AgentHistoryQuery = Partial<z.output<typeof agentHistoryQuerySchema>>;
+export type AgentHistoryItem = z.infer<typeof agentHistoryItemSchema>;

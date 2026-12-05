@@ -170,6 +170,7 @@ export const events = sqliteTable(
   (t) => [
     index("event_entity_sequence").on(t.workspaceId, t.entityId, t.sequence),
     index("event_actor_activity").on(t.actorId, t.occurredAt),
+    index("event_history_order").on(t.occurredAt, t.workspaceId, t.sequence),
     uniqueIndex("event_workspace_sequence").on(t.workspaceId, t.sequence),
     foreignKey({
       columns: [t.sessionId, t.workspaceId],

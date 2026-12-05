@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AgentTraceClient } from "../../../packages/client/src/index.js";
 import { simulateAgents } from "../../../packages/test-support/src/simulator.js";
 import { createApp } from "../src/app.js";
@@ -32,6 +32,67 @@ afterEach(async () => {
 function code(error: string) {
   return { response: { error: { code: error } } };
 }
+
+it("paginates agent activity across visible workspaces, including archived scopes and timestamp ties", async () => {
+  const visible = await host.createWorkspace({ name: "Visible" });
+  const archived = await host.createWorkspace({ name: "Archived" });
+  const writer = await host.registerAgent({ name: "Reviewer" });
+  const agent = new AgentTraceClient(baseUrl, writer.token);
+  const reader = await host.createParticipant({
+    type: "human",
+    name: "Reader",
+    memberships: [{ workspaceId: visible.id, role: "viewer" }],
+  });
+  const { token: readerToken } = await host.issueParticipantCredential(reader.id, reader.revision);
+  const viewer = new AgentTraceClient(baseUrl, readerToken);
+
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const [first, second, hidden] = await (async () => {
+    try {
+      const first = await agent.createTrace(visible.id, { kind: "decision", title: "First", body: "A." });
+      const second = await agent.createTrace(visible.id, { kind: "decision", title: "Second", body: "B." });
+      const hidden = await agent.createKanbanItem({ workspaceId: archived.id, kind: "board" }, "Private board");
+      return [first, second, hidden];
+    } finally {
+      vi.useRealTimers();
+    }
+  })();
+  await host.setWorkspaceArchived(archived.id, archived.revision, true);
+  await host.createTrace(visible.id, { kind: "decision", title: "Host action", body: "Ignored." });
+
+  const global = await host.agentHistory();
+  expect(global.items.map(({ entityId }) => entityId).sort()).toEqual([first.id, second.id, hidden.id].sort());
+  expect(new Set(global.items.map(({ occurredAt }) => occurredAt)).size).toBe(1);
+  expect(global.items.filter(({ workspaceId }) => workspaceId === visible.id).map(({ entityId }) => entityId)).toEqual([
+    second.id,
+    first.id,
+  ]);
+  const paged = [];
+  let cursor: string | undefined;
+  do {
+    const page = await host.agentHistory({ limit: 1, cursor });
+    paged.push(...page.items);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  expect(paged).toEqual(global.items);
+
+  const privatePage = await host.agentHistory({ workspaceId: archived.id });
+  expect(privatePage.items).toMatchObject([
+    { workspaceName: "Archived", entityName: "Private board", actor: { id: writer.actor.id } },
+  ]);
+  const limited = await viewer.agentHistory();
+  expect(limited.items.map(({ entityId }) => entityId)).toEqual([second.id, first.id]);
+  expect(limited.items[0]).toMatchObject({ workspaceName: "Visible", entityName: "Second", sessionId: null });
+  expect((await viewer.workspaceEvent(visible.id, limited.items[0]!.eventId)).payload).toMatchObject({ revision: 1 });
+  await expect(viewer.agentHistory({ workspaceId: archived.id })).rejects.toMatchObject({ status: 404 });
+  await expect(viewer.agentHistory({ cursor: privatePage.items[0]!.eventId })).rejects.toMatchObject(
+    code("INVALID_CURSOR"),
+  );
+  expect((await host.workspaces({ status: "all" })).items.map(({ id }) => id).sort()).toEqual(
+    [visible.id, archived.id].sort(),
+  );
+  expect((await viewer.workspaces({ status: "all" })).items.map(({ id }) => id)).toEqual([visible.id]);
+});
 
 async function fixture() {
   const workspace = await host.createWorkspace({ name: "Contexto" });

@@ -1,4 +1,5 @@
 import {
+  agentHistoryPageSchema,
   actorPageSchema,
   actorSchema,
   agentRegistrationSchema,
@@ -58,6 +59,7 @@ import {
   workspaceSchema,
 } from "@agent-trace/contracts";
 import type {
+  AgentHistoryQuery,
   ApiError,
   ArtifactPageQuery,
   AutomationPageQuery,
@@ -507,6 +509,10 @@ export class AgentTraceClient {
     return this.request(`${workspacePath(workspaceId)}/history/${encodeURIComponent(id)}`, eventEnvelopeSchema, {
       signal,
     });
+  }
+
+  agentHistory(query: AgentHistoryQuery = {}, signal?: AbortSignal) {
+    return this.request("/agent-history", agentHistoryPageSchema, { query, signal });
   }
 
   traces(workspaceId: string, query: TracePageQuery = {}, signal?: AbortSignal) {

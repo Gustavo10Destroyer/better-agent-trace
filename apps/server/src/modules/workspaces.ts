@@ -56,7 +56,11 @@ export class Workspaces {
       .from(workspaces)
       .where(
         and(
-          status === "active" ? isNull(workspaces.archivedAt) : isNotNull(workspaces.archivedAt),
+          status === "active"
+            ? isNull(workspaces.archivedAt)
+            : status === "archived"
+              ? isNotNull(workspaces.archivedAt)
+              : undefined,
           cursor ? gt(workspaces.id, cursor) : undefined,
           workspaceScope(actor),
         ),

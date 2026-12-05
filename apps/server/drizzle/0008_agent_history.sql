@@ -1,0 +1,1 @@
+CREATE INDEX `event_history_order` ON `events` (`occurredAt`,`workspaceId`,`sequence`);

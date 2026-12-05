@@ -1,8 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, gt, lt } from "drizzle-orm";
-import type { EventEnvelope, WorkspaceHistoryQuery } from "@agent-trace/contracts";
+import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm";
+import type { Actor, AgentHistoryQuery, EventEnvelope, WorkspaceHistoryQuery } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
-import { actors, events } from "../infra/schema.js";
+import {
+  actors,
+  artifacts,
+  automationRules,
+  checkpoints,
+  events,
+  kanbanItems,
+  templates,
+  traceEntries,
+  workspaces,
+} from "../infra/schema.js";
+import { DomainError } from "./errors.js";
+import { workspaceScope } from "./workspace-access.js";
 
 type EventInput = Omit<EventEnvelope, "eventId" | "sequence" | "version" | "sessionId" | "actor"> & {
   sessionId?: string;
@@ -73,6 +85,60 @@ export function workspaceEvent(db: AgentTraceDb, workspaceId: string, id: string
     .innerJoin(actors, eq(events.actorId, actors.id))
     .where(and(eq(events.workspaceId, workspaceId), eq(events.eventId, id)))
     .get();
+}
+
+export function agentHistory(db: AgentTraceDb, actor: Actor, { workspaceId, cursor, limit = 25 }: AgentHistoryQuery) {
+  const scope = and(
+    eq(actors.type, "agent"),
+    workspaceScope(actor),
+    workspaceId ? eq(workspaces.id, workspaceId) : undefined,
+  );
+  const position = cursor
+    ? db
+        .select({ occurredAt: events.occurredAt, workspaceId: events.workspaceId, sequence: events.sequence })
+        .from(events)
+        .innerJoin(actors, eq(actors.id, events.actorId))
+        .innerJoin(workspaces, eq(workspaces.id, events.workspaceId))
+        .where(and(scope, eq(events.eventId, cursor)))
+        .get()
+    : undefined;
+  if (cursor && !position) throw new DomainError(400, "INVALID_CURSOR", "The page cursor is invalid.");
+
+  const rows = db
+    .select({
+      ...eventHeader,
+      workspaceName: workspaces.name,
+      entityName: sql<string | null>`COALESCE(
+        CASE WHEN json_type(${events.payload}, '$.title') = 'text' THEN json_extract(${events.payload}, '$.title') END,
+        CASE WHEN ${events.entityId} = ${workspaces.id} THEN ${workspaces.name} END,
+        ${kanbanItems.title}, ${traceEntries.title}, ${checkpoints.objective}, ${artifacts.title},
+        ${templates.title}, ${automationRules.title}
+      )`,
+    })
+    .from(events)
+    .innerJoin(actors, eq(actors.id, events.actorId))
+    .innerJoin(workspaces, eq(workspaces.id, events.workspaceId))
+    .leftJoin(kanbanItems, and(eq(kanbanItems.id, events.entityId), eq(kanbanItems.workspaceId, events.workspaceId)))
+    .leftJoin(traceEntries, and(eq(traceEntries.id, events.entityId), eq(traceEntries.workspaceId, events.workspaceId)))
+    .leftJoin(checkpoints, and(eq(checkpoints.id, events.entityId), eq(checkpoints.workspaceId, events.workspaceId)))
+    .leftJoin(artifacts, and(eq(artifacts.id, events.entityId), eq(artifacts.workspaceId, events.workspaceId)))
+    .leftJoin(templates, and(eq(templates.id, events.entityId), eq(templates.workspaceId, events.workspaceId)))
+    .leftJoin(
+      automationRules,
+      and(eq(automationRules.id, events.entityId), eq(automationRules.workspaceId, events.workspaceId)),
+    )
+    .where(
+      and(
+        scope,
+        position
+          ? sql`(${events.occurredAt}, ${events.workspaceId}, ${events.sequence}) < (${position.occurredAt}, ${position.workspaceId}, ${position.sequence})`
+          : undefined,
+      ),
+    )
+    .orderBy(desc(events.occurredAt), desc(events.workspaceId), desc(events.sequence))
+    .limit(limit + 1)
+    .all();
+  return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1]!.eventId : null };
 }
 
 export function appendEvent(tx: DbTransaction, event: EventInput) {
