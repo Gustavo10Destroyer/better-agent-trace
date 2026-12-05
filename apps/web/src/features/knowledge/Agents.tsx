@@ -1,15 +1,28 @@
 import type { EventActor, Session } from "@agent-trace/contracts";
-import { Bot, ListFilter } from "lucide-react";
+import { Bot, History, ListFilter } from "lucide-react";
+import { useRef, useState } from "react";
 import { useCursorPage, api } from "../../lib/api";
 import { useWorkspaceFeed } from "../workspaces/WorkspaceFeed";
 import { LoadMore, RequestError } from "../workspaces/Feedback";
 import { KnowledgeFrame, knowledgeDate } from "./KnowledgeControls";
+import { AgentHistory } from "./AgentHistory";
 
 export function Agents({ workspaceId, onTimeline }: { workspaceId: string; onTimeline: (actorId: string) => void }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyButton = useRef<HTMLButtonElement>(null);
   const { agents: connected, connection } = useWorkspaceFeed();
   const sessions = useCursorPage(["workspace", workspaceId, "sessions", "agents"], (cursor, signal) =>
     api.sessions(workspaceId, { actorType: "agent", cursor }, signal),
   );
+  if (historyOpen)
+    return (
+      <AgentHistory
+        onBack={() => {
+          setHistoryOpen(false);
+          requestAnimationFrame(() => historyButton.current?.focus());
+        }}
+      />
+    );
   const latest = new Map<string, Session>();
   const profiles = new Map(connected.map((actor) => [actor.id, actor]));
   for (const session of sessions.data?.pages.flatMap(({ items }) => items) ?? []) {
@@ -29,6 +42,11 @@ export function Agents({ workspaceId, onTimeline }: { workspaceId: string; onTim
     <KnowledgeFrame
       title="Agentes"
       description="Presença e sessões de trabalho neste workspace."
+      actions={
+        <button ref={historyButton} type="button" className="action secondary" onClick={() => setHistoryOpen(true)}>
+          <History /> Histórico de ações
+        </button>
+      }
       list={
         <>
           <RequestError error={sessions.error} onRetry={sessions.refetch} />

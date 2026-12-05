@@ -4,6 +4,7 @@ import {
   Bot,
   Copy,
   Ellipsis,
+  History,
   KeyRound,
   Pencil,
   Plus,
@@ -12,11 +13,12 @@ import {
   UserRoundCheck,
   UserRoundX,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { api, useCursorPage } from "../../lib/api";
 import { DialogPanel, IconButton, Menu, MenuItem, MenuSeparator } from "../../ui/primitives";
 import { KnowledgeFrame, knowledgeDate } from "../knowledge/KnowledgeControls";
+import { AgentHistory } from "../knowledge/AgentHistory";
 import { LoadMore, RequestError } from "../workspaces/Feedback";
 import { useOptionalWorkspaceFeed } from "../workspaces/WorkspaceFeed";
 import "./participants.css";
@@ -32,6 +34,8 @@ function displayDate(value: string | null) {
 
 export function Participants({ workspaceName }: { workspaceName?: string }) {
   const [tab, setTab] = useState<Kind>("agent");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyButton = useRef<HTMLButtonElement>(null);
   const [edit, setEdit] = useState<Edit>();
   const [confirm, setConfirm] = useState<{ participant: Participant; action: "issue" | "revoke" | "deactivate" }>();
   const [credential, setCredential] = useState<{ name: string; token: string }>();
@@ -83,14 +87,31 @@ export function Participants({ workspaceName }: { workspaceName?: string }) {
     },
   });
 
+  if (historyOpen)
+    return (
+      <AgentHistory
+        onBack={() => {
+          setHistoryOpen(false);
+          requestAnimationFrame(() => historyButton.current?.focus());
+        }}
+      />
+    );
+
   return (
     <KnowledgeFrame
       title="Participantes"
       description={workspaceName ? `Presença em ${workspaceName}` : "Pessoas, integrações e acesso aos workspaces"}
       actions={
-        <button type="button" className="action primary" onClick={() => setEdit({ type: tab })}>
-          <Plus /> {tab === "agent" ? "Novo agente" : "Novo usuário"}
-        </button>
+        <>
+          {tab === "agent" && (
+            <button ref={historyButton} type="button" className="action secondary" onClick={() => setHistoryOpen(true)}>
+              <History /> Histórico de ações
+            </button>
+          )}
+          <button type="button" className="action primary" onClick={() => setEdit({ type: tab })}>
+            <Plus /> {tab === "agent" ? "Novo agente" : "Novo usuário"}
+          </button>
+        </>
       }
       controls={
         <nav className="workspace-tabs" aria-label="Tipos de participantes">

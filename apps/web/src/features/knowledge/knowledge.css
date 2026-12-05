@@ -125,6 +125,27 @@
 .record-row:focus-visible {
   outline-offset: -2px;
 }
+.agent-history-list summary {
+  cursor: pointer;
+  list-style: none;
+}
+.agent-history-list summary::-webkit-details-marker {
+  display: none;
+}
+.agent-history-list details[open] > summary {
+  background: var(--surface-muted);
+}
+.agent-history-list details[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.agent-history-details {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+.agent-history-details > dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+}
 .record-row > svg {
   width: 14px;
   height: 14px;
