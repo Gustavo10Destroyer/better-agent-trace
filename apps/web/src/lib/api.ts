@@ -45,6 +45,7 @@ const messages: Readonly<Record<string, string>> = {
   BULK_DUPLICATE_CARD: "Selecione cada cartão uma vez.",
   SESSION_ENDED: "A sessão já foi encerrada.",
   SESSION_OWNER_REQUIRED: "Somente quem iniciou a sessão pode encerrá-la.",
+  MESSAGE_AGENT_OFFLINE: "O agente destinatário está offline. Tente novamente quando estiver conectado.",
   INVALID_REQUEST: "Confira os campos e tente novamente.",
 };
 

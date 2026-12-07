@@ -22,6 +22,7 @@ import { appendPrivateEvent } from "./events.js";
 import { createOnce } from "./idempotency.js";
 import { resolveReferences } from "./knowledge-references.js";
 import { cursorPage } from "./pages.js";
+import type { WorkspacePresence } from "./presence.js";
 import { systemActor } from "./system-actors.js";
 import { requireWorkspaceAccess } from "./workspace-access.js";
 import { getWorkspace } from "./workspaces.js";
@@ -174,6 +175,7 @@ export class Messages {
     private readonly db: AgentTraceDb,
     private readonly policy: MessagingPolicy,
     private readonly files: AttachmentFiles,
+    private readonly presence: WorkspacePresence,
   ) {}
 
   send(actor: Actor, address: ConversationAddress, input: ParsedMessage, key?: string) {
@@ -237,18 +239,27 @@ export class Messages {
                 "The automated response must stay in the same thread.",
               );
             }
-            const audience = new Set(
-              conversationMembersQuery(tx, address, broadcast)
-                .all()
-                .map(({ id }) => id),
-            );
-            const mentionIds = [...new Set(input.mentionIds)];
-            if (mentionIds.some((id) => !audience.has(id))) {
+            const members = conversationMembersQuery(tx, address, broadcast).all();
+            const audience = new Set(members.map(({ id }) => id));
+            const mentions = new Set(input.mentionIds);
+            if ([...mentions].some((id) => !audience.has(id))) {
               throw new DomainError(
                 404,
                 "MENTION_NOT_FOUND",
                 "A mentioned participant is unavailable in this conversation.",
               );
+            }
+            const connected = this.presence.connectedAgentIds(address.workspaceId);
+            const offline = members.filter(({ id, type }) => type === "agent" && id !== actor.id && !connected.has(id));
+            const privateConversation = conversation.kind === "direct" || conversation.kind === "group";
+            if (offline.some(({ id }) => privateConversation || mentions.has(id) || id === parent?.authorId)) {
+              throw new DomainError(409, "MESSAGE_AGENT_OFFLINE", "A recipient agent is offline.");
+            }
+            const recipients = members.filter(
+              ({ id, type }) => id !== actor.id && (type !== "agent" || connected.has(id)),
+            );
+            if (!recipients.length && (broadcast || (input.mentionAll && offline.length))) {
+              throw new DomainError(409, "MESSAGE_AGENT_OFFLINE", "No recipient agent is connected.");
             }
             resolveReferences(tx, address.workspaceId, input.references);
             const sequence =
@@ -272,18 +283,16 @@ export class Messages {
                 priority: input.priority,
                 body: content,
                 preview: descriptionText(content).slice(0, 240),
-                mentionIds,
+                mentionIds: [...mentions],
                 mentionAll: input.mentionAll,
                 references: input.references,
               })
               .run();
-            const recipients = [...audience].filter((id) => id !== actor.id);
             if (recipients.length) {
-              const mentions = new Set(mentionIds);
               for (let start = 0; start < recipients.length; start += 400) {
                 tx.insert(messageInbox)
                   .values(
-                    recipients.slice(start, start + 400).map((actorId) => ({
+                    recipients.slice(start, start + 400).map(({ id: actorId }) => ({
                       messageId: id,
                       actorId,
                       mentioned: broadcast || input.mentionAll || mentions.has(actorId),
@@ -291,7 +300,12 @@ export class Messages {
                   )
                   .run();
               }
-              notifyInbox(tx, address.workspaceId, recipients, at);
+              notifyInbox(
+                tx,
+                address.workspaceId,
+                recipients.map(({ id }) => id),
+                at,
+              );
             }
             return id;
           },

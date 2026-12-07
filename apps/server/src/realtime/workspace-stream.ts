@@ -126,7 +126,12 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
 
           const connectedAt = new Date().toISOString();
           if (type === "agent") db.update(actors).set({ lastConnectedAt: connectedAt }).where(eq(actors.id, id)).run();
-          peer = { actor: { id, type, name, avatar }, connectedAt, connection };
+          peer = {
+            actor: { id, type, name, avatar },
+            connectedAt,
+            connection,
+            isOpen: () => socket.readyState === socket.OPEN,
+          };
           if (presence || presenceVersion)
             peer.receive = (snapshot) => {
               pendingPresence = snapshot;

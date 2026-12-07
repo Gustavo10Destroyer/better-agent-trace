@@ -180,7 +180,7 @@ export async function createApp({
     registerMessagingRoutes(
       app,
       new Conversations(store.db),
-      new Messages(store.db, messaging, attachmentFiles),
+      new Messages(store.db, messaging, attachmentFiles, presence),
       access,
     );
     registerKnowledgeRoutes(app, store.db, new Knowledge(store.db), new KnowledgeReferences(store.db), access);

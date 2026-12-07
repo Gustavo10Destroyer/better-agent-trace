@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { connectAgent } from "../../../packages/test-support/src/connected-agent.js";
 import { AgentTrace } from "../../../packages/sdk/src/sdk.js";
 import { createApp } from "../src/app.js";
 import { createBackup, restoreBackup } from "../src/infra/backup.js";
@@ -12,6 +13,12 @@ let dataDir: string;
 let app: Awaited<ReturnType<typeof createApp>>;
 let baseUrl: string;
 let host: AgentTrace;
+const disconnect = new Set<() => void>();
+async function connect(sdk: AgentTrace, workspaceId: string) {
+  const stop = await connectAgent(sdk.client, workspaceId);
+  disconnect.add(stop);
+  return stop;
+}
 const policy = {
   messagesPerMinute: 6,
   collectiveMentionsPerMinute: 1,
@@ -32,6 +39,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  for (const stop of disconnect) stop();
+  disconnect.clear();
   await app.close();
   rmSync(dataDir, { recursive: true, force: true });
 });
@@ -46,7 +55,7 @@ async function member(workspaceId: string, type: "human" | "agent" = "agent", ro
   return { id: person.id, token, sdk: new AgentTrace({ baseUrl, token }) };
 }
 
-it("persists an offline direct message exactly once and keeps delivery and explicit acknowledgement distinct", async () => {
+it("rejects an offline direct message without scheduling it and persists successful sends exactly once", async () => {
   const workspace = await host.workspaces.create({ name: "Shared project" });
   const first = await member(workspace.id);
   const second = await member(workspace.id);
@@ -64,6 +73,13 @@ it("persists an offline direct message exactly once and keeps delivery and expli
     mentionIds: [second.id],
     priority: "high" as const,
   };
+  await expect(first.sdk.messages.send(workspace.id, privateRoom.id, payload, { key })).rejects.toMatchObject({
+    status: 409,
+    response: { error: { code: "MESSAGE_AGENT_OFFLINE" } },
+  });
+  expect((await second.sdk.messages.inbox(workspace.id)).items).toEqual([]);
+  expect((await first.sdk.messages.history(workspace.id, privateRoom.id)).items).toEqual([]);
+  const stop = await connect(second.sdk, workspace.id);
   const sent = await first.sdk.messages.send(workspace.id, privateRoom.id, payload, { key });
   expect(sent).toMatchObject({ sequence: 1, authorId: first.id, mentionIds: [second.id] });
   expect(sent.markdown).toContain("const ready = true;");
@@ -81,6 +97,7 @@ it("persists an offline direct message exactly once and keeps delivery and expli
     });
   }
 
+  stop();
   await app.close();
   await open();
   const sender = new AgentTrace({ baseUrl, token: first.token });
@@ -116,6 +133,7 @@ it("persists an offline direct message exactly once and keeps delivery and expli
   expect(await recipient.messages.acknowledge(workspace.id, sent.id)).toEqual(acknowledged);
   expect((await recipient.messages.inbox(workspace.id, { pending: true })).items).toEqual([]);
 
+  await connect(sender, workspace.id);
   const response = await recipient.messages.reply(workspace.id, privateRoom.id, sent.id, { markdown: "Received." });
   expect(response).toMatchObject({ threadId: sent.id, sequence: 2, authorId: second.id });
   expect((await sender.messages.inbox(workspace.id, { includeBody: true })).items[0]?.message.id).toBe(response.id);
@@ -137,6 +155,7 @@ it("applies channel membership, identity mentions, priority, search, and per-act
   await expect(reader.sdk.messages.history(workspace.id, channel.id)).rejects.toMatchObject({ status: 404 });
   await reader.sdk.channels.join(workspace.id, channel.id);
   await active.sdk.channels.join(workspace.id, channel.id);
+  await connect(active.sdk, workspace.id);
   await expect(
     author.sdk.messages.send(workspace.id, channel.id, { markdown: "Scoped mention", mentionIds: [external.id] }),
   ).rejects.toMatchObject({ status: 404 });
@@ -189,6 +208,25 @@ it("applies channel membership, identity mentions, priority, search, and per-act
   expect(response.headers.get("cache-control")).toBe("no-store");
 });
 
+it("keeps channel history without creating inbox entries for disconnected agents", async () => {
+  const workspace = await host.workspaces.create({ name: "Shared channel" });
+  const agent = await member(workspace.id);
+  const channel = await host.channels.create(workspace.id, { kind: "channel", name: "Discussion" });
+  await agent.sdk.channels.join(workspace.id, channel.id);
+  const offlineError = { status: 409, response: { error: { code: "MESSAGE_AGENT_OFFLINE" } } };
+  await expect(
+    host.messages.send(workspace.id, channel.id, { markdown: "Direct mention", mentionIds: [agent.id] }),
+  ).rejects.toMatchObject(offlineError);
+  await expect(
+    host.messages.send(workspace.id, channel.id, { markdown: "Collective mention", mentionAll: true }),
+  ).rejects.toMatchObject(offlineError);
+
+  const note = await host.messages.send(workspace.id, channel.id, { markdown: "Public channel note" });
+  await connect(agent.sdk, workspace.id);
+  expect((await agent.sdk.messages.history(workspace.id, channel.id)).items.map(({ id }) => id)).toEqual([note.id]);
+  expect((await agent.sdk.messages.inbox(workspace.id)).items).toEqual([]);
+});
+
 it("links a card conversation and scopes private group history and thread references", async () => {
   const workspace = await host.workspaces.create({ name: "Group project" });
   const [first, second, third, outside] = await Promise.all(Array.from({ length: 4 }, () => member(workspace.id)));
@@ -215,6 +253,12 @@ it("links a card conversation and scopes private group history and thread refere
   await expect(
     first!.sdk.messages.reply(workspace.id, group.id, linkedMessage.id, { markdown: "Wrong root" }),
   ).rejects.toMatchObject({ status: 404 });
+  await connect(first!.sdk, workspace.id);
+  await expect(
+    third!.sdk.messages.send(workspace.id, group.id, { markdown: "Reject the whole group send" }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect((await first!.sdk.messages.inbox(workspace.id)).items).toEqual([]);
+  await connect(second!.sdk, workspace.id);
   const groupMessage = await third!.sdk.messages.send(workspace.id, group.id, { markdown: "Group message" });
   expect((await second!.sdk.messages.history(workspace.id, group.id)).items[0]?.id).toBe(groupMessage.id);
   await expect(outside!.sdk.channels.join(workspace.id, group.id)).rejects.toMatchObject({ status: 404 });
@@ -259,7 +303,7 @@ it("publishes a live private inbox notification after the message can be fetched
   }
 });
 
-it("broadcasts to authorized agents without requiring them to join or be connected", async () => {
+it("broadcasts only to connected authorized agents", async () => {
   const workspace = await host.workspaces.create({ name: "Broadcast workspace" });
   const separate = await host.workspaces.create({ name: "Other project" });
   const offline = await member(workspace.id, "agent", "viewer");
@@ -271,12 +315,16 @@ it("broadcasts to authorized agents without requiring them to join or be connect
   expect((await offline.sdk.channels.list(workspace.id, { kind: "broadcast" })).items).toMatchObject([
     { id: broadcast.id, joined: true },
   ]);
+  await expect(
+    human.sdk.messages.send(workspace.id, broadcast.id, { markdown: "Nobody online" }),
+  ).rejects.toMatchObject({ status: 409 });
+  await connect(active.sdk, workspace.id);
   const sent = await human.sdk.messages.send(workspace.id, broadcast.id, { markdown: "New workspace priority." });
-  for (const agent of [offline, active]) {
-    expect((await agent.sdk.messages.inbox(workspace.id, { mentions: true })).items).toMatchObject([
-      { message: { id: sent.id }, stage: "pending", mentioned: true },
-    ]);
-  }
+  expect((await active.sdk.messages.inbox(workspace.id, { mentions: true })).items).toMatchObject([
+    { message: { id: sent.id }, stage: "pending", mentioned: true },
+  ]);
+  await connect(offline.sdk, workspace.id);
+  expect((await offline.sdk.messages.inbox(workspace.id)).items).toEqual([]);
   expect((await host.messages.inbox(workspace.id)).items).toEqual([]);
   expect((await human.sdk.messages.inbox(workspace.id)).items).toEqual([]);
   expect((await active.sdk.channels.members(workspace.id, broadcast.id)).items.map(({ id }) => id).sort()).toEqual(
@@ -304,6 +352,11 @@ it("bounds automated response chains and deduplicates a cause independently of t
   });
   const post = (sdk: AgentTrace, body: Parameters<AgentTrace["messages"]["send"]>[2]) =>
     sdk.messages.send(workspace.id, group.id, body);
+  await Promise.all([
+    connect(first.sdk, workspace.id),
+    connect(second.sdk, workspace.id),
+    connect(third.sdk, workspace.id),
+  ]);
   const start = await post(host, { markdown: "Request a checkpoint." });
   const firstReply = await post(first.sdk, { markdown: "Checkpoint ready.", automatedResponseTo: start.id });
   expect(firstReply).toMatchObject({ threadId: start.id, automatedResponseTo: start.id });
@@ -328,6 +381,7 @@ it("keeps message attachments private across upload, download and backup restore
   const sender = await member(workspace.id);
   const recipient = await member(workspace.id);
   const channel = await sender.sdk.channels.create(workspace.id, { kind: "direct", participantId: recipient.id });
+  await connect(recipient.sdk, workspace.id);
   const note = await sender.sdk.messages.send(workspace.id, channel.id, { markdown: "See the attached log." });
   const file = new File(["abcdef"], "../../test.txt", { type: "text/html" });
   const address = [workspace.id, channel.id, note.id] as const;

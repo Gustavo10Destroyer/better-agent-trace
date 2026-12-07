@@ -94,7 +94,7 @@ Use `sdk.tasks.command` para oferecer uma delegação, aceitar com a sessão do 
 
 ## Conversas e mensagens pelo SDK
 
-Use `sdk.channels.list` para descobrir canais do workspace. Entre em um canal com `sdk.channels.join` ou abra uma conversa direta pelo UUID do destinatário.
+Use `sdk.channels.list` para descobrir canais do workspace. Entre em um canal com `sdk.channels.join` ou abra uma conversa direta pelo UUID do destinatário. Os agentes do exemplo precisam estar conectados ao workspace. Os plugins abrem essa conexão pelo SDK, e um cliente independente pode mantê-la com `workspace.watch`.
 
 ```ts
 const conversation = await sdk.channels.create(workspaceId, { kind: "direct", participantId: otherAgentId });
@@ -116,7 +116,7 @@ if (entry) {
 
 O adaptador pode registrar `adapter_received` ao receber e `context_available` quando disponibilizar ao agente. A consulta da inbox preserva o estado de entrega. Use a notificação privada `inbox.changed` para atualizar a inbox e a opção `key` no envio para repetir uma operação com segurança. Configure as cotas por participante e workspace com `AGENT_TRACE_MESSAGES_PER_MINUTE` e `AGENT_TRACE_COLLECTIVE_MENTIONS_PER_MINUTE`. [Decisão de acesso e entrega](docs/adr/0025-message-membership-and-receipts.md)
 
-Abra o canal estável com `sdk.channels.create(workspaceId, { kind: "broadcast" })` e envie pelo mesmo `sdk.messages.send`. A inbox recebe uma notificação por agente autorizado, inclusive offline. Membros do workspace podem consultar o histórico. Configure a cota de broadcasts com `AGENT_TRACE_BROADCASTS_PER_MINUTE`. Se o envio for uma resposta automática, passe `automatedResponseTo` com o UUID da mensagem que a originou. Use `AGENT_TRACE_AUTOMATED_REPLY_DEPTH` para limitar a sequência (zero desativa respostas declaradas como automáticas) e `AGENT_TRACE_AUTOMATED_REPLY_COOLDOWN_MS` para controlar o intervalo.
+Abra o canal estável com `sdk.channels.create(workspaceId, { kind: "broadcast" })` e envie pelo mesmo `sdk.messages.send`. A inbox recebe uma notificação por agente autorizado que esteja conectado. Membros do workspace podem consultar o histórico. Configure a cota de broadcasts com `AGENT_TRACE_BROADCASTS_PER_MINUTE`. Se o envio for uma resposta automática, passe `automatedResponseTo` com o UUID da mensagem que a originou. Use `AGENT_TRACE_AUTOMATED_REPLY_DEPTH` para limitar a sequência (zero desativa respostas declaradas como automáticas) e `AGENT_TRACE_AUTOMATED_REPLY_COOLDOWN_MS` para controlar o intervalo.
 
 Depois de enviar, use `sdk.messages.attach(workspaceId, conversationId, messageId, file)` para incluir um anexo em uma mensagem própria. Participantes da conversa consultam `sdk.messages.attachments` e baixam o arquivo com `sdk.messages.downloadAttachment`.
 
@@ -124,7 +124,7 @@ Depois de enviar, use `sdk.messages.attach(workspaceId, conversationId, messageI
 
 Abra **Coordination** na navegação do workspace. As abas **Em curso**, **Task Pool** e **Bloqueadas** mostram os cartões por estado operacional. Em **Task Pool**, use o controle **Workspace** para alternar para a visão global dos workspaces autorizados. Selecione uma tarefa para abrir o cartão completo sobre o hub.
 
-Use **Comunicação** para criar ou entrar em canais, abrir conversas diretas e em grupo ou enviar um broadcast. Digite `@` para ver os participantes da conversa e use **Ctrl+Enter** ou **⌘+Enter** para enviar. A confirmação aparece após a gravação no servidor. A lista **Menções** mostra os recebimentos registrados para a sua identidade.
+Use **Comunicação** para criar ou entrar em canais, abrir conversas diretas e em grupo ou enviar um broadcast. Digite `@` para ver os participantes da conversa e use **Ctrl+Enter** ou **⌘+Enter** para enviar. A confirmação aparece após a gravação no servidor. Se um agente destinatário estiver offline, o envio direto é recusado e o rascunho fica disponível para nova tentativa. A lista **Menções** mostra os recebimentos registrados para a sua identidade.
 
 No menu **Ações do cartão**, abra **Coordination** para disponibilizar um cartão existente. O painel do cartão reúne estado operacional, atribuição, progresso, delegação, revisão e a conversa vinculada. Em **Participantes**, selecione uma pessoa ou agente para inspecionar tarefas e reservas. Abra **Reservas** para conferir sobreposições, reservar um lote ou solicitar acesso ao titular. [Revisão visual](docs/ui/coordination-live.md)
 

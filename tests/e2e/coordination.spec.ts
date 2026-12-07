@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
+import { connectAgent } from "../../packages/test-support/src/connected-agent.js";
 import { AgentTrace } from "../../packages/sdk/src/sdk.js";
 
 async function enter(page: Page, token: string, workspace: string) {
@@ -20,7 +21,7 @@ function hostCredential() {
   return readFileSync(join(process.env.AGENT_TRACE_E2E_DATA_DIR!, "host-token"), "utf8").trim();
 }
 
-test("delivers a browser message to an offline agent, deduplicates a retry and shows the SDK reply live", async ({
+test("rejects an offline recipient, preserves the draft and delivers to the connected agent", async ({
   page,
   baseURL,
 }) => {
@@ -49,6 +50,11 @@ test("delivers a browser message to an offline agent, deduplicates a retry and s
   await composer.press("Space");
   await composer.pressSequentially("Pode revisar a entrega?");
   await chat.getByRole("combobox", { name: "Prioridade da mensagem" }).selectOption("high");
+  await chat.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(chat.getByRole("alert")).toContainText("O agente destinatário está offline");
+  await expect(composer).toHaveValue(/Pode revisar a entrega/);
+  expect((await agent.messages.inbox(workspace.id)).items).toEqual([]);
+  const stop = await connectAgent(agent.client, workspace.id);
   let intercepted = false;
   await page.route("**/conversations/*/messages", async (route) => {
     if (route.request().method() !== "POST" || intercepted) {
@@ -84,6 +90,7 @@ test("delivers a browser message to an offline agent, deduplicates a retry and s
   await chat.getByRole("button", { name: "Marcar como lida" }).click();
   await expect(chat.getByRole("button", { name: "Marcar como lida" })).toHaveCount(0);
   expect(errors).toEqual([]);
+  stop();
 
   const directory = process.env.AGENT_TRACE_COORDINATION_VISUAL_DIR;
   if (directory) {
@@ -221,6 +228,7 @@ test("sends a collective mention and keeps a busy workspace legible on desktop a
     markdown: "Vou confirmar os detalhes do contrato de eventos.",
   });
   const cursor = await first.coordination.sync(workspace.id);
+  const disconnectSecond = await connectAgent(second.client, workspace.id);
   const unwatch = first.client.watchWorkspace(workspace.id, {
     after: cursor.public.sequence,
     sessionId: session.id,
@@ -232,7 +240,9 @@ test("sends a collective mention and keeps a busy workspace legible on desktop a
     await page.emulateMedia({ colorScheme: "dark" });
     await enter(page, token, workspace.name);
     const chat = page.getByRole("region", { name: "Comunicação", exact: true });
-    await expect(page.locator(".coordination-metrics").filter({ hasText: "Agentes conectados" })).toContainText("1");
+    await expect(
+      page.locator(".coordination-metrics > div").filter({ hasText: "Agentes conectados" }).locator("strong"),
+    ).toHaveText("2");
     await expect(page.getByRole("region", { name: "Tarefas", exact: true })).toContainText(
       "Revisar o contrato de eventos",
     );
@@ -275,6 +285,7 @@ test("sends a collective mention and keeps a busy workspace legible on desktop a
     }
   } finally {
     unwatch();
+    disconnectSecond();
   }
 });
 

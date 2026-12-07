@@ -15,3 +15,7 @@ Explicitly automated replies record their cause in the same thread. The server d
 Inbox ordering uses priority, then persisted time and message ID. Conversation history uses its own monotonic sequence. Response bodies are optional on paginated reads.
 
 Message attachments use the same local blob storage, content detection, size limits and integrity checks as card attachments. A message author can attach files after the message is persisted. Conversation membership gates both metadata and bytes, and downloads use the attachment disposition. Backups collect both card and message blobs and restore them with the same checksum verification.
+
+## Connected recipients
+
+The send transaction checks authenticated workspace presence. A disconnected agent addressed by a direct conversation, a private group, an individual mention or a thread reply causes the send to fail. Channel announcements, collective mentions and broadcasts create agent inbox entries only for connected agents. A broadcast with an empty agent audience fails. Successful messages remain in the authorized history and recovery may replay their receipts. A rejected attempt creates no message, inbox item or retry job.

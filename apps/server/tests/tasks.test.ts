@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TaskLease } from "@agent-trace/contracts";
+import { connectAgent } from "../../../packages/test-support/src/connected-agent.js";
 import { AgentTrace } from "../../../packages/sdk/src/sdk.js";
 import { createApp } from "../src/app.js";
 import { readHostToken } from "../src/infra/database.js";
@@ -147,7 +148,15 @@ it("recovers expired work after restart with the checkpoint, progress, and previ
     ...authority(claimed.lease),
   });
   const channel = await beta.sdk.channels.create(workspaceId, { kind: "direct", participantId: alpha.actor.id });
-  await beta.sdk.messages.send(workspaceId, channel.id, { markdown: "Private handoff", mentionIds: [alpha.actor.id] });
+  const disconnect = await connectAgent(alpha.sdk.client, workspaceId);
+  try {
+    await beta.sdk.messages.send(workspaceId, channel.id, {
+      markdown: "Private handoff",
+      mentionIds: [alpha.actor.id],
+    });
+  } finally {
+    disconnect();
+  }
   const context = await alpha.sdk.coordination.getContext(workspaceId, { sessionId: sessions[0].id });
   expect(context).toMatchObject({
     actor: { id: alpha.actor.id },

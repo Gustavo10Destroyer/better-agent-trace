@@ -14,6 +14,7 @@ export interface PresencePeer {
   actor: EventActor;
   connectedAt: string;
   connection: PresenceConnection;
+  isOpen: () => boolean;
   receive?: (snapshot: WorkspacePresenceSnapshot) => void;
 }
 
@@ -41,10 +42,19 @@ export class WorkspacePresence {
     for (const peer of peers) peer.receive?.(snapshot);
   }
 
+  connectedAgentIds(workspaceId: string) {
+    return new Set(
+      [...(this.#workspaces.get(workspaceId) ?? [])]
+        .filter(({ actor, isOpen }) => actor.type === "agent" && isOpen())
+        .map(({ actor }) => actor.id),
+    );
+  }
+
   snapshot(workspaceId: string): WorkspacePresenceSnapshot {
     const participants = new Map<string, ParticipantPresence>();
     const contexts = new Map<string, Set<string>>();
-    for (const { actor, connectedAt, connection } of this.#workspaces.get(workspaceId) ?? []) {
+    for (const { actor, connectedAt, connection, isOpen } of this.#workspaces.get(workspaceId) ?? []) {
+      if (!isOpen()) continue;
       let participant = participants.get(actor.id);
       if (!participant) {
         participant = { actor, connectedAt, connections: [] };
