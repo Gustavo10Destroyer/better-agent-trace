@@ -274,6 +274,30 @@ export class MessagesApi {
     return this.client.message(workspaceId, conversationId, id, options.signal);
   }
 
+  attachments(
+    workspaceId: string,
+    conversationId: string,
+    id: string,
+    query: PageQuery = {},
+    options: RequestOptions = {},
+  ) {
+    return this.client.messageAttachments(workspaceId, conversationId, id, query, options.signal);
+  }
+
+  attach(workspaceId: string, conversationId: string, id: string, file: File, options: RequestOptions = {}) {
+    return this.client.uploadMessageAttachment(workspaceId, conversationId, id, file, options.key);
+  }
+
+  downloadAttachment(
+    workspaceId: string,
+    conversationId: string,
+    id: string,
+    attachmentId: string,
+    options: { range?: string; signal?: AbortSignal } = {},
+  ) {
+    return this.client.downloadMessageAttachment(workspaceId, conversationId, id, attachmentId, options);
+  }
+
   send(workspaceId: string, conversationId: string, input: SendMessage, options: RequestOptions = {}) {
     return this.client.sendMessage(workspaceId, conversationId, input, options.key);
   }

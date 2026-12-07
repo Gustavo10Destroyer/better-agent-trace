@@ -759,6 +759,23 @@ export const messages = sqliteTable(
   ],
 );
 
+export const messageAttachments = sqliteTable(
+  "message_attachments",
+  {
+    id: text().primaryKey(),
+    messageId: text()
+      .notNull()
+      .references(() => messages.id),
+    name: text().notNull(),
+    mime: text().notNull(),
+    size: integer().notNull(),
+    hash: text().notNull(),
+    preview: text().$type<"image" | "video">(),
+    createdAt: text().notNull(),
+  },
+  (t) => [index("message_attachment_order").on(t.messageId, t.id)],
+);
+
 export const messageInbox = sqliteTable(
   "message_inbox",
   {

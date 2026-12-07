@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { attachmentSchema } from "./card-details.js";
 import { pageQuerySchema, pageSchema, resourceIdSchema, utcTimestampSchema } from "./common.js";
 import { referenceSchema } from "./knowledge.js";
 
@@ -63,6 +64,9 @@ const messageHeader = {
 };
 export const messageSchema = z.object({ ...messageHeader, markdown: z.string().optional() });
 export const messageDetailSchema = z.object({ ...messageHeader, markdown: z.string() });
+export const messageAttachmentSchema = attachmentSchema.omit({ archivedAt: true });
+export const messageAttachmentPageSchema = pageSchema(messageAttachmentSchema);
+export const messageAttachmentUploadSchema = z.object({ attachment: messageAttachmentSchema });
 export const messageHistoryQuerySchema = z.strictObject({
   before: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),

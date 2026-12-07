@@ -15,6 +15,7 @@ export const BACKUP_VERSION = 1;
 const databaseFile = "agent-trace.sqlite";
 const attachmentsDirectory = "attachments";
 const manifestFile = "manifest.json";
+const messageAttachmentsMigration = 16;
 
 type SqliteDatabase = InstanceType<typeof Database>;
 type MigrationRow = { id: number; hash: string };
@@ -144,7 +145,8 @@ function inspectSnapshot(databasePath: string) {
   try {
     sqlite.pragma("journal_mode = DELETE");
     checkIntegrity(sqlite);
-    return { migrations: checkMigrations(sqlite), ...readAttachmentReferences(sqlite) };
+    const migrations = checkMigrations(sqlite);
+    return { migrations, ...readAttachmentReferences(sqlite, migrations.applied) };
   } finally {
     sqlite.close();
   }
@@ -189,14 +191,21 @@ function checkMigrations(sqlite: SqliteDatabase) {
   return { applied: rows.length, supported: migrations.length };
 }
 
-function readAttachmentReferences(sqlite: SqliteDatabase) {
+function readAttachmentReferences(sqlite: SqliteDatabase, appliedMigrations: number) {
   let rows: AttachmentRow[];
   try {
     rows = sqlite
       .prepare<[], AttachmentRow>("SELECT id, sourceAttachmentId, size, hash FROM card_attachments ORDER BY id")
       .all();
+    if (appliedMigrations > messageAttachmentsMigration) {
+      rows = rows.concat(
+        sqlite
+          .prepare<[], AttachmentRow>("SELECT id, NULL AS sourceAttachmentId, size, hash FROM message_attachments")
+          .all(),
+      );
+    }
   } catch {
-    throw new BackupError("BACKUP_DATABASE_INVALID", "The backup does not contain card attachment metadata.");
+    throw new BackupError("BACKUP_DATABASE_INVALID", "The backup does not contain the required attachment metadata.");
   }
 
   const byId = new Map(rows.map((row) => [row.id, row]));
@@ -405,7 +414,7 @@ export async function verifyBackup(directory: string): Promise<BackupVerificatio
     if (manifest.source.latestMigration !== migrations.applied - 1) {
       throw new BackupError("BACKUP_MANIFEST_INVALID", "The backup migration metadata does not match its database.");
     }
-    const { byId, references } = readAttachmentReferences(sqlite);
+    const { byId, references } = readAttachmentReferences(sqlite, migrations.applied);
     if (references.size !== manifest.attachments.length) {
       throw new BackupError("BACKUP_MANIFEST_INVALID", "The backup attachment metadata does not match its manifest.");
     }

@@ -7,6 +7,8 @@ import {
   conversationSchema,
   createConversationSchema,
   inboxQuerySchema,
+  messageAttachmentPageSchema,
+  messageAttachmentUploadSchema,
   messageDetailSchema,
   messageHistoryPageSchema,
   messageHistoryQuerySchema,
@@ -20,6 +22,8 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Conversations } from "../modules/conversations.js";
 import type { Messages } from "../modules/messages.js";
+import { DomainError } from "../modules/errors.js";
+import { sendAttachment } from "./attachment-routes.js";
 import type { LocalAccess, LocalApp } from "./local-access.js";
 
 const workspace = z.object({ workspaceId: resourceIdSchema });
@@ -30,6 +34,8 @@ const root = "/api/v1/workspaces/:workspaceId";
 const conversations = `${root}/conversations`;
 const conversation = `${conversations}/:conversationId`;
 const messages = `${conversation}/messages`;
+const message = `${messages}/:messageId`;
+const attachments = `${message}/attachments`;
 const inbox = `${root}/inbox`;
 
 async function noStore(_request: FastifyRequest, reply: FastifyReply) {
@@ -127,12 +133,73 @@ export function registerMessagingRoutes(
       reply.code(201).send(delivery.send(auth(req), req.params, req.body, req.headers["idempotency-key"])),
   );
   app.get(
-    `${messages}/:messageId`,
+    message,
     {
       onRequest: noStore,
       schema: { params: address.extend(messageId), response: { 200: messageDetailSchema, default: apiErrorSchema } },
     },
     async (req) => delivery.get(auth(req), req.params, req.params.messageId),
+  );
+  app.get(
+    attachments,
+    {
+      onRequest: noStore,
+      schema: {
+        params: address.extend(messageId),
+        querystring: pageQuerySchema,
+        response: { 200: messageAttachmentPageSchema, default: apiErrorSchema },
+      },
+    },
+    async (req) => delivery.attachments(auth(req), req.params, req.params.messageId, req.query),
+  );
+  app.post(
+    attachments,
+    {
+      onRequest: noStore,
+      schema: {
+        params: address.extend(messageId),
+        headers: key,
+        consumes: ["multipart/form-data"],
+        response: { 201: messageAttachmentUploadSchema, default: apiErrorSchema },
+      },
+    },
+    async (req, reply) => {
+      const actor = auth(req);
+      delivery.requireAttachmentAuthor(actor, req.params, req.params.messageId);
+      const part = await req.file();
+      if (!part || part.fieldname !== "file")
+        throw new DomainError(400, "ATTACHMENT_REQUIRED", "Send one file in the file field.");
+      const result = await delivery.upload(
+        actor,
+        req.params,
+        req.params.messageId,
+        part.filename,
+        part.file,
+        req.headers["idempotency-key"],
+      );
+      return reply.code(201).send(result);
+    },
+  );
+  app.get(
+    `${attachments}/:attachmentId`,
+    {
+      onRequest: noStore,
+      schema: {
+        params: address.extend({ ...messageId, attachmentId: resourceIdSchema }),
+        produces: ["application/octet-stream"],
+      },
+    },
+    async (req, reply) =>
+      sendAttachment(
+        reply,
+        await delivery.download(
+          auth(req),
+          req.params,
+          req.params.messageId,
+          req.params.attachmentId,
+          req.headers.range,
+        ),
+      ),
   );
   app.get(
     inbox,

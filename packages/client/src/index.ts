@@ -32,6 +32,8 @@ import {
   conversationMemberPageSchema,
   conversationPageSchema,
   conversationSchema,
+  messageAttachmentPageSchema,
+  messageAttachmentUploadSchema,
   messageDetailSchema,
   messageHistoryPageSchema,
   messageInboxItemSchema,
@@ -424,11 +426,15 @@ export class AgentTraceClient {
   }
 
   async downloadAttachment(address: CardAddress, id: string, options: { range?: string; signal?: AbortSignal } = {}) {
+    return this.downloadBlob(this.attachmentUrl(address, id), options);
+  }
+
+  private async downloadBlob(url: string, options: { range?: string; signal?: AbortSignal }) {
     const headers = new Headers();
     if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
     if (options.range) headers.set("Range", options.range);
     return this.requireSuccess(
-      await fetch(this.attachmentUrl(address, id), {
+      await fetch(url, {
         headers,
         ...(options.signal ? { signal: options.signal } : {}),
       }),
@@ -767,6 +773,42 @@ export class AgentTraceClient {
     );
   }
 
+  messageAttachments(
+    workspaceId: string,
+    conversationId: string,
+    id: string,
+    query: PageQuery = {},
+    signal?: AbortSignal,
+  ) {
+    return this.request(messageAttachmentPath(workspaceId, conversationId, id), messageAttachmentPageSchema, {
+      query,
+      signal,
+    });
+  }
+
+  uploadMessageAttachment(workspaceId: string, conversationId: string, id: string, file: File, key?: string) {
+    const body = new FormData();
+    body.append("file", file);
+    return this.request(messageAttachmentPath(workspaceId, conversationId, id), messageAttachmentUploadSchema, {
+      method: "POST",
+      body,
+      key,
+    });
+  }
+
+  downloadMessageAttachment(
+    workspaceId: string,
+    conversationId: string,
+    id: string,
+    attachmentId: string,
+    options: { range?: string; signal?: AbortSignal } = {},
+  ) {
+    return this.downloadBlob(
+      `${this.apiRoot}${messageAttachmentPath(workspaceId, conversationId, id)}/${encodeURIComponent(attachmentId)}`,
+      options,
+    );
+  }
+
   sendMessage(workspaceId: string, conversationId: string, input: SendMessage, key?: string) {
     return this.request(`${conversationPath(workspaceId, conversationId)}/messages`, messageDetailSchema, {
       method: "POST",
@@ -964,4 +1006,8 @@ function taskPath(workspaceId: string, cardId: string) {
 
 function conversationPath(workspaceId: string, conversationId: string) {
   return `${workspacePath(workspaceId)}/conversations/${encodeURIComponent(conversationId)}`;
+}
+
+function messageAttachmentPath(workspaceId: string, conversationId: string, messageId: string) {
+  return `${conversationPath(workspaceId, conversationId)}/messages/${encodeURIComponent(messageId)}/attachments`;
 }

@@ -26,7 +26,8 @@ import { registerTemplateRoutes } from "./http/template-routes.js";
 import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
 import { messagingPolicy, taskPolicy } from "./infra/local-config.js";
 import { openDatabase } from "./infra/database.js";
-import { Attachments, maxUploadBytes } from "./modules/attachments.js";
+import { AttachmentFiles, maxUploadBytes } from "./modules/attachment-files.js";
+import { Attachments } from "./modules/attachments.js";
 import { Actors } from "./modules/actors.js";
 import { AutomationRules } from "./modules/automation-rules.js";
 import { AutomationRunner } from "./modules/automation-runner.js";
@@ -89,6 +90,7 @@ export async function createApp({
     await app.register(cookie);
     await app.register(websocket, { options: { maxPayload: 4096 } });
     const uploadLimit = maxUploadBytes();
+    const attachmentFiles = new AttachmentFiles(dataDir, uploadLimit);
     await app.register(multipart, {
       throwFileSizeLimit: false,
       limits: {
@@ -164,7 +166,12 @@ export async function createApp({
     registerKanbanRoutes(app, kanban, access);
     registerTaskRoutes(app, new Tasks(store.db, kanban, taskExecution), access);
     registerWorkspaceStream(app, store.db, access);
-    registerMessagingRoutes(app, new Conversations(store.db), new Messages(store.db, messaging), access);
+    registerMessagingRoutes(
+      app,
+      new Conversations(store.db),
+      new Messages(store.db, messaging, attachmentFiles),
+      access,
+    );
     registerKnowledgeRoutes(app, store.db, new Knowledge(store.db), new KnowledgeReferences(store.db), access);
     registerTemplateRoutes(app, new Templates(store.db), access);
     registerSearchRoutes(app, new Search(store.db), access);
@@ -200,7 +207,7 @@ export async function createApp({
     });
     app.addHook("preClose", async () => clearInterval(leaseTimer));
 
-    registerAttachmentRoutes(app, new Attachments(store.db, dataDir, uploadLimit), access);
+    registerAttachmentRoutes(app, new Attachments(store.db, attachmentFiles), access);
 
     if (webRoot) await app.register(fastifyStatic, { root: webRoot, wildcard: false });
 

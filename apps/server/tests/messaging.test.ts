@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { AgentTrace } from "../../../packages/sdk/src/sdk.js";
 import { createApp } from "../src/app.js";
+import { createBackup, restoreBackup } from "../src/infra/backup.js";
 import { readHostToken } from "../src/infra/database.js";
 
 let dataDir: string;
@@ -320,4 +321,42 @@ it("bounds automated response chains and deduplicates a cause independently of t
     response: { error: { code: "AUTOMATED_REPLY_COOLDOWN" } },
   });
   await expect(post(first.sdk, { markdown: "Manual note." })).resolves.toMatchObject({ automatedResponseTo: null });
+});
+
+it("keeps message attachments private across upload, download and backup restore", async () => {
+  const workspace = await host.workspaces.create({ name: "Attachment handoff" });
+  const sender = await member(workspace.id);
+  const recipient = await member(workspace.id);
+  const channel = await sender.sdk.channels.create(workspace.id, { kind: "direct", participantId: recipient.id });
+  const note = await sender.sdk.messages.send(workspace.id, channel.id, { markdown: "See the attached log." });
+  const file = new File(["abcdef"], "../../test.txt", { type: "text/html" });
+  const address = [workspace.id, channel.id, note.id] as const;
+  const key = randomUUID();
+  const { attachment } = await sender.sdk.messages.attach(...address, file, { key });
+  expect(attachment).toMatchObject({ size: 6, name: "test.txt", mime: "application/octet-stream" });
+  expect(await sender.sdk.messages.attach(...address, file, { key })).toEqual({ attachment });
+  await expect(recipient.sdk.messages.attach(...address, file)).rejects.toMatchObject({ status: 403 });
+  await expect(host.messages.attachments(...address)).rejects.toMatchObject({ status: 404 });
+  await expect(host.messages.downloadAttachment(...address, attachment.id)).rejects.toMatchObject({ status: 404 });
+  expect((await recipient.sdk.messages.attachments(...address)).items).toEqual([attachment]);
+  const part = await recipient.sdk.messages.downloadAttachment(...address, attachment.id, { range: "bytes=1-3" });
+  expect(part.status).toBe(206);
+  expect(part.headers.get("content-disposition")).toContain("attachment;");
+  expect(part.headers.get("cache-control")).toBe("private, no-store");
+  expect(await part.text()).toBe("bcd");
+
+  const backupDir = join(dataDir, "backup");
+  const restoredDir = join(dataDir, "restored");
+  await createBackup(dataDir, backupDir);
+  await restoreBackup(backupDir, restoredDir);
+  const restored = await createApp({ dataDir: restoredDir, port: 0 });
+  try {
+    const url = await restored.listen({ host: "127.0.0.1", port: 0 });
+    const agent = new AgentTrace({ baseUrl: url, token: recipient.token });
+    expect((await agent.messages.attachments(...address)).items).toEqual([attachment]);
+    expect(await (await agent.messages.downloadAttachment(...address, attachment.id)).text()).toBe("abcdef");
+  } finally {
+    restored.server.closeAllConnections();
+    await restored.close();
+  }
 });

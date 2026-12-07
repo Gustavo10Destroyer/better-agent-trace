@@ -13,3 +13,5 @@ Rate limits apply to new messages per sender and workspace, with separate quotas
 Explicitly automated replies record their cause in the same thread. The server deduplicates one response per actor and cause, limits causal depth and applies a per-sender cooldown. These controls apply when an integration declares an automated response. All messages count against the general quota.
 
 Inbox ordering uses priority, then persisted time and message ID. Conversation history uses its own monotonic sequence. Response bodies are optional on paginated reads.
+
+Message attachments use the same local blob storage, content detection, size limits and integrity checks as card attachments. A message author can attach files after the message is persisted. Conversation membership gates both metadata and bytes, and downloads use the attachment disposition. Backups collect both card and message blobs and restore them with the same checksum verification.

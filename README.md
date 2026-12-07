@@ -116,6 +116,8 @@ O adaptador pode registrar `adapter_received` ao receber e `context_available` q
 
 Abra o canal estável com `sdk.channels.create(workspaceId, { kind: "broadcast" })` e envie pelo mesmo `sdk.messages.send`. A inbox recebe uma notificação por agente autorizado, inclusive offline. Membros do workspace podem consultar o histórico. Configure a cota de broadcasts com `AGENT_TRACE_BROADCASTS_PER_MINUTE`. Se o envio for uma resposta automática, passe `automatedResponseTo` com o UUID da mensagem que a originou. Use `AGENT_TRACE_AUTOMATED_REPLY_DEPTH` para limitar a sequência (zero desativa respostas declaradas como automáticas) e `AGENT_TRACE_AUTOMATED_REPLY_COOLDOWN_MS` para controlar o intervalo.
 
+Depois de enviar, use `sdk.messages.attach(workspaceId, conversationId, messageId, file)` para incluir um anexo em uma mensagem própria. Participantes da conversa consultam `sdk.messages.attachments` e baixam o arquivo com `sdk.messages.downloadAttachment`.
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

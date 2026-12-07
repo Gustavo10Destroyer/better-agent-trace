@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C3 · Anexos de mensagem
+
+A migração 0016 associa anexos a mensagens gravadas. A API e o SDK usam o armazenamento local de arquivos existente e confirmam o upload depois da gravação. A lista e o download exigem acesso à conversa. A inclusão de anexos cabe ao autor e gera uma notificação privada para destinatários que conservam acesso. O backup inclui os blobs de mensagens e cartões. [ADR 0025](docs/adr/0025-message-membership-and-receipts.md)
+
+O teste integrado verifica envio idempotente, isolamento de metadados e bytes, leitura parcial e restauração com as credenciais dos destinatários. Passaram 118 testes Vitest, 26 cenários Chromium na aplicação compilada, tipos, lint e formatação. O próximo incremento é C4, com reservas de recursos e detecção de conflitos.
+
 ## C3 · Broadcasts e controles de automação
 
 A migração 0015 acrescenta uma conversa estável de broadcast por workspace e o vínculo causal de respostas automáticas declaradas. O histórico do broadcast segue o acesso ao workspace, e a inbox recebe cópias para os agentes autorizados no momento do envio. O servidor limita broadcasts, deduplica respostas automáticas por ator e causa e limita frequência e profundidade da sequência. [ADR 0025](docs/adr/0025-message-membership-and-receipts.md)
@@ -64,7 +70,7 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 | C0 · Análise e protótipo   | Concluída               |
 | C1 · Infraestrutura        | C1 entregue             |
 | C2 · Global Task Pool      | Entregue pela API e SDK |
-| C3 · Comunicação           | API e SDK em andamento  |
+| C3 · Comunicação           | Entregue pela API e SDK |
 | C4 · Resource Reservations | Planejada               |
 | C5 · Coordination Hub      | Planejada               |
 | C6 · SDK e integrações     | Planejada               |

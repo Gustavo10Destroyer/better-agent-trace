@@ -1,11 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, getTableColumns, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { DescriptionError, descriptionMarkdown, descriptionText, publishDescription } from "@agent-trace/editor";
-import { resourceIdSchema } from "@agent-trace/contracts";
-import type { Actor, AcknowledgeMessage, HistoryQuery, InboxQuery, ParsedMessage } from "@agent-trace/contracts";
+import { messageAttachmentUploadSchema, resourceIdSchema } from "@agent-trace/contracts";
+import type {
+  Actor,
+  AcknowledgeMessage,
+  HistoryQuery,
+  InboxQuery,
+  PageQuery,
+  ParsedMessage,
+} from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import type { messagingPolicy } from "../infra/local-config.js";
-import { conversationMembers, conversations, messageInbox, messages } from "../infra/schema.js";
+import { conversationMembers, conversations, messageAttachments, messageInbox, messages } from "../infra/schema.js";
+import type { AttachmentContents, AttachmentFiles } from "./attachment-files.js";
 import { conversationMembersQuery, requireConversation, requireMessagingEditor } from "./conversations.js";
 import type { ConversationAddress } from "./conversations.js";
 import { DomainError } from "./errors.js";
@@ -45,6 +53,14 @@ function requireMessage(db: Store, address: ConversationAddress, id: string) {
     .get();
   if (!message) throw new DomainError(404, "MESSAGE_NOT_FOUND", "Message not found in this conversation.");
   return message;
+}
+
+function requireMessageAuthor(db: Store, actor: Actor, address: ConversationAddress, id: string) {
+  const conversation = requireConversation(db, actor, address);
+  if (requireMessage(db, address, id).authorId !== actor.id) {
+    throw new DomainError(403, "MESSAGE_ATTACHMENT_FORBIDDEN", "Only the message author can attach files.");
+  }
+  return conversation;
 }
 
 function canonicalMarkdown(markdown: string) {
@@ -124,6 +140,7 @@ export class Messages {
   constructor(
     private readonly db: AgentTraceDb,
     private readonly policy: MessagingPolicy,
+    private readonly files: AttachmentFiles,
   ) {}
 
   send(actor: Actor, address: ConversationAddress, input: ParsedMessage, key?: string) {
@@ -299,6 +316,97 @@ export class Messages {
       requireConversation(tx, actor, address);
       return messageDetail(requireMessage(tx, address, id));
     });
+  }
+
+  attachments(actor: Actor, address: ConversationAddress, id: string, { cursor, limit = 50 }: PageQuery) {
+    return this.db.transaction((tx) => {
+      requireConversation(tx, actor, address);
+      requireMessage(tx, address, id);
+      return cursorPage(
+        tx
+          .select()
+          .from(messageAttachments)
+          .where(and(eq(messageAttachments.messageId, id), cursor ? gt(messageAttachments.id, cursor) : undefined))
+          .orderBy(asc(messageAttachments.id))
+          .limit(limit + 1)
+          .all(),
+        limit,
+      );
+    });
+  }
+
+  requireAttachmentAuthor(actor: Actor, address: ConversationAddress, id: string) {
+    requireMessageAuthor(this.db, actor, address, id);
+  }
+
+  upload(
+    actor: Actor,
+    address: ConversationAddress,
+    id: string,
+    filename: string,
+    contents: AttachmentContents,
+    key?: string,
+  ) {
+    return this.files.save(filename, contents, ({ id: attachmentId, ...metadata }) =>
+      this.db.transaction(
+        (tx) => {
+          requireMessagingEditor(tx, actor, address.workspaceId);
+          const convo = requireMessageAuthor(tx, actor, address, id);
+          return createOnce(
+            tx,
+            { actorId: actor.id, scope: `message-attachment:${id}`, key, input: metadata },
+            messageAttachmentUploadSchema.parse,
+            () => {
+              const existing = tx
+                .select({ total: count() })
+                .from(messageAttachments)
+                .where(eq(messageAttachments.messageId, id))
+                .get()!.total;
+              if (existing >= 30)
+                throw new DomainError(409, "MESSAGE_ATTACHMENT_LIMIT", "This message already has 30 attachments.");
+              const at = new Date().toISOString();
+              const attachment = tx
+                .insert(messageAttachments)
+                .values({ id: attachmentId, messageId: id, ...metadata, createdAt: at })
+                .returning()
+                .get();
+              const members = conversationMembersQuery(tx, address, convo.kind === "broadcast").all();
+              const inbox = new Set(
+                tx
+                  .select({ actorId: messageInbox.actorId })
+                  .from(messageInbox)
+                  .where(eq(messageInbox.messageId, id))
+                  .all()
+                  .map(({ actorId }) => actorId),
+              );
+              notifyInbox(
+                tx,
+                address.workspaceId,
+                members.map(({ id }) => id).filter((id) => inbox.has(id)),
+                at,
+              );
+              return { attachment };
+            },
+          );
+        },
+        { behavior: "immediate" },
+      ),
+    );
+  }
+
+  async download(actor: Actor, address: ConversationAddress, id: string, attachmentId: string, header?: string) {
+    const attachment = this.db.transaction((tx) => {
+      requireConversation(tx, actor, address);
+      requireMessage(tx, address, id);
+      const row = tx
+        .select()
+        .from(messageAttachments)
+        .where(and(eq(messageAttachments.messageId, id), eq(messageAttachments.id, attachmentId)))
+        .get();
+      if (!row) throw new DomainError(404, "ATTACHMENT_NOT_FOUND", "Attachment not found in this message.");
+      return row;
+    });
+    return { attachment, ...(await this.files.download(attachment.id, attachment.size, header)) };
   }
 
   history(actor: Actor, address: ConversationAddress, query: HistoryQuery) {
