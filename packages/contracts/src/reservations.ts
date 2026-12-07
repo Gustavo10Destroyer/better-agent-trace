@@ -71,6 +71,7 @@ export const renewReservationBatchResultSchema = z.object({
 export const resourceReservationQuerySchema = pageQuerySchema.extend({
   state: z.enum(["active", "history"]).default("active"),
   actorId: resourceIdSchema.optional(),
+  conflicts: z.literal("true").optional(),
 });
 export const releaseReservationSchema = z.strictObject({
   reason: z.string().trim().min(1).max(500).optional(),
@@ -95,7 +96,9 @@ export type ReservationResource = z.infer<typeof reservationResourceSchema>;
 export type ReservationMode = z.infer<typeof reservationModeSchema>;
 export type ReservationConflictQuery = z.infer<typeof reservationConflictsQuerySchema>;
 export type ReserveResources = z.infer<typeof reserveResourcesSchema>;
-export type ReservationListQuery = Partial<z.output<typeof resourceReservationQuerySchema>>;
+export type ReservationListQuery = Partial<Omit<z.output<typeof resourceReservationQuerySchema>, "conflicts">> & {
+  conflicts?: true | "true" | undefined;
+};
 export type ReleaseReservation = z.infer<typeof releaseReservationSchema>;
 export type ResourceLease = z.infer<typeof resourceLeaseSchema>;
 

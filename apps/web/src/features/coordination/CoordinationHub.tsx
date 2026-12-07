@@ -19,6 +19,7 @@ import { useWorkspaceFeed } from "../workspaces/WorkspaceFeed";
 import { Communication } from "./Communication";
 import type { ChatSelection } from "./ConversationPicker";
 import { PersonAvatar } from "./PersonAvatar";
+import { ResourcePanel } from "./ResourcePanel";
 import { CoordinationTasks, CreateTaskPanel, TaskCardOverlay } from "./CoordinationTasks";
 import type { Task } from "./CoordinationTasks";
 import "./coordination.css";
@@ -29,24 +30,30 @@ const activityDate = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", time
 export function CoordinationHub({
   workspace,
   actorId,
+  isHost,
   readOnly,
   onTimeline,
+  initialConversationId,
 }: {
   workspace: Workspace;
   actorId: string;
+  isHost: boolean;
   readOnly: boolean;
   onTimeline: (actorId: string) => void;
+  initialConversationId?: string | undefined;
 }) {
   const { participants: presence, connection } = useWorkspaceFeed();
   const client = useQueryClient();
   const workspaceId = workspace.id;
   const tree = ["coordination", workspaceId];
   const [expanded, setExpanded] = useState(false);
-  const [selected, setSelected] = useState<ChatSelection>();
+  const [selected, setSelected] = useState<ChatSelection | undefined>(
+    initialConversationId ? { kind: "conversation", id: initialConversationId } : undefined,
+  );
   const [inspector, setInspector] = useState<CoordinationParticipant>();
   const [task, setTask] = useState<Task>();
   const [creating, setCreating] = useState(false);
-  const [conflicts, setConflicts] = useState(false);
+  const [resourceView, setResourceView] = useState<"active" | "conflicts">();
   const roster = useCursorPage([...tree, "roster"], (cursor, signal) =>
     api.coordinationParticipants(workspaceId, { cursor }, signal),
   );
@@ -54,16 +61,6 @@ export function CoordinationHub({
     queryKey: [...tree, "overview"],
     queryFn: ({ signal }) => api.coordinationOverview(workspaceId, signal),
   });
-  const activeReservations = useCursorPage(
-    [...tree, "resources", "active"],
-    (cursor, signal) => api.reservations(workspaceId, { cursor }, signal),
-    conflicts,
-  );
-  const accessRequests = useCursorPage(
-    [...tree, "resources", "requests"],
-    (cursor, signal) => api.reservationAccessRequests(workspaceId, { cursor, state: "pending" }, signal),
-    conflicts,
-  );
   const metrics = overview.data;
   const connected = new Map(presence.map((item) => [item.actor.id, item]));
   const rosterItems = roster.data?.pages.flatMap(({ items }) => items) ?? [];
@@ -141,7 +138,7 @@ export function CoordinationHub({
           )}
           <RequestError error={overview.error} onRetry={overview.refetch} />
           {Boolean(metrics?.conflicts) && (
-            <button className="coordination-conflict" type="button" onClick={() => setConflicts(true)}>
+            <button className="coordination-conflict" type="button" onClick={() => setResourceView("conflicts")}>
               <ShieldAlert />
               <span>
                 {metrics!.conflicts} {metrics!.conflicts === 1 ? "reserva em conflito" : "reservas em conflito"}
@@ -153,7 +150,7 @@ export function CoordinationHub({
           <section className="panel coordination-section" aria-labelledby="coordination-people-title">
             <header className="coordination-section-heading">
               <h3 id="coordination-people-title">Participantes</h3>
-              <button type="button" className="action quiet" onClick={() => setConflicts(true)}>
+              <button type="button" className="action quiet" onClick={() => setResourceView("active")}>
                 Reservas
               </button>
             </header>
@@ -226,58 +223,22 @@ export function CoordinationHub({
           onClose={() => setInspector(undefined)}
           onMessage={() => direct.mutate(participant)}
           onTimeline={() => onTimeline(participant.id)}
+          onOpenTask={(task) => {
+            setInspector(undefined);
+            setTask(task);
+          }}
         />
       )}
-      {conflicts && (
-        <DialogPanel
-          title="Reservas de recursos"
-          className="coordination-inspector"
-          onClose={() => setConflicts(false)}
-          focusTitle
-        >
-          <div className="stack">
-            {activeReservations.data?.pages
-              .flatMap(({ items }) => items)
-              .map((reservation) => (
-                <div className="coordination-reservation" key={reservation.id}>
-                  <strong>{people.get(reservation.actorId)?.name ?? "Participante"}</strong>
-                  <span>
-                    {reservation.mode === "exclusive"
-                      ? "Exclusiva"
-                      : reservation.mode === "shared"
-                        ? "Compartilhada"
-                        : "Informativa"}
-                  </span>
-                  {reservation.resources.map((resource) => (
-                    <code key={JSON.stringify(resource)}>{resource.key}</code>
-                  ))}
-                </div>
-              ))}
-            {activeReservations.isSuccess && !activeReservations.data.pages[0]?.items.length && (
-              <p>Nenhuma reserva ativa.</p>
-            )}
-            <LoadMore
-              available={activeReservations.hasNextPage}
-              loading={activeReservations.isFetchingNextPage}
-              onClick={activeReservations.fetchNextPage}
-            />
-            {accessRequests.data?.pages
-              .flatMap(({ items }) => items)
-              .map((request) => (
-                <div className="coordination-reservation" key={request.id}>
-                  <strong>Solicitação de acesso</strong>
-                  <span>{people.get(request.requesterId)?.name ?? "Participante"}</span>
-                  <p>{request.reason}</p>
-                </div>
-              ))}
-            <LoadMore
-              available={accessRequests.hasNextPage}
-              loading={accessRequests.isFetchingNextPage}
-              onClick={accessRequests.fetchNextPage}
-            />
-            <RequestError error={activeReservations.error ?? accessRequests.error} />
-          </div>
-        </DialogPanel>
+      {resourceView && (
+        <ResourcePanel
+          workspaceId={workspaceId}
+          actorId={actorId}
+          isHost={isHost}
+          people={people}
+          initial={resourceView}
+          readOnly={readOnly}
+          onClose={() => setResourceView(undefined)}
+        />
       )}
       {creating && (
         <CreateTaskPanel
@@ -296,6 +257,10 @@ export function CoordinationHub({
           actorId={actorId}
           onOpen={setTask}
           onClose={() => setTask(undefined)}
+          onConversation={(id) => {
+            setTask(undefined);
+            setSelected({ kind: "conversation", id });
+          }}
         />
       )}
     </div>
@@ -310,6 +275,7 @@ function ParticipantDetails({
   onClose,
   onMessage,
   onTimeline,
+  onOpenTask,
 }: {
   participant: CoordinationParticipant;
   workspaceId: string;
@@ -318,7 +284,33 @@ function ParticipantDetails({
   onClose: () => void;
   onMessage: () => void;
   onTimeline: () => void;
+  onOpenTask: (task: Task) => void;
 }) {
+  const client = useQueryClient();
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [taskSearch, setTaskSearch] = useState("");
+  const work = useQuery({
+    queryKey: ["coordination", workspaceId, "tasks", "participant", participant.id],
+    queryFn: ({ signal }) => api.tasks(workspaceId, { actorId: participant.id, group: "running", limit: 15 }, signal),
+  });
+  const q = taskSearch.trim() || undefined;
+  const candidates = useCursorPage(
+    ["coordination", workspaceId, "tasks", "assign", q],
+    (cursor, signal) => api.tasks(workspaceId, { group: "available", cursor, q }, signal),
+    assignOpen,
+  );
+  const assign = useMutation({
+    mutationFn: (task: Task) =>
+      api.taskCommand(workspaceId, task.cardId, {
+        action: "assign",
+        actorId: participant.id,
+        revision: task.revision,
+      }),
+    onSuccess: () => {
+      setAssignOpen(false);
+      void client.invalidateQueries({ queryKey: ["coordination", workspaceId, "tasks"] });
+    },
+  });
   const reservations = useQuery({
     queryKey: ["coordination", workspaceId, "resources", participant.id],
     queryFn: ({ signal }) => api.reservations(workspaceId, { actorId: participant.id, limit: 15 }, signal),
@@ -386,6 +378,14 @@ function ParticipantDetails({
             </div>
           )}
         </dl>
+        <h3>Tarefas em curso</h3>
+        {work.isSuccess && !work.data.items.length && <p className="muted">Sem tarefas em andamento.</p>}
+        {work.data?.items.map((task) => (
+          <button type="button" key={task.cardId} className="action secondary" onClick={() => onOpenTask(task)}>
+            {task.title}
+          </button>
+        ))}
+        <RequestError error={work.error} onRetry={work.refetch} />
         <h3>Recursos reservados</h3>
         {reservations.data?.items.length ? (
           <ul>
@@ -407,10 +407,54 @@ function ParticipantDetails({
               <MessageSquare /> Mensagem
             </button>
           )}
+          {!readOnly && (
+            <button
+              className="action secondary"
+              type="button"
+              aria-expanded={assignOpen}
+              onClick={() => setAssignOpen(!assignOpen)}
+            >
+              Atribuir tarefa
+            </button>
+          )}
           <button className="action secondary" type="button" onClick={onTimeline}>
             <Clock3 /> Atividade
           </button>
         </div>
+        {assignOpen && (
+          <div className="stack">
+            <label className="field">
+              Buscar tarefa disponível
+              <input
+                type="search"
+                value={taskSearch}
+                maxLength={256}
+                onChange={(event) => setTaskSearch(event.currentTarget.value)}
+              />
+            </label>
+            <div className="coordination-dialog-choices">
+              {candidates.data?.pages
+                .flatMap(({ items }) => items)
+                .map((task) => (
+                  <button
+                    key={task.cardId}
+                    type="button"
+                    className="action quiet"
+                    disabled={assign.isPending}
+                    onClick={() => assign.mutate(task)}
+                  >
+                    {task.title}
+                  </button>
+                ))}
+            </div>
+            <LoadMore
+              available={candidates.hasNextPage}
+              loading={candidates.isFetchingNextPage}
+              onClick={candidates.fetchNextPage}
+            />
+            <RequestError error={candidates.error ?? assign.error} />
+          </div>
+        )}
       </div>
     </DialogPanel>
   );

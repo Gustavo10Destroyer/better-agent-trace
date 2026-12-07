@@ -22,6 +22,7 @@ import { api } from "../../lib/api";
 import { IconButton, InlineTitle, Menu, MenuItem, MenuSeparator, SurfaceProvider } from "../../ui/primitives";
 import { CardArtifacts } from "../knowledge/CardArtifacts";
 import { RequestError } from "../workspaces/Feedback";
+import { TaskControls } from "../coordination/TaskControls";
 import { AttachmentsSection, DetailCover } from "./AssetsSections";
 import { CardActivity } from "./CardActivity";
 import { CardProperties } from "./CardProperties";
@@ -39,6 +40,8 @@ type Props = {
   cards: KanbanCard[];
   readOnly: boolean;
   focusTitle?: boolean | undefined;
+  showCoordination?: boolean | undefined;
+  onCoordinationConversation?: ((id: string) => void) | undefined;
   onOpen: (card: KanbanCard) => void;
   onClose: () => void;
 };
@@ -124,6 +127,8 @@ function CardDetailContent({
   cards,
   readOnly,
   focusTitle,
+  showCoordination,
+  onCoordinationConversation,
   onOpen,
   onClose,
   cardCode,
@@ -137,6 +142,7 @@ function CardDetailContent({
   escapeViewer: React.RefObject<(() => void) | null>;
 }) {
   const [showArchived, setShowArchived] = useState(false);
+  const [taskVisible, setTaskVisible] = useState(Boolean(showCoordination));
   const [newChecklist, setNewChecklist] = useState(false);
   const [showArtifacts, setShowArtifacts] = useState(false);
   const [activity, setActivity] = useState<"comments" | "history">("comments");
@@ -247,6 +253,9 @@ function CardDetailContent({
                 </IconButton>
               }
             >
+              <MenuItem icon={<ListChecks />} onSelect={() => setTaskVisible(!taskVisible)}>
+                {taskVisible ? "Recolher Coordination" : "Coordination"}
+              </MenuItem>
               <MenuItem icon={<Archive />} onSelect={() => setShowArchived(!showArchived)}>
                 {showArchived ? "Ocultar itens arquivados" : "Mostrar itens arquivados"}
               </MenuItem>
@@ -324,6 +333,21 @@ function CardDetailContent({
                   }
                 />
               </h2>
+              {taskVisible && (
+                <TaskControls
+                  address={address}
+                  actorId={actorId}
+                  readOnly={readonly}
+                  onClose={() => setTaskVisible(false)}
+                  onConversation={
+                    onCoordinationConversation &&
+                    ((id) => {
+                      flush.current?.();
+                      onCoordinationConversation(id);
+                    })
+                  }
+                />
+              )}
               <DescriptionEditor
                 details={data}
                 save={saveDescription}

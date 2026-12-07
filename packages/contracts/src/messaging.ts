@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { attachmentSchema } from "./card-details.js";
 import { pageQuerySchema, pageSchema, resourceIdSchema, utcTimestampSchema } from "./common.js";
-import { referenceSchema } from "./knowledge.js";
+import { referenceSchema, referenceViewSchema } from "./knowledge.js";
 
 const name = z.string().trim().min(1).max(120);
 export const messagePrioritySchema = z.enum(["low", "normal", "high", "urgent"]);
@@ -63,8 +63,16 @@ const messageHeader = {
   mentionAll: z.boolean(),
   references: z.array(referenceSchema),
 };
-export const messageSchema = z.object({ ...messageHeader, markdown: z.string().optional() });
-export const messageDetailSchema = z.object({ ...messageHeader, markdown: z.string() });
+export const messageSchema = z.object({
+  ...messageHeader,
+  markdown: z.string().optional(),
+  referenceViews: z.array(referenceViewSchema).optional(),
+});
+export const messageDetailSchema = z.object({
+  ...messageHeader,
+  markdown: z.string(),
+  referenceViews: z.array(referenceViewSchema),
+});
 export const messageAttachmentSchema = attachmentSchema.omit({ archivedAt: true });
 export const messageAttachmentPageSchema = pageSchema(messageAttachmentSchema);
 export const messageAttachmentUploadSchema = z.object({ attachment: messageAttachmentSchema });

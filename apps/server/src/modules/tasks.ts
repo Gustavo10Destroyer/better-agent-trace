@@ -284,6 +284,9 @@ export class Tasks {
             query.state ? eq(state, query.state) : undefined,
             query.group ? eq(taskGroup(tx), query.group) : undefined,
             query.q ? sql`instr(fold_text(${card.title}), fold_text(${query.q})) > 0` : undefined,
+            query.actorId
+              ? or(eq(cardTasks.assignedActorId, query.actorId), eq(taskLeases.actorId, query.actorId))
+              : undefined,
             query.priority ? eq(cardTasks.priority, query.priority) : undefined,
             query.capability
               ? sql`EXISTS (SELECT 1 FROM json_each(${cardTasks.desiredCapabilities})

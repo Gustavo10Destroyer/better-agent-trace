@@ -9,6 +9,7 @@ import type {
   InboxQuery,
   PageQuery,
   ParsedMessage,
+  ReferenceView,
 } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import type { messagingPolicy } from "../infra/local-config.js";
@@ -31,14 +32,29 @@ type InboxRow = typeof messageInbox.$inferSelect;
 const { body, automationDepth: depthColumn, ...header } = getTableColumns(messages);
 void depthColumn;
 
-function messageView(row: Omit<MessageRow, "body" | "automationDepth"> & { body: MessageRow["body"] | null }) {
+type CompactRow = Omit<MessageRow, "body" | "automationDepth"> & { body: MessageRow["body"] | null };
+
+function messageView(row: CompactRow, views?: Map<string, ReferenceView>) {
   const { body, ...summary } = row;
-  return { ...summary, ...(body ? { markdown: descriptionMarkdown(body) } : {}) };
+  return {
+    ...summary,
+    ...(body ? { markdown: descriptionMarkdown(body) } : {}),
+    ...(views ? { referenceViews: summary.references.map(({ id }) => views.get(id)!) } : {}),
+  };
 }
 
-function messageDetail({ body, automationDepth: _depth, ...summary }: MessageRow) {
+function messageDetail(tx: DbTransaction, { body, automationDepth: _depth, ...summary }: MessageRow) {
   void _depth;
-  return { ...summary, markdown: descriptionMarkdown(body) };
+  return {
+    ...summary,
+    markdown: descriptionMarkdown(body),
+    referenceViews: resolveReferences(tx, summary.workspaceId, summary.references),
+  };
+}
+
+function referenceViews(tx: DbTransaction, workspaceId: string, messages: CompactRow[]) {
+  const references = new Map(messages.flatMap((message) => message.references.map((ref) => [ref.id, ref] as const)));
+  return new Map(resolveReferences(tx, workspaceId, [...references.values()]).map((view) => [view.id, view]));
 }
 
 function messageScope(address: ConversationAddress) {
@@ -115,7 +131,7 @@ function inboxRows(db: Store, includeBody: boolean) {
     .innerJoin(messages, eq(messageInbox.messageId, messages.id));
 }
 
-function inboxView(row: ReturnType<ReturnType<typeof inboxRows>["all"]>[number]) {
+function inboxView(row: ReturnType<ReturnType<typeof inboxRows>["all"]>[number], views?: Map<string, ReferenceView>) {
   const { actorId: _recipient, messageId: id, ...metadata } = row.inbox;
   void _recipient;
   const stage = metadata.acknowledgedAt
@@ -125,7 +141,7 @@ function inboxView(row: ReturnType<ReturnType<typeof inboxRows>["all"]>[number])
       : metadata.adapterReceivedAt
         ? ("adapter_received" as const)
         : ("pending" as const);
-  return { id, message: messageView(row.message), ...metadata, stage };
+  return { id, message: messageView(row.message, views), ...metadata, stage };
 }
 
 function notifyInbox(tx: DbTransaction, workspaceId: string, recipientIds: Iterable<string>, at: string) {
@@ -280,7 +296,7 @@ export class Messages {
             return id;
           },
         );
-        return messageDetail(requireMessage(tx, address, id));
+        return messageDetail(tx, requireMessage(tx, address, id));
       },
       { behavior: "immediate" },
     );
@@ -331,7 +347,7 @@ export class Messages {
   get(actor: Actor, address: ConversationAddress, id: string) {
     return this.db.transaction((tx) => {
       requireConversation(tx, actor, address);
-      return messageDetail(requireMessage(tx, address, id));
+      return messageDetail(tx, requireMessage(tx, address, id));
     });
   }
 
@@ -450,8 +466,9 @@ export class Messages {
         .orderBy(desc(messages.sequence))
         .limit(limit + 1)
         .all();
+      const views = includeBody ? referenceViews(tx, address.workspaceId, items) : undefined;
       return {
-        items: items.slice(0, limit).map(messageView),
+        items: items.slice(0, limit).map((row) => messageView(row, views)),
         nextCursor: items.length > limit ? items[limit - 1]!.sequence : null,
       };
     });
@@ -472,31 +489,38 @@ export class Messages {
             .get()
         : undefined;
       if (cursor && !position) throw new DomainError(400, "INVALID_CURSOR", "The page cursor is invalid.");
-      return cursorPage(
-        inboxRows(tx, Boolean(includeBody))
-          .where(
-            and(
-              scope,
-              pending ? isNull(actor.type === "human" ? messageInbox.readAt : messageInbox.acknowledgedAt) : undefined,
-              mentions ? eq(messageInbox.mentioned, true) : undefined,
-              position
-                ? or(
-                    gt(priority, position.priority),
-                    and(
-                      eq(priority, position.priority),
-                      or(
-                        gt(messages.persistedAt, position.persistedAt),
-                        and(eq(messages.persistedAt, position.persistedAt), gt(messages.id, position.id)),
-                      ),
+      const rows = inboxRows(tx, Boolean(includeBody))
+        .where(
+          and(
+            scope,
+            pending ? isNull(actor.type === "human" ? messageInbox.readAt : messageInbox.acknowledgedAt) : undefined,
+            mentions ? eq(messageInbox.mentioned, true) : undefined,
+            position
+              ? or(
+                  gt(priority, position.priority),
+                  and(
+                    eq(priority, position.priority),
+                    or(
+                      gt(messages.persistedAt, position.persistedAt),
+                      and(eq(messages.persistedAt, position.persistedAt), gt(messages.id, position.id)),
                     ),
-                  )
-                : undefined,
-            ),
+                  ),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(asc(priority), asc(messages.persistedAt), asc(messages.id))
+        .limit(limit + 1)
+        .all();
+      const views = includeBody
+        ? referenceViews(
+            tx,
+            workspaceId,
+            rows.map(({ message }) => message),
           )
-          .orderBy(asc(priority), asc(messages.persistedAt), asc(messages.id))
-          .limit(limit + 1)
-          .all()
-          .map(inboxView),
+        : undefined;
+      return cursorPage(
+        rows.map((row) => inboxView(row, views)),
         limit,
       );
     });

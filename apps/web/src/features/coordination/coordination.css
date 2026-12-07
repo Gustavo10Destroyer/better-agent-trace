@@ -630,3 +630,63 @@
     display: none;
   }
 }
+
+.coordination-resource-panel .coordination-reservation {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.coordination-reservation header,
+.coordination-resource-fields {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.coordination-reservation header span {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.coordination-reservation ul {
+  margin: 0;
+  padding-left: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.coordination-resource-fields .field {
+  flex: 1;
+  min-width: 105px;
+}
+.coordination-resource-form {
+  border-block: 1px solid var(--line);
+  padding-block: var(--space-3);
+}
+.coordination-resource-tabs > .action.secondary {
+  margin-inline-start: auto;
+}
+
+.coordination-leave {
+  justify-self: start;
+  min-height: 24px;
+  padding: 3px 7px;
+  font-size: 11px;
+}
+.coordination-composer-toolbar {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--space-1);
+}
+.coordination-composer-toolbar > .action.primary {
+  margin-inline-start: auto;
+}
+.coordination-composer-toolbar .action.secondary {
+  min-height: 31px;
+  font-size: 11px;
+  padding-inline: 6px;
+}
+.coordination-message .knowledge-references {
+  margin-block: 4px;
+}

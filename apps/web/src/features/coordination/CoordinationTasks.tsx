@@ -290,12 +290,14 @@ export function TaskCardOverlay({
   actorId,
   onOpen,
   onClose,
+  onConversation,
 }: {
   task: Task;
   workspace: Workspace;
   actorId: string;
   onOpen: (task: Task) => void;
   onClose: () => void;
+  onConversation: (id: string) => void;
 }) {
   const snapshot = useQuery({
     queryKey: ["kanban", task.workspaceId, "coordination-overlay", task.boardId],
@@ -331,6 +333,8 @@ export function TaskCardOverlay({
         actorId={actorId}
         lists={snapshot.data?.lanes.map(({ list }) => list) ?? []}
         cards={cards}
+        showCoordination
+        onCoordinationConversation={workspace.id === task.workspaceId ? onConversation : undefined}
         readOnly={Boolean(destination.archivedAt || destination.canWrite === false)}
         onClose={onClose}
         onOpen={(card) => onOpen({ ...task, cardId: card.id, title: card.title, listId: card.parentId })}

@@ -278,6 +278,7 @@ export function WorkspaceShell({
             key={selected.data.id}
             workspace={selected.data}
             actorId={actor.id}
+            isHost={Boolean(actor.isHost)}
             initial={
               destination?.result.workspaceId === selected.data.id
                 ? { request: destination.request, view: resultView(destination.result) }

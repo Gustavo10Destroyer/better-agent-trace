@@ -96,6 +96,7 @@ export const taskPageQuerySchema = z.strictObject({
   state: taskStateSchema.optional(),
   group: z.enum(["available", "running", "blocked"]).optional(),
   q: z.string().trim().min(1).max(256).optional(),
+  actorId: resourceIdSchema.optional(),
   priority: taskPrioritySchema.optional(),
   capability: capability.optional(),
   available: z.literal("true").optional(),

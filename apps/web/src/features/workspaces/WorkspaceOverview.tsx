@@ -20,6 +20,7 @@ const CoordinationHub = lazy(() =>
 type OverviewProps = {
   workspace: Workspace;
   actorId: string;
+  isHost: boolean;
   onArchive: (workspace: Workspace) => void;
   initial?: { request: string; view: WorkspaceView } | undefined;
 };
@@ -40,7 +41,7 @@ export function WorkspaceOverview(props: OverviewProps) {
   );
 }
 
-function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewProps) {
+function WorkspaceScreen({ workspace, actorId, isHost, onArchive, initial }: OverviewProps) {
   const [editing, setEditing] = useState(false);
   const [view, navigate] = useState<WorkspaceView>(initial?.view ?? { panel: "kanban" });
   const { panel } = view;
@@ -111,6 +112,7 @@ function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewPro
             initialListId={view.listId}
             initialArchive={view.archive}
             initialTemplate={view.template}
+            onCoordinationConversation={(conversationId) => navigate({ panel: "coordination", conversationId })}
           />
         )}
         {panel === "coordination" && (
@@ -122,6 +124,8 @@ function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewPro
             }
           >
             <CoordinationHub
+              initialConversationId={view.conversationId}
+              isHost={isHost}
               workspace={workspace}
               actorId={actorId}
               readOnly={readOnly}

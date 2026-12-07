@@ -7,6 +7,7 @@ export type WorkspaceView = {
   panel: WorkspacePanel;
   item?: string;
   agentId?: string;
+  conversationId?: string;
   card?: ReferenceView;
   boardId?: string;
   listId?: string;

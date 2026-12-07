@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C5 · Ações em cartões, participantes e reservas
+
+O cartão completo oferece publicação no Task Pool, atribuição, assunção, progresso, delegação, bloqueio, retomada, conclusão e revisão. A inspeção do participante mostra suas tarefas em curso e permite atribuir trabalho disponível. O painel de reservas oferece consulta de conflitos, reserva em lote, renovação, liberação e negociação de acesso. Conversas de cartões e referências a registros e artefatos usam os recursos já existentes.
+
+Os testes Chromium cobrem o fluxo do cartão da criação à conclusão, a atribuição pelo inspetor e a decisão de acesso de um agente aparecendo no navegador. Passaram 123 testes Vitest e 30 cenários Chromium, build, tipos, lint e formatação. [Capturas da aplicação](docs/ui/coordination-live.md)
+
 ## C5 · Hub e comunicação na aplicação
 
 A seção **Coordination** consulta participantes, contadores, tarefas, reservas e mensagens pela API real. O composer guarda o rascunho após falha e reusa a chave da tentativa. A assinatura privada do workspace atualiza a conversa quando o SDK responde. Mensagens permitem threads, busca, menções por ID, prioridade, Markdown com código destacado e anexos. O Task Pool oferece o escopo global e abre o cartão completo sobre o hub.
@@ -100,8 +106,8 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 | C2 · Global Task Pool      | Entregue pela API e SDK |
 | C3 · Comunicação           | Entregue pela API e SDK |
 | C4 · Resource Reservations | Entregue pela API e SDK |
-| C5 · Coordination Hub      | Em andamento            |
-| C6 · SDK e integrações     | Planejada               |
+| C5 · Coordination Hub      | Entregue                |
+| C6 · SDK e integrações     | Em andamento            |
 | C7 · Validação distribuída | Planejada               |
 
 Consulte o [plano consolidado](COORDINATION_PLAN.md) para os critérios de aceitação por fatia. A revisão visual da aplicação integrada está prevista para a C5.

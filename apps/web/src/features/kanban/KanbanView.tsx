@@ -56,6 +56,7 @@ export function KanbanView({
   initialListId,
   initialArchive,
   initialTemplate,
+  onCoordinationConversation,
 }: {
   workspaceId: string;
   workspaceName: string;
@@ -66,6 +67,7 @@ export function KanbanView({
   initialListId?: string | undefined;
   initialArchive?: "boards" | "lists" | undefined;
   initialTemplate?: { id: string; archived: boolean } | undefined;
+  onCoordinationConversation?: ((id: string) => void) | undefined;
 }) {
   const [selection, select] = useState(linkedCard?.boardId ?? initialBoardId);
   const [editing, setEditing] = useState<KanbanBoard>();
@@ -516,6 +518,7 @@ export function KanbanView({
             actorId={actorId}
             readOnly={readOnly || Boolean(initialCard?.archived)}
             focusTitle={opened.focusTitle}
+            onCoordinationConversation={onCoordinationConversation}
             onOpen={(card) => setOpened({ id: card.id })}
             onClose={() => setOpened(undefined)}
           />

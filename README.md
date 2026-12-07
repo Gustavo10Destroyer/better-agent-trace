@@ -124,6 +124,8 @@ Abra **Coordination** na navegação do workspace. As abas **Em curso**, **Task 
 
 Use **Comunicação** para criar ou entrar em canais, abrir conversas diretas e em grupo ou enviar um broadcast. Digite `@` para ver os participantes da conversa e use **Ctrl+Enter** ou **⌘+Enter** para enviar. A confirmação aparece após a gravação no servidor. A lista **Menções** mostra os recebimentos registrados para a sua identidade.
 
+No menu **Ações do cartão**, abra **Coordination** para disponibilizar um cartão existente. O painel do cartão reúne estado operacional, atribuição, progresso, delegação, revisão e a conversa vinculada. Em **Participantes**, selecione uma pessoa ou agente para inspecionar tarefas e reservas. Abra **Reservas** para conferir sobreposições, reservar um lote ou solicitar acesso ao titular. [Revisão visual](docs/ui/coordination-live.md)
+
 ## Reservas de recursos
 
 Cadastre uma identidade de repositório compartilhada entre hosts. Use caminhos relativos à raiz desse repositório e a mesma política de maiúsculas e minúsculas em todos os checkouts.

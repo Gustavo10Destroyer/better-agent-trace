@@ -119,6 +119,28 @@ test("creates a task on the existing Kanban and opens its full card from the hub
   await expect(page.getByRole("button", { name: /Documentar o fluxo/ })).toBeVisible();
   const task = (await host.tasks.list(workspace.id)).items[0]!;
   expect((await host.client.kanbanSnapshot(workspace.id, board.id)).lanes[0]?.cards[0]?.id).toBe(task.cardId);
+  await page.getByRole("button", { name: /Documentar o fluxo/ }).click();
+  const operations = card.getByRole("region", { name: "Coordenação do cartão" });
+  await operations.getByRole("button", { name: "Assumir tarefa", exact: true }).click();
+  await operations.getByRole("button", { name: "Iniciar", exact: true }).click();
+  await expect(operations.getByText("Em andamento", { exact: true })).toBeVisible();
+  await operations.getByRole("button", { name: "Ações da tarefa" }).click();
+  await page.getByRole("menuitem", { name: "Registrar bloqueio" }).click();
+  await operations.getByRole("textbox", { name: "Justificativa" }).fill("Aguardando os registros.");
+  await operations.getByRole("button", { name: "Registrar bloqueio" }).click();
+  await expect(operations.getByText("Aguardando os registros.", { exact: true })).toBeVisible();
+  await operations.getByRole("button", { name: "Retomar", exact: true }).click();
+  await expect(operations.getByText("Em andamento", { exact: true })).toBeVisible();
+  await operations.getByRole("button", { name: "Ações da tarefa" }).click();
+  await page.getByRole("menuitem", { name: "Concluir", exact: true }).click();
+  await operations.getByRole("textbox", { name: "Resultado" }).fill("Documentação revisada.");
+  await operations.getByRole("button", { name: "Concluir", exact: true }).click();
+  await expect(operations.getByText("Concluída", { exact: true })).toBeVisible();
+  expect((await host.tasks.get(workspace.id, task.cardId)).result).toBe("Documentação revisada.");
+  await operations.getByRole("button", { name: "Conversa do cartão" }).click();
+  await expect(card).toBeHidden();
+  const chat = page.getByRole("region", { name: "Comunicação", exact: true });
+  await expect(chat.getByRole("button", { name: "Escolher conversa" })).toContainText(task.title);
 });
 
 test("sends a collective mention and keeps a busy workspace legible on desktop and mobile", async ({
@@ -228,6 +250,19 @@ test("sends a collective mention and keeps a busy workspace legible on desktop a
       const inbox = await agent.messages.inbox(workspace.id, { mentions: true, pending: true });
       expect(inbox.items).toMatchObject([{ mentioned: true, message: { mentionAll: true } }]);
     }
+    await page
+      .getByRole("region", { name: "Participantes", exact: true })
+      .getByRole("button", { name: /Arquitetura Codex Trabalhando/ })
+      .click();
+    const participant = page.getByRole("dialog", { name: "Arquitetura" });
+    await expect(participant.getByRole("button", { name: "Revisar o contrato de eventos" })).toBeVisible();
+    await participant.getByRole("button", { name: "Atribuir tarefa" }).click();
+    await participant.getByRole("searchbox", { name: "Buscar tarefa disponível" }).fill("Mapear os pontos");
+    await participant.getByRole("button", { name: "Mapear os pontos de extensão" }).click();
+    await expect
+      .poll(async () => (await host.tasks.get(workspace.id, tasks[3]!.cardId)).assignedActorId)
+      .toBe(people[0]!.id);
+    await page.keyboard.press("Escape");
 
     const directory = process.env.AGENT_TRACE_COORDINATION_VISUAL_DIR;
     if (directory) {
@@ -241,4 +276,47 @@ test("sends a collective mention and keeps a busy workspace legible on desktop a
   } finally {
     unwatch();
   }
+});
+
+test("negotiates a reservation in the browser and reflects the holder decision live", async ({ page, baseURL }) => {
+  const token = hostCredential();
+  const host = new AgentTrace({ baseUrl: baseURL!, token });
+  const workspace = await host.workspaces.create({ name: "Recursos compartilhados" });
+  const holder = await host.client.createParticipant({
+    name: "Agente de infraestrutura",
+    type: "agent",
+    memberships: [{ workspaceId: workspace.id, role: "editor" }],
+  });
+  const issued = await host.client.issueParticipantCredential(holder.id, holder.revision);
+  const agent = new AgentTrace({ baseUrl: baseURL!, token: issued.token });
+  const session = await agent.sessions.start(workspace.id);
+  const lease = await agent.resources.reserve(workspace.id, {
+    sessionId: session.id,
+    mode: "exclusive",
+    resources: [{ kind: "service", key: "api-dev" }],
+  });
+  await enter(page, token, workspace.name);
+  await page.getByRole("button", { name: "Reservas", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "Reservas de recursos" });
+  const row = panel.getByRole("article").filter({ hasText: "api-dev" });
+  await row.getByRole("button", { name: "Ações" }).click();
+  await page.getByRole("menuitem", { name: "Solicitar acesso" }).click();
+  await row.getByRole("textbox", { name: "Motivo do acesso" }).fill("Preciso testar a resposta do serviço.");
+  await row.getByRole("button", { name: "Solicitar acesso" }).click();
+  await expect(panel.getByText("Preciso testar a resposta do serviço.")).toBeVisible();
+  const requests = await agent.resources.accessRequests(workspace.id);
+  expect(requests.items).toMatchObject([{ reservationId: lease.id, state: "pending" }]);
+  await agent.resources.decideAccess(workspace.id, requests.items[0]!.id, { decision: "approved" });
+  await expect(panel.getByText("Aprovada", { exact: true })).toBeVisible();
+  await agent.resources.release(workspace.id, lease.id);
+  await expect(row).toHaveCount(0);
+
+  await panel.getByRole("button", { name: "Nova reserva" }).click();
+  await panel.getByRole("combobox", { name: "Tipo", exact: true }).selectOption("service");
+  await panel.getByRole("textbox", { name: "Recurso", exact: true }).fill("api-dev");
+  await panel.getByRole("button", { name: "Verificar conflitos", exact: true }).click();
+  await expect(panel.getByRole("status")).toHaveText("Nenhuma sobreposição registrada.");
+  await panel.getByRole("button", { name: "Reservar lote", exact: true }).click();
+  await expect(row).toBeVisible();
+  expect((await host.resources.list(workspace.id)).items[0]?.resources).toEqual([{ kind: "service", key: "api-dev" }]);
 });

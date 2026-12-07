@@ -17,10 +17,12 @@ import type {
   CoordinationParticipant,
   MessagePriority,
   ParticipantPresence,
+  ReferenceView,
   SendMessage,
 } from "@agent-trace/contracts";
 import { api, useCursorPage } from "../../lib/api";
 import { IconButton } from "../../ui/primitives";
+import { ReferencePicker, References } from "../knowledge/KnowledgeControls";
 import { LoadMore, RequestError } from "../workspaces/Feedback";
 import { ConversationPicker } from "./ConversationPicker";
 import type { ChatSelection, Conversation } from "./ConversationPicker";
@@ -29,10 +31,16 @@ import { PersonAvatar } from "./PersonAvatar";
 
 type Message = Awaited<ReturnType<typeof api.messageHistory>>["items"][number];
 type Mention = { id: string; name: string; avatar?: string | null; type?: "human" | "agent" };
-type Draft = { markdown: string; mentions: Mention[]; priority: MessagePriority; key: string };
+type Draft = {
+  markdown: string;
+  mentions: Mention[];
+  references: ReferenceView[];
+  priority: MessagePriority;
+  key: string;
+};
 const priorities: Record<MessagePriority, string> = { low: "Baixa", normal: "Normal", high: "Alta", urgent: "Urgente" };
 const time = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-const draftText = { markdown: "", mentions: [], priority: "normal", key: "" } satisfies Draft;
+const draftText = { markdown: "", mentions: [], references: [], priority: "normal", key: "" } satisfies Draft;
 const chatKey = (workspaceId: string) => ["coordination", workspaceId, "messages"];
 
 export function Communication({
@@ -120,7 +128,8 @@ export function Communication({
   }, [id, newest, selected?.kind, thread]);
 
   const join = useMutation({
-    mutationFn: (conversationId: string) => api.setConversationJoined(workspaceId, conversationId, true),
+    mutationFn: ({ conversationId, joined }: { conversationId: string; joined: boolean }) =>
+      api.setConversationJoined(workspaceId, conversationId, joined),
     onSuccess: (conversation) => {
       client.setQueryData([...chatKey(workspaceId), "channel", conversation.id], conversation);
       void client.invalidateQueries({ queryKey: [...chatKey(workspaceId), "channels"] });
@@ -171,6 +180,7 @@ export function Communication({
         threadId: thread,
         mentionIds: draft.mentions.filter(({ id }) => id !== "all").map(({ id }) => id),
         mentionAll: draft.mentions.some(({ id }) => id === "all"),
+        references: draft.references.map(({ id, kind }) => ({ id, kind })),
       },
     });
   }
@@ -202,6 +212,7 @@ export function Communication({
             )}
           </div>
           <MessageMarkdown markdown={message.markdown ?? message.preview} />
+          <References items={message.referenceViews ?? []} />
           <div className="coordination-message-actions">
             {!thread && (
               <button type="button" className="action quiet" onClick={() => openThread(message)}>
@@ -219,6 +230,16 @@ export function Communication({
               </IconButton>
             )}
             {message.mentionAll && <span className="coordination-mention-label">@all</span>}
+            {message.mentionIds.flatMap((id) => {
+              const name = people.get(id)?.name;
+              return name ? (
+                <span className="coordination-mention-label" key={id}>
+                  @{name}
+                </span>
+              ) : (
+                []
+              );
+            })}
           </div>
         </div>
       </article>
@@ -268,6 +289,16 @@ export function Communication({
           onSelect={choose}
           inboxCount={unread?.mentions}
         />
+        {!readOnly && current.data?.joined && (current.data.kind === "channel" || current.data.kind === "card") && (
+          <button
+            className="action quiet coordination-leave"
+            type="button"
+            disabled={join.isPending}
+            onClick={() => join.mutate({ conversationId: current.data!.id, joined: false })}
+          >
+            Sair da conversa
+          </button>
+        )}
         {searching && current.data?.joined && (
           <input
             type="search"
@@ -315,7 +346,7 @@ export function Communication({
                   className="action primary"
                   type="button"
                   disabled={join.isPending}
-                  onClick={() => join.mutate(current.data!.id)}
+                  onClick={() => join.mutate({ conversationId: current.data!.id, joined: true })}
                 >
                   Entrar no canal
                 </button>
@@ -333,7 +364,8 @@ export function Communication({
               onClick={history.fetchNextPage}
               label="Mensagens anteriores"
             />
-            {streamMessages.map((message) => renderMessage(message, pendingMessageIds.has(message.id)))}
+            {current.data?.joined &&
+              streamMessages.map((message) => renderMessage(message, pendingMessageIds.has(message.id)))}
             <RequestError
               error={current.error ?? history.error}
               onRetry={current.error ? current.refetch : history.refetch}
@@ -344,6 +376,7 @@ export function Communication({
       {current.data?.joined && !readOnly && (
         <Composer
           draft={draft}
+          workspaceId={workspaceId}
           update={updateDraft}
           disabled={send.isPending}
           submit={submit}
@@ -363,6 +396,7 @@ export function Communication({
 
 function Composer({
   draft,
+  workspaceId,
   update,
   disabled,
   submit,
@@ -372,6 +406,7 @@ function Composer({
   members,
 }: {
   draft: Draft;
+  workspaceId: string;
   update: (fields: Partial<Draft>) => void;
   disabled: boolean;
   submit: () => void;
@@ -506,11 +541,22 @@ function Composer({
             </option>
           ))}
         </select>
+        <ReferencePicker
+          workspaceId={workspaceId}
+          disabled={disabled || draft.references.length >= 30}
+          excluded={draft.references}
+          onSelect={(reference) => update({ references: [...draft.references, reference] })}
+        />
         <button type="submit" className="action primary" disabled={disabled || !draft.markdown.trim()}>
           <SendHorizontal />
           {disabled ? "Enviando…" : "Enviar"}
         </button>
       </div>
+      <References
+        items={draft.references}
+        navigable={false}
+        onRemove={(reference) => update({ references: draft.references.filter(({ id }) => id !== reference.id) })}
+      />
     </form>
   );
 }

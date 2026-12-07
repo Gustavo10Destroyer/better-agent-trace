@@ -399,7 +399,7 @@ export class Reservations {
     return result;
   }
 
-  list(actor: Actor, workspaceId: string, { state, actorId, cursor, limit = 50 }: ReservationListQuery) {
+  list(actor: Actor, workspaceId: string, { state, actorId, cursor, limit = 50, conflicts }: ReservationListQuery) {
     return this.db.transaction((tx) => {
       requireWorkspaceAccess(tx, actor, workspaceId);
       getWorkspace(tx, workspaceId);
@@ -412,6 +412,11 @@ export class Reservations {
               eq(resourceReservations.workspaceId, workspaceId),
               state === "history" ? undefined : validReservation(new Date().toISOString()),
               actorId ? eq(resourceReservations.actorId, actorId) : undefined,
+              conflicts
+                ? sql`EXISTS (SELECT 1 FROM ${privateEvents} WHERE
+            ${privateEvents.workspaceId} = ${workspaceId} AND ${privateEvents.recipientId} = ${actor.id}
+            AND ${privateEvents.entityId} = ${resourceReservations.id} AND ${privateEvents.type} = 'reservation.conflict')`
+                : undefined,
               cursor ? gt(resourceReservations.id, cursor) : undefined,
             ),
           )
