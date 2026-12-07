@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        const theme = localStorage.getItem("agent-trace-theme");
+        if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+      } catch {
+        // A preferência do sistema continua disponível.
+      }
+    </script>
+    <title>Coordination · Protótipo Agent Trace</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/prototypes/coordination/main.tsx"></script>
+  </body>
+</html>

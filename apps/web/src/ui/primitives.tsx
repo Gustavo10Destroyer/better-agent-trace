@@ -15,12 +15,15 @@ export function DialogPanel({
   children,
   onClose,
   className = "",
+  focusTitle = false,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   className?: string;
+  focusTitle?: boolean;
 }) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const previous = useRef<HTMLElement | null>(null);
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
@@ -29,8 +32,12 @@ export function DialogPanel({
         <Dialog.Content
           className={`panel kanban-dialog ${className}`}
           aria-describedby={undefined}
-          onOpenAutoFocus={() => {
+          onOpenAutoFocus={(event) => {
             previous.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            if (focusTitle && titleRef.current) {
+              event.preventDefault();
+              titleRef.current.focus();
+            }
           }}
           onCloseAutoFocus={(event) => {
             if (!previous.current?.isConnected) return;
@@ -39,7 +46,9 @@ export function DialogPanel({
           }}
         >
           <div className="section-heading">
-            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Title ref={titleRef} tabIndex={focusTitle ? -1 : undefined}>
+              {title}
+            </Dialog.Title>
             <Dialog.Close asChild>
               <IconButton label="Fechar">
                 <X />

@@ -4,7 +4,7 @@
 
 - Keep the app a local modular monolith. Put transport, domain rules, and persistence behind separate module boundaries as each feature needs them.
 - Keep public Zod schemas in `packages/contracts`. The web app and other consumers use the typed client in `packages/client`. Keep ORM entities inside the server.
-- Use the old implementation solely as a behavior reference. Build features in working vertical slices. Keep native plugins and RE:Trace integration for a later stage.
+- Use the old implementation solely as a behavior reference. Build features in working vertical slices. Extend the existing native plugins in their assigned phases. Keep RE:Trace integration for a later stage.
 
 ## Invariants
 
@@ -34,3 +34,11 @@
 - Run `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test`, and `pnpm test:e2e` before finishing a feature. See the README for Chromium setup.
 - Check the feature through its normal entry point and add tests for new behavior and regressions. Use real infrastructure for integration coverage as it becomes available.
 - Record consequential decisions in `docs/adr`. Use atomic Conventional Commits in English.
+
+## Coordination Hub
+
+- Use [COORDINATION_PLAN.md](COORDINATION_PLAN.md) for phase scope and [PROGRESS.md](PROGRESS.md) for the latest checkpoint and verification. The C0 prototype needs explicit visual approval before C1 begins.
+- Keep the card as the source of truth for work. Operational state, cooperation, and lease authority are independent of visual Kanban placement. Keep the durable work record when responsibility expires or transfers.
+- Bind a remote working path to an authorized execution host and internal workspace ID. Treat Git metadata and reservations as cooperative coordination signals.
+- Keep workspace-wide and audience-restricted event cursors separate. Enforce conversation access across messages, inbox, blobs, search, history, and replay. Record adapter receipt, context availability, and explicit agent acknowledgement separately.
+- Keep retries, heartbeat, reconnection, and lease maintenance in the SDK or adapter. Confirm platform-specific delivery and recovery in the real integration before claiming support.
