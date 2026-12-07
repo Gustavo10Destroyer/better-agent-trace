@@ -1,13 +1,19 @@
 import type { AgentTraceClient, WatchWorkspaceOptions, WorkspaceConnection } from "@agent-trace/client";
-import type { EventActor, EventEnvelope } from "@agent-trace/contracts";
+import type { EventActor, EventEnvelope, WorkspacePresenceSnapshot } from "@agent-trace/contracts";
 
-export type WorkspaceWatchEvent = { type: "event"; event: EventEnvelope } | { type: "presence"; agents: EventActor[] };
+export type WorkspaceWatchEvent =
+  | { type: "event"; event: EventEnvelope }
+  | { type: "presence"; agents: EventActor[] }
+  | ({ type: "participants.presence" } & WorkspacePresenceSnapshot);
 
 export interface WatchOptions {
   /** Sequence to resume after. Use the workspace cursor endpoint for a safe start. */
   after?: number;
   /** Ask the server for presence updates in addition to durable events. */
   presence?: boolean;
+  participantPresence?: boolean;
+  hostId?: string;
+  sessionId?: string;
   signal?: AbortSignal;
   onState?: (state: WorkspaceConnection) => void;
 }
@@ -70,6 +76,8 @@ export async function* watchWorkspace(
   const queue = new AsyncQueue<WorkspaceWatchEvent>();
   const watcherOptions: WatchWorkspaceOptions = {
     after: options.after ?? 0,
+    hostId: options.hostId,
+    sessionId: options.sessionId,
     onEvents(events) {
       for (const event of events) queue.push({ type: "event", event });
     },
@@ -81,6 +89,10 @@ export async function* watchWorkspace(
   };
   if (options.presence) {
     watcherOptions.onPresence = (agents) => queue.push({ type: "presence", agents });
+  }
+
+  if (options.participantPresence) {
+    watcherOptions.onParticipantPresence = (snapshot) => queue.push({ type: "participants.presence", ...snapshot });
   }
 
   const stop = client.watchWorkspace(workspaceId, watcherOptions);

@@ -29,6 +29,7 @@ import type {
   Permission,
   ReferencePageQuery,
   RegisterAgent,
+  ReportSessionStatus,
   SearchQuery,
   SearchResult,
   SessionPageQuery,
@@ -152,6 +153,10 @@ export class WorkspacesApi {
     return this.client.setWorkspaceArchived(workspaceId, revision, false);
   }
 
+  presence(workspaceId: string, options: RequestOptions = {}) {
+    return this.client.workspacePresence(workspaceId, options.signal);
+  }
+
   resolve(path: string, options: HostRequestOptions = {}) {
     return this.client.resolveWorkspace(path, options.hostId, options.signal);
   }
@@ -224,6 +229,14 @@ export class SessionsApi {
 
   start(workspaceId: string, options: HostRequestOptions = {}) {
     return this.client.startSession(workspaceId, options.key, options.hostId);
+  }
+
+  operationalStatus(workspaceId: string, sessionId: string, options: RequestOptions = {}) {
+    return this.client.sessionOperationalStatus(workspaceId, sessionId, options.signal);
+  }
+
+  reportStatus(workspaceId: string, sessionId: string, input: ReportSessionStatus) {
+    return this.client.reportSessionStatus(workspaceId, sessionId, input);
   }
 
   end(workspaceId: string, sessionId: string, revision: number, options: RequestOptions = {}) {

@@ -14,7 +14,7 @@ import { getWorkspace } from "./workspaces.js";
 const projection = { ...getTableColumns(sessions), actorName: actors.name, actorAvatar: actors.avatar };
 
 export function assertSessionOwner(
-  tx: DbTransaction,
+  tx: AgentTraceDb | DbTransaction,
   workspaceId: string,
   actorId: string,
   sessionId?: string,
@@ -31,6 +31,7 @@ export function assertSessionOwner(
     throw new DomainError(403, "SESSION_OWNER_REQUIRED", "Only the session owner may use it.");
   if (active && session.state !== "active")
     throw new DomainError(409, "SESSION_ENDED", "The session has already ended.");
+  return session;
 }
 
 export class Sessions {
@@ -57,8 +58,8 @@ export class Sessions {
     return cursorPage(rows, limit);
   }
 
-  get(workspaceId: string, id: string) {
-    const session = this.db
+  get(workspaceId: string, id: string, db: AgentTraceDb | DbTransaction = this.db) {
+    const session = db
       .select(projection)
       .from(sessions)
       .innerJoin(actors, eq(sessions.actorId, actors.id))

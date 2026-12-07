@@ -26,3 +26,22 @@ export const sessionPageQuerySchema = pageQuerySchema.extend({
 
 export type Session = z.infer<typeof sessionSchema>;
 export type SessionPageQuery = Partial<z.output<typeof sessionPageQuerySchema>>;
+
+const operationalState = z.enum(["working", "idle", "blocked", "waiting"]);
+const operationalSource = z.strictObject({
+  integration: z.string().trim().min(1).max(120),
+  version: z.string().trim().min(1).max(50).optional(),
+});
+export const reportSessionStatusSchema = z.strictObject({
+  state: operationalState,
+  source: operationalSource,
+  revision: z.int().nonnegative(),
+});
+export const sessionOperationalStatusSchema = reportSessionStatusSchema.extend({
+  revision: revisionSchema,
+  sessionId: resourceIdSchema,
+  actorId: resourceIdSchema,
+  reportedAt: utcTimestampSchema,
+});
+export const sessionStatusSnapshotSchema = z.object({ status: sessionOperationalStatusSchema.nullable() });
+export type ReportSessionStatus = z.infer<typeof reportSessionStatusSchema>;

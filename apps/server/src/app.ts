@@ -37,6 +37,7 @@ import { KnowledgeReferences } from "./modules/knowledge-references.js";
 import { Kanban } from "./modules/kanban.js";
 import { Search } from "./modules/search.js";
 import { ExecutionHosts } from "./modules/execution-hosts.js";
+import { SessionStatus } from "./modules/session-status.js";
 import { Sessions } from "./modules/sessions.js";
 import { Participants } from "./modules/participants.js";
 import { Templates } from "./modules/templates.js";
@@ -137,7 +138,8 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, publicOrig
     registerActorRoutes(app, actors, access);
     registerParticipantRoutes(app, new Participants(store.db), access);
     registerExecutionHostRoutes(app, new ExecutionHosts(store.db), access);
-    registerWorkspaceRoutes(app, new Workspaces(store.db), new Sessions(store.db), access);
+    const sessions = new Sessions(store.db);
+    registerWorkspaceRoutes(app, new Workspaces(store.db), sessions, new SessionStatus(store.db, sessions), access);
 
     const kanban = new Kanban(store.db);
     registerKanbanRoutes(app, kanban, access);

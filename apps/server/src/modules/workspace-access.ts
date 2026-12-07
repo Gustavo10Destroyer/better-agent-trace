@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Actor } from "@agent-trace/contracts";
-import type { AgentTraceDb } from "../infra/database.js";
+import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import { workspaceMembers, workspaces } from "../infra/schema.js";
 import { DomainError } from "./errors.js";
 
@@ -10,7 +10,7 @@ export function workspaceScope(actor?: Actor) {
     WHERE ${workspaceMembers.actorId} = ${actor.id} AND ${workspaceMembers.workspaceId} = ${workspaces.id})`;
 }
 
-export function workspaceRole(db: AgentTraceDb, actor: Actor, workspaceId: string) {
+export function workspaceRole(db: AgentTraceDb | DbTransaction, actor: Actor, workspaceId: string) {
   if (!actor.limitedToWorkspaces) return "editor";
   return db
     .select({ role: workspaceMembers.role })
@@ -19,7 +19,12 @@ export function workspaceRole(db: AgentTraceDb, actor: Actor, workspaceId: strin
     .get()?.role;
 }
 
-export function requireWorkspaceAccess(db: AgentTraceDb, actor: Actor, workspaceId: string, write = false) {
+export function requireWorkspaceAccess(
+  db: AgentTraceDb | DbTransaction,
+  actor: Actor,
+  workspaceId: string,
+  write = false,
+) {
   const role = workspaceRole(db, actor, workspaceId);
   if (!role) throw new DomainError(404, "WORKSPACE_NOT_FOUND", "Workspace not found.");
   if (write && role !== "editor") throw new DomainError(403, "WORKSPACE_READ_ONLY", "This workspace is read-only.");

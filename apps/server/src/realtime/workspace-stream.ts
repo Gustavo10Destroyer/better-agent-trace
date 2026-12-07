@@ -1,5 +1,10 @@
-import { resourceIdSchema, workspaceSubscriptionSchema } from "@agent-trace/contracts";
-import type { EventActor, WorkspaceStreamMessage } from "@agent-trace/contracts";
+import {
+  apiErrorSchema,
+  resourceIdSchema,
+  workspacePresenceSchema,
+  workspaceSubscriptionSchema,
+} from "@agent-trace/contracts";
+import type { WorkspacePresenceSnapshot, WorkspaceStreamMessage } from "@agent-trace/contracts";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import type { LocalAccess, LocalApp } from "../http/local-access.js";
@@ -7,6 +12,8 @@ import type { AgentTraceDb } from "../infra/database.js";
 import { actors } from "../infra/schema.js";
 import { DomainError } from "../modules/errors.js";
 import { eventsAfter, latestSequence } from "../modules/events.js";
+import { authenticatePresence, WorkspacePresence } from "../modules/presence.js";
+import type { PresencePeer } from "../modules/presence.js";
 import { getWorkspace } from "../modules/workspaces.js";
 import { requireWorkspaceAccess } from "../modules/workspace-access.js";
 
@@ -14,23 +21,28 @@ const batchSize = 128;
 const maxBatchesPerPublish = 16;
 const publishBudgetMs = 25;
 
+function accessCloseCode(error: DomainError) {
+  return error.status === 409 ? 4403 : 4400 + (error.status - 400);
+}
+
 export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access: LocalAccess) {
-  type Peer = { actor: EventActor; sendPresence: ((agents: EventActor[]) => void) | null };
-  const peers = new Map<string, Set<Peer>>();
-  function publishPresence(workspacePeers: Set<Peer>) {
-    const agents = [
-      ...new Map(
-        [...workspacePeers].filter(({ actor }) => actor.type === "agent").map(({ actor }) => [actor.id, actor]),
-      ).values(),
-    ];
-    for (const peer of workspacePeers) peer.sendPresence?.(agents);
-  }
+  const connected = new WorkspacePresence();
+  const params = z.object({ workspaceId: resourceIdSchema });
+  app.get(
+    "/api/v1/workspaces/:workspaceId/presence",
+    { schema: { params, response: { 200: workspacePresenceSchema, default: apiErrorSchema } } },
+    async (request) => {
+      access.auth(request);
+      getWorkspace(db, request.params.workspaceId);
+      return connected.snapshot(request.params.workspaceId);
+    },
+  );
 
   app.get(
     "/api/v1/workspaces/:workspaceId/events",
     {
       websocket: true,
-      schema: { hide: true, params: z.object({ workspaceId: resourceIdSchema }) },
+      schema: { hide: true, params },
     },
     (socket, request) => {
       const { workspaceId } = request.params;
@@ -38,8 +50,8 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
       let polling: ReturnType<typeof setInterval> | undefined;
       let heartbeat: ReturnType<typeof setInterval> | undefined;
       let pong = true;
-      let peer: Peer | undefined;
-      let pendingPresence: EventActor[] | undefined;
+      let peer: PresencePeer | undefined;
+      let pendingPresence: WorkspacePresenceSnapshot | undefined;
 
       socket.on("error", () => socket.terminate());
       socket.on("pong", () => {
@@ -49,11 +61,7 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
         clearTimeout(authenticationTimeout);
         clearInterval(polling);
         clearInterval(heartbeat);
-        const workspacePeers = peers.get(workspaceId);
-        if (peer && workspacePeers?.delete(peer)) {
-          if (workspacePeers.size === 0) peers.delete(workspaceId);
-          else publishPresence(workspacePeers);
-        }
+        if (peer) connected.remove(workspaceId, peer);
       });
 
       function send(message: WorkspaceStreamMessage) {
@@ -65,26 +73,23 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
         socket.close(4409, "Snapshot required");
       }
 
-      function flushPresence() {
-        if (pendingPresence && socket.readyState === socket.OPEN && socket.bufferedAmount <= 256 * 1024) {
-          send({ type: "presence", agents: pendingPresence });
-          pendingPresence = undefined;
-        }
-      }
-
       socket.once("message", (raw, binary) => {
         clearTimeout(authenticationTimeout);
         try {
           if (binary) throw new SyntaxError("Text subscription required");
           const subscription = workspaceSubscriptionSchema.safeParse(JSON.parse(raw.toString()));
           if (!subscription.success) throw new SyntaxError("Invalid subscription");
-          const { token, after, presence } = subscription.data;
+          const { token, after, presence, presenceVersion, hostId, sessionId } = subscription.data;
           function authenticate() {
             const current = access.authSocket(request, token);
             requireWorkspaceAccess(db, current, workspaceId);
-            return current;
+            const connection = authenticatePresence(db, current, workspaceId, { hostId, sessionId });
+            return { current, connection };
           }
-          const { id, type, name, avatar } = authenticate();
+          const {
+            current: { id, type, name, avatar },
+            connection,
+          } = authenticate();
           getWorkspace(db, workspaceId);
           let sequence = after;
           let ready = false;
@@ -94,21 +99,26 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
             return;
           }
 
-          const workspacePeers = peers.get(workspaceId) ?? new Set<Peer>();
-          if (type === "agent")
-            db.update(actors).set({ lastConnectedAt: new Date().toISOString() }).where(eq(actors.id, id)).run();
-          peers.set(workspaceId, workspacePeers);
-          peer = {
-            actor: { id, type, name, avatar },
-            sendPresence: presence
-              ? (agents) => {
-                  pendingPresence = agents;
-                  flushPresence();
-                }
-              : null,
-          };
-          workspacePeers.add(peer);
-          publishPresence(workspacePeers);
+          const connectedAt = new Date().toISOString();
+          if (type === "agent") db.update(actors).set({ lastConnectedAt: connectedAt }).where(eq(actors.id, id)).run();
+          peer = { actor: { id, type, name, avatar }, connectedAt, connection };
+          if (presence || presenceVersion)
+            peer.receive = (snapshot) => {
+              pendingPresence = snapshot;
+            };
+          connected.add(workspaceId, peer);
+
+          function flushPresence() {
+            if (!pendingPresence) return;
+            if (presence) {
+              send({
+                type: "presence",
+                agents: pendingPresence.participants.map(({ actor }) => actor).filter(({ type }) => type === "agent"),
+              });
+            }
+            if (presenceVersion) send({ type: "participants.presence", ...pendingPresence });
+            pendingPresence = undefined;
+          }
 
           function publish() {
             if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 256 * 1024) return;
@@ -143,7 +153,7 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
                 send({ type: "ready", sequence });
               }
             } catch (error) {
-              if (error instanceof DomainError) socket.close(error.status === 404 ? 4404 : 4401, "Access unavailable");
+              if (error instanceof DomainError) socket.close(accessCloseCode(error), "Access unavailable");
               else socket.close(1011, "Event stream unavailable");
             }
           }
@@ -156,10 +166,10 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
             }
             if (socket.readyState !== socket.OPEN) return;
             try {
-              const current = authenticate();
+              const { current } = authenticate();
               if (peer && (current.name !== peer.actor.name || current.avatar !== peer.actor.avatar)) {
                 peer.actor = { id: current.id, type: current.type, name: current.name, avatar: current.avatar };
-                publishPresence(workspacePeers);
+                connected.changed(workspaceId);
               }
               pong = false;
               socket.ping();
@@ -170,7 +180,7 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
           publish();
         } catch (error) {
           if (error instanceof DomainError) {
-            socket.close(4400 + (error.status - 400), "Subscription rejected");
+            socket.close(accessCloseCode(error), "Subscription rejected");
           } else if (error instanceof SyntaxError) {
             socket.close(4400, "Invalid subscription");
           } else {

@@ -241,3 +241,140 @@ it("resynchronizes from REST if the event consumer fails to apply a batch", asyn
     stop();
   }
 });
+
+it("deduplicates human and agent presence and authorizes machine and session metadata", async () => {
+  const baseUrl = `http://${host}`;
+  const admin = new AgentTraceClient(baseUrl, token);
+  const workspace = await admin.createWorkspace({ name: "Presence workspace" });
+  const path = `/workspaces/${workspace.id}`;
+  const member = await admin.createParticipant({
+    type: "human",
+    name: "Human viewer",
+    memberships: [{ workspaceId: workspace.id, role: "viewer" }],
+  });
+  const viewerIdentity = await admin.issueParticipantCredential(member.id, member.revision);
+  const viewer = new AgentTraceClient(baseUrl, viewerIdentity.token);
+  const agent = await admin.registerAgent({ name: "Agent" });
+  const machine = await admin.createExecutionHost({ name: "Agent machine", platform: "posix" });
+  await admin.setExecutionHostGrant(machine.id, agent.actor.id, true);
+  const agentClient = new AgentTraceClient(baseUrl, agent.token);
+  const session = await agentClient.startSession(workspace.id, undefined, machine.id);
+  const { sequence } = await viewer.workspaceCursor(workspace.id);
+
+  const observing = await ws(path);
+  const firstFrame = receive(observing, (frame) => frame.type === "ready");
+  observing.send(
+    JSON.stringify({ type: "subscribe", after: sequence, token: viewerIdentity.token, presenceVersion: 2 }),
+  );
+  expect(await firstFrame).toContainEqual({
+    type: "participants.presence",
+    version: 2,
+    participants: [
+      expect.objectContaining({ actor: expect.objectContaining({ id: member.id, type: "human" }), connections: [] }),
+    ],
+  });
+
+  const watchAgent = async () => {
+    const socket = await ws(path);
+    const ready = receive(socket, (frame) => frame.type === "ready");
+    socket.send(JSON.stringify({ type: "subscribe", after: sequence, token: agent.token, sessionId: session.id }));
+    await ready;
+    return socket;
+  };
+  const joined = receive(
+    observing,
+    (frame) =>
+      frame.type === "participants.presence" && frame.participants.some(({ actor }) => actor.id === agent.actor.id),
+  );
+  const [firstAgent, duplicateAgent] = await Promise.all([watchAgent(), watchAgent()]);
+  expect((await joined).at(-1)).toMatchObject({
+    participants: [
+      expect.objectContaining({ actor: expect.objectContaining({ id: member.id }) }),
+      expect.objectContaining({
+        actor: expect.objectContaining({ id: agent.actor.id }),
+        connections: [{ hostId: machine.id, hostName: machine.name, sessionId: session.id }],
+      }),
+    ],
+  });
+  expect((await viewer.workspacePresence(workspace.id)).participants).toHaveLength(2);
+
+  const spoof = await ws(path);
+  const rejected = new Promise<number>((resolve) => spoof.once("close", resolve));
+  spoof.send(
+    JSON.stringify({ type: "subscribe", after: sequence, token: viewerIdentity.token, sessionId: session.id }),
+  );
+  expect(await rejected).toBe(4403);
+  const ungranted = await ws(path);
+  const denied = new Promise<number>((resolve) => ungranted.once("close", resolve));
+  ungranted.send(
+    JSON.stringify({ type: "subscribe", after: sequence, token: viewerIdentity.token, hostId: machine.id }),
+  );
+  expect(await denied).toBe(4404);
+  const outsider = await new AgentTraceClient(baseUrl).registerAgent({ name: "Outside" });
+  await expect(new AgentTraceClient(baseUrl, outsider.token).workspacePresence(workspace.id)).rejects.toMatchObject({
+    status: 404,
+  });
+
+  const departed = receive(
+    observing,
+    (frame) => frame.type === "participants.presence" && frame.participants.length === 1,
+  );
+  const closed = [firstAgent, duplicateAgent].map(
+    (socket) => new Promise<number>((resolve) => socket.once("close", resolve)),
+  );
+  await admin.setExecutionHostGrant(machine.id, agent.actor.id, false);
+  expect(await Promise.all(closed)).toEqual([4403, 4403]);
+  expect((await departed).at(-1)).toMatchObject({ participants: [{ actor: { id: member.id } }] });
+  expect((await viewer.workspacePresence(workspace.id)).participants).toHaveLength(1);
+});
+
+it("records operational status only when an agent reports it for its active session", async () => {
+  const admin = new AgentTraceClient(`http://${host}`, token);
+  const workspace = await admin.createWorkspace({ name: "Operational status" });
+  const owner = await admin.registerAgent({ name: "Agent reporting status" });
+  const other = await admin.registerAgent({ name: "Other agent" });
+  const agent = new AgentTraceClient(`http://${host}`, owner.token);
+  const otherAgent = new AgentTraceClient(`http://${host}`, other.token);
+  const session = await agent.startSession(workspace.id);
+  const { sequence } = await agent.workspaceCursor(workspace.id);
+  const observer = await ws(`/workspaces/${workspace.id}`);
+  await start(observer, sequence);
+  expect(await admin.sessionOperationalStatus(workspace.id, session.id)).toEqual({ status: null });
+
+  const payload = { state: "working" as const, source: { integration: "SDK test", version: "1" }, revision: 0 };
+  await expect(admin.reportSessionStatus(workspace.id, session.id, payload)).rejects.toMatchObject({ status: 403 });
+  await expect(otherAgent.reportSessionStatus(workspace.id, session.id, payload)).rejects.toMatchObject({
+    status: 403,
+  });
+  const incoming = receive(observer, (frame) => frame.type === "events");
+  const working = await agent.reportSessionStatus(workspace.id, session.id, payload);
+  expect(working).toMatchObject({ state: "working", actorId: owner.actor.id, revision: 1 });
+  expect(events(await incoming)).toMatchObject([
+    {
+      type: "session.operational_status",
+      actorId: owner.actor.id,
+      sessionId: session.id,
+      payload: {
+        state: "working",
+        source: payload.source,
+        revision: 1,
+      },
+    },
+  ]);
+  expect(await admin.sessionOperationalStatus(workspace.id, session.id)).toEqual({ status: working });
+  await expect(agent.reportSessionStatus(workspace.id, session.id, payload)).rejects.toMatchObject({ status: 409 });
+  expect(await agent.reportSessionStatus(workspace.id, session.id, { ...payload, revision: 1 })).toEqual(working);
+  expect(await agent.workspaceCursor(workspace.id)).toEqual({ sequence: sequence + 1 });
+
+  const waiting = await agent.reportSessionStatus(workspace.id, session.id, {
+    ...payload,
+    state: "waiting",
+    revision: 1,
+  });
+  expect(waiting).toMatchObject({ state: "waiting", revision: 2 });
+  await agent.endSession(workspace.id, session.id, session.revision);
+  expect(await admin.sessionOperationalStatus(workspace.id, session.id)).toEqual({ status: null });
+  await expect(agent.reportSessionStatus(workspace.id, session.id, { ...payload, revision: 2 })).rejects.toMatchObject({
+    status: 409,
+  });
+});

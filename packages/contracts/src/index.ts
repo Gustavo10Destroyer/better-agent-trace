@@ -32,3 +32,4 @@ export type Health = z.infer<typeof healthSchema>;
 export * from "./automations.js";
 export * from "./card-resources.js";
 export * from "./capabilities.js";
+export * from "./presence.js";

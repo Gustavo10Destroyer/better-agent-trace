@@ -1,5 +1,5 @@
 import { workspaceStreamMessageSchema } from "@agent-trace/contracts";
-import type { EventActor, EventEnvelope } from "@agent-trace/contracts";
+import type { EventActor, EventEnvelope, WorkspacePresenceSnapshot } from "@agent-trace/contracts";
 
 export type WorkspaceConnection = "connecting" | "live" | "reconnecting" | "resetting" | "unauthorized";
 
@@ -8,6 +8,9 @@ export interface WatchWorkspaceOptions {
   onEvents: (events: EventEnvelope[]) => void;
   onReset: () => Promise<number>;
   onPresence?: (agents: EventActor[]) => void;
+  onParticipantPresence?: (snapshot: WorkspacePresenceSnapshot) => void;
+  hostId?: string | undefined;
+  sessionId?: string | undefined;
   onState?: (status: WorkspaceConnection) => void;
 }
 
@@ -66,6 +69,9 @@ export function watchWorkspaceEvents(
           after: sequence,
           ...(token ? { token } : {}),
           ...(options.onPresence ? { presence: true } : {}),
+          ...(options.onParticipantPresence ? { presenceVersion: 2 } : {}),
+          hostId: options.hostId,
+          sessionId: options.sessionId,
         }),
       );
     });
@@ -91,6 +97,10 @@ export function watchWorkspaceEvents(
 
       if (frame.type === "presence") {
         options.onPresence?.(frame.agents);
+        return;
+      }
+      if (frame.type === "participants.presence") {
+        options.onParticipantPresence?.({ version: frame.version, participants: frame.participants });
         return;
       }
       const next = frame.events.filter((event) => event.sequence > sequence);

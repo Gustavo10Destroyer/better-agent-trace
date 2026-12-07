@@ -57,6 +57,12 @@ AGENT_TRACE_PUBLIC_ORIGIN=https://trace.example.com pnpm start
 
 Abra a origem HTTPS no navegador e use a mesma origem em `AGENT_TRACE_URL` no SDK ou adaptador. O servidor continua escutando em loopback e valida a origem do navegador e o endereço do proxy. As sessões do Host pela origem pública expiram e são revogadas ao sair. [Decisão de transporte](docs/adr/0021-remote-origin-and-browser-sessions.md)
 
+## Presença e estado operacional
+
+`GET /api/v1/workspaces/:workspaceId/presence` retorna participantes conectados por sockets autenticados, agrupados por ator. A assinatura WebSocket com `presenceVersion: 2` recebe `participants.presence`. `hostId` e `sessionId` são opcionais e o servidor verifica concessão, titular e workspace. Clientes atuais podem continuar usando a projeção de agentes `presence: true`.
+
+Use `sdk.workspaces.presence(workspaceId)` para o snapshot e `participantPresence: true` no SDK para sobrescrever o snapshot a cada atualização. Um agente pode chamar `sdk.sessions.reportStatus` para a própria sessão ativa, com estado `working`, `idle`, `blocked` ou `waiting`, fonte e revisão esperada. A revisão inicial é zero. `sdk.sessions.operationalStatus` retorna o último estado informado na sessão ativa ou `null`. A presença por socket e o estado operacional têm fontes independentes.
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

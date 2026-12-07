@@ -42,12 +42,14 @@ const locationPresence = Symbol("locationPresence");
 export class AgentTraceHostRuntime {
   readonly #runtimes = new Map<string, AgentTraceRuntime>();
   readonly #sessions = new Map<string, HostSession>();
-  readonly #presence = new WorkspacePresence();
+  readonly #presence: WorkspacePresence;
   readonly #lifetime = new AbortController();
   #locationPresenceStarted = false;
   #shutdown: Promise<void> | undefined;
 
-  constructor(readonly options: AgentHostRuntimeOptions) {}
+  constructor(readonly options: AgentHostRuntimeOptions) {
+    this.#presence = new WorkspacePresence(options.options.executionHostId);
+  }
 
   /** Keeps the configured location online independently of agent calls and work sessions. */
   startLocationPresence(): void {

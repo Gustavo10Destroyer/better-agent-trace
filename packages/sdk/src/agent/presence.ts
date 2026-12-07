@@ -17,6 +17,8 @@ type Subscription = {
 export class WorkspacePresence implements AgentPresence {
   readonly #subscriptions = new Map<string, Subscription>();
 
+  constructor(private readonly hostId?: string) {}
+
   join(workspaceId: string, subscriber: string | symbol, connect: () => Promise<AgentTrace>) {
     const current = this.#subscriptions.get(workspaceId);
     if (current) {
@@ -66,6 +68,7 @@ export class WorkspacePresence implements AgentPresence {
       if (signal.aborted) return;
       entry.stop = client.watchWorkspace(workspaceId, {
         after,
+        hostId: this.hostId,
         onEvents: () => {},
         onReset: cursor,
       });

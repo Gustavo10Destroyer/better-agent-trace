@@ -1,10 +1,14 @@
 # Agent Trace — progresso do Coordination Hub
 
-## C1.2 · Transporte remoto
+## C1.2 · Transporte remoto e presença
 
 A origem HTTPS opcional encaminha REST e WebSocket por um proxy reverso local, com loopback mantido no Fastify. O servidor valida Host, Origin, endereço do proxy e protocolo. A migração 0010 preserva sessões de navegador e permite emitir uma sessão revogável de Host para o acesso HTTPS. [ADR 0021](docs/adr/0021-remote-origin-and-browser-sessions.md)
 
-Um teste com proxy e certificado TLS temporários confirmou REST HTTPS, cookie Secure e replay WSS autenticado. A validação entre máquinas físicas está prevista na C7. O próximo incremento da C1.2 é a projeção de presença de humanos e agentes.
+Um teste com proxy e certificado TLS temporários confirmou REST HTTPS, cookie Secure e replay WSS autenticado. A validação entre máquinas físicas está prevista na C7.
+
+O snapshot e o stream opt-in v2 projetam humanos e agentes por ator, com host e sessão quando autorizados. A revogação de um grant fecha as inscrições vinculadas. O SDK pode registrar estados operacionais explícitos para a própria sessão ativa e consultá-los por REST. O estado fica desconhecido até o primeiro registro ou após encerramento. A projeção usa eventos duráveis e deixa conectividade separada.
+
+As checagens incluem deduplicação de sockets, recusa de sessão de outro ator, revogação com stream ativo, sequência contínua e revisão otimista do estado operacional. Passaram 104 testes Vitest e os 26 cenários Chromium, além de build, tipos, lint e formatação. O próximo incremento é C1.3, com sincronização de eventos por audiência. [ADR 0022](docs/adr/0022-workspace-presence-and-operational-status.md)
 
 ## C1.1 · Vínculos de workspace por máquina
 
@@ -25,15 +29,15 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 - **Regressão corrigida:** o tooltip do controle Fechar visualização podia consumir Escape na prévia de vídeo do cartão. O mesmo Escape fecha a prévia enquanto o tooltip está aberto, com cobertura explícita no E2E de mídia.
 - **Ambiente:** a revisão do protótipo roda só em Vite, porta 15437. A regressão da aplicação usa banco temporário e servidor compilado isolado na porta 14310. A instância pessoal pode ficar parada para a aprovação visual.
 
-| Fase                       | Situação          |
-| -------------------------- | ----------------- |
-| C0 · Análise e protótipo   | Concluída         |
-| C1 · Infraestrutura        | C1.2 em andamento |
-| C2 · Global Task Pool      | Planejada         |
-| C3 · Comunicação           | Planejada         |
-| C4 · Resource Reservations | Planejada         |
-| C5 · Coordination Hub      | Planejada         |
-| C6 · SDK e integrações     | Planejada         |
-| C7 · Validação distribuída | Planejada         |
+| Fase                       | Situação                     |
+| -------------------------- | ---------------------------- |
+| C0 · Análise e protótipo   | Concluída                    |
+| C1 · Infraestrutura        | C1.2 entregue, C1.3 a seguir |
+| C2 · Global Task Pool      | Planejada                    |
+| C3 · Comunicação           | Planejada                    |
+| C4 · Resource Reservations | Planejada                    |
+| C5 · Coordination Hub      | Planejada                    |
+| C6 · SDK e integrações     | Planejada                    |
+| C7 · Validação distribuída | Planejada                    |
 
 Consulte o [plano consolidado](COORDINATION_PLAN.md) para os critérios de aceitação por fatia. A revisão visual da aplicação integrada está prevista para a C5.

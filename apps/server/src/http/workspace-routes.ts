@@ -7,9 +7,12 @@ import {
   editWorkspaceSchema,
   pageQuerySchema,
   resolvedWorkspaceSchema,
+  reportSessionStatusSchema,
   resourceIdSchema,
   sessionPageQuerySchema,
   sessionPageSchema,
+  sessionOperationalStatusSchema,
+  sessionStatusSnapshotSchema,
   sessionSchema,
   startSessionSchema,
   versionInputSchema,
@@ -18,6 +21,7 @@ import {
   workspaceSchema,
 } from "@agent-trace/contracts";
 import { z } from "zod";
+import type { SessionStatus } from "../modules/session-status.js";
 import type { Sessions } from "../modules/sessions.js";
 import type { Workspaces } from "../modules/workspaces.js";
 import { DomainError } from "../modules/errors.js";
@@ -32,6 +36,7 @@ export function registerWorkspaceRoutes(
   app: LocalApp,
   workspaces: Workspaces,
   sessions: Sessions,
+  sessionStatus: SessionStatus,
   { auth }: LocalAccess,
 ) {
   app.get(
@@ -224,6 +229,26 @@ export function registerWorkspaceRoutes(
       auth(req);
       return sessions.get(req.params.workspaceId, req.params.sessionId);
     },
+  );
+
+  app.get(
+    "/api/v1/workspaces/:workspaceId/sessions/:sessionId/operational-status",
+    { schema: { params: sessionParams, response: { 200: sessionStatusSnapshotSchema, default: apiErrorSchema } } },
+    async (req) => {
+      auth(req);
+      return sessionStatus.get(req.params.workspaceId, req.params.sessionId);
+    },
+  );
+  app.post(
+    "/api/v1/workspaces/:workspaceId/sessions/:sessionId/operational-status",
+    {
+      schema: {
+        params: sessionParams,
+        body: reportSessionStatusSchema,
+        response: { 200: sessionOperationalStatusSchema, default: apiErrorSchema },
+      },
+    },
+    async (req) => sessionStatus.report(auth(req), req.params.workspaceId, req.params.sessionId, req.body),
   );
 
   app.post(

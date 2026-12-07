@@ -51,6 +51,8 @@ import {
   resolvedWorkspaceSchema,
   searchPageSchema,
   sessionPageSchema,
+  sessionOperationalStatusSchema,
+  sessionStatusSnapshotSchema,
   sessionSchema,
   templatePageSchema,
   templateSchema,
@@ -60,6 +62,7 @@ import {
   workspaceCursorSchema,
   workspaceHistoryPageSchema,
   workspacePageSchema,
+  workspacePresenceSchema,
   workspaceSchema,
 } from "@agent-trace/contracts";
 import type {
@@ -95,6 +98,7 @@ import type {
   Participant,
   ReferencePageQuery,
   RegisterAgent,
+  ReportSessionStatus,
   SearchQuery,
   SessionPageQuery,
   TemplatePageQuery,
@@ -601,6 +605,10 @@ export class AgentTraceClient {
     return this.request(`${workspacePath(workspaceId)}/references`, referencePageSchema, { query, signal });
   }
 
+  workspacePresence(workspaceId: string, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/presence`, workspacePresenceSchema, { signal });
+  }
+
   watchWorkspace(workspaceId: string, options: WatchWorkspaceOptions) {
     return watchWorkspaceEvents(this.apiRoot, workspaceId, options, this.token);
   }
@@ -735,6 +743,19 @@ export class AgentTraceClient {
       method: "POST",
       body: { hostId },
       key,
+    });
+  }
+
+  sessionOperationalStatus(workspaceId: string, sessionId: string, signal?: AbortSignal) {
+    return this.request(`${sessionPath(workspaceId, sessionId)}/operational-status`, sessionStatusSnapshotSchema, {
+      signal,
+    });
+  }
+
+  reportSessionStatus(workspaceId: string, sessionId: string, input: ReportSessionStatus) {
+    return this.request(`${sessionPath(workspaceId, sessionId)}/operational-status`, sessionOperationalStatusSchema, {
+      method: "POST",
+      body: input,
     });
   }
 
