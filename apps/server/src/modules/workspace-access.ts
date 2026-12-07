@@ -1,7 +1,7 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import type { Actor } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
-import { workspaceMembers, workspaces } from "../infra/schema.js";
+import { actors, workspaceMembers, workspaces } from "../infra/schema.js";
 import { DomainError } from "./errors.js";
 
 export function workspaceScope(actor?: Actor) {
@@ -29,4 +29,16 @@ export function requireWorkspaceAccess(
   if (!role) throw new DomainError(404, "WORKSPACE_NOT_FOUND", "Workspace not found.");
   if (write && role !== "editor") throw new DomainError(403, "WORKSPACE_READ_ONLY", "This workspace is read-only.");
   return role;
+}
+
+export function eligibleWorkspaceParticipant(workspaceId: string) {
+  return and(
+    isNull(actors.deactivatedAt),
+    ne(actors.type, "system"),
+    or(
+      eq(actors.limitedToWorkspaces, false),
+      sql`EXISTS (SELECT 1 FROM ${workspaceMembers}
+        WHERE ${workspaceMembers.actorId} = ${actors.id} AND ${workspaceMembers.workspaceId} = ${workspaceId})`,
+    ),
+  );
 }

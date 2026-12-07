@@ -38,3 +38,4 @@ export * from "./tasks.js";
 export * from "./messaging.js";
 export * from "./reservations.js";
 export * from "./git-coordination.js";
+export * from "./coordination-overview.js";

@@ -371,17 +371,33 @@
     min-height: calc(100dvh - 44px);
   }
   .workspace-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
     padding-inline: 12px;
+    padding-block: 6px;
     min-height: 47px;
   }
+  .workspace-tabs {
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
   .workspace-tabs .action {
-    padding-inline: 7px;
+    padding-inline: 5px;
+    font-size: 11px;
   }
   .workspace-tabs .action:last-child span {
     display: none;
   }
   .workspace-tabs .action:last-child {
     min-width: 32px;
+  }
+}
+
+@media (max-width: 480px) {
+  .workspace-tabs .action:not(:last-child) svg {
+    display: none;
   }
 }
 

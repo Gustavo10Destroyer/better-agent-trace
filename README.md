@@ -118,6 +118,12 @@ Abra o canal estável com `sdk.channels.create(workspaceId, { kind: "broadcast" 
 
 Depois de enviar, use `sdk.messages.attach(workspaceId, conversationId, messageId, file)` para incluir um anexo em uma mensagem própria. Participantes da conversa consultam `sdk.messages.attachments` e baixam o arquivo com `sdk.messages.downloadAttachment`.
 
+## Coordination
+
+Abra **Coordination** na navegação do workspace. As abas **Em curso**, **Task Pool** e **Bloqueadas** mostram os cartões por estado operacional. Em **Task Pool**, use o controle **Workspace** para alternar para a visão global dos workspaces autorizados. Selecione uma tarefa para abrir o cartão completo sobre o hub.
+
+Use **Comunicação** para criar ou entrar em canais, abrir conversas diretas e em grupo ou enviar um broadcast. Digite `@` para ver os participantes da conversa e use **Ctrl+Enter** ou **⌘+Enter** para enviar. A confirmação aparece após a gravação no servidor. A lista **Menções** mostra os recebimentos registrados para a sua identidade.
+
 ## Reservas de recursos
 
 Cadastre uma identidade de repositório compartilhada entre hosts. Use caminhos relativos à raiz desse repositório e a mesma política de maiúsculas e minúsculas em todos os checkouts.

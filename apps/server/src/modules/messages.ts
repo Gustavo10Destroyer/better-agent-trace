@@ -87,6 +87,23 @@ function inboxScope(workspaceId: string, actorId: string) {
   );
 }
 
+export function inboxCounts(tx: DbTransaction, actor: Actor, workspaceId: string) {
+  return tx
+    .select({
+      pending: count(),
+      mentions: sql<number>`COALESCE(SUM(CASE WHEN ${messageInbox.mentioned} THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(messageInbox)
+    .innerJoin(messages, eq(messageInbox.messageId, messages.id))
+    .where(
+      and(
+        inboxScope(workspaceId, actor.id),
+        isNull(actor.type === "human" ? messageInbox.readAt : messageInbox.acknowledgedAt),
+      ),
+    )
+    .get()!;
+}
+
 function inboxRows(db: Store, includeBody: boolean) {
   return db
     .select({

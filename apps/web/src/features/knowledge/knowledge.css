@@ -346,26 +346,3 @@
     padding: var(--space-3);
   }
 }
-@media (max-width: 760px) {
-  .workspace-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 3px;
-    padding-block: 6px;
-  }
-  .workspace-tabs {
-    max-width: 100%;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    padding: 2px;
-    margin-inline: -2px;
-  }
-  .workspace-tabs > button {
-    flex: none;
-  }
-}
-@media (max-width: 480px) {
-  .workspace-tabs .action:not(:last-child) svg {
-    display: none;
-  }
-}

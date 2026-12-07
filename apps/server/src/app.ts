@@ -14,6 +14,7 @@ import { registerAutomationRoutes } from "./http/automation-routes.js";
 import { registerBulkRoutes } from "./http/bulk-routes.js";
 import { registerCardDetailRoutes } from "./http/card-detail-routes.js";
 import { registerCardResourceRoutes } from "./http/card-resource-routes.js";
+import { registerCoordinationRoutes } from "./http/coordination-routes.js";
 import { registerKnowledgeRoutes } from "./http/knowledge-routes.js";
 import { registerExecutionHostRoutes } from "./http/execution-host-routes.js";
 import { registerGitContextRoutes } from "./http/git-context-routes.js";
@@ -39,6 +40,7 @@ import { BoardCatalog } from "./modules/board-catalog.js";
 import { BulkCards } from "./modules/bulk-cards.js";
 import { CardDetailService } from "./modules/card-details.js";
 import { CardResources } from "./modules/card-resources.js";
+import { CoordinationOverview } from "./modules/coordination-overview.js";
 import { DomainError } from "./modules/errors.js";
 import { GitContexts } from "./modules/git-context.js";
 import { Knowledge } from "./modules/knowledge.js";
@@ -173,7 +175,8 @@ export async function createApp({
     const kanban = new Kanban(store.db);
     registerKanbanRoutes(app, kanban, access);
     registerTaskRoutes(app, new Tasks(store.db, kanban, taskExecution), access);
-    registerWorkspaceStream(app, store.db, access);
+    const presence = registerWorkspaceStream(app, store.db, access);
+    registerCoordinationRoutes(app, new CoordinationOverview(store.db, presence), access);
     registerMessagingRoutes(
       app,
       new Conversations(store.db),

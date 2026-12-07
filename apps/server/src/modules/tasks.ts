@@ -76,6 +76,14 @@ function blockingCount(db: Store) {
     )})`;
 }
 
+function taskGroup(db: Store) {
+  return sql<string>`CASE
+    WHEN ${state} = 'blocked' OR (${state} = 'available' AND ${blockingCount(db)} > 0) THEN 'blocked'
+    WHEN ${state} = 'available' THEN 'available'
+    WHEN ${state} IN ('claimed', 'in_progress', 'waiting', 'ready_for_review') THEN 'running'
+    ELSE 'closed' END`;
+}
+
 function taskRows(db: Store, at: string) {
   return db
     .select({
@@ -83,8 +91,11 @@ function taskRows(db: Store, at: string) {
       state,
       title: card.title,
       boardId: board.id,
+      boardTitle: board.title,
+      workspaceName: workspaces.name,
       listId: list.id,
       blockedBy: blockingCount(db),
+      group: taskGroup(db).as("operational_group"),
       priorityOrder,
       lease: {
         id: taskLeases.id,
@@ -100,6 +111,21 @@ function taskRows(db: Store, at: string) {
     .innerJoin(list, eq(list.id, card.parentId))
     .innerJoin(board, eq(board.id, list.parentId))
     .leftJoin(taskLeases, and(eq(taskLeases.cardId, cardTasks.cardId), validTaskLease(at)));
+}
+
+export function taskCounts(tx: DbTransaction, workspaceId: string, at: string) {
+  const query = taskRows(tx, at)
+    .where(and(activeCard, eq(cardTasks.published, true), eq(cardTasks.workspaceId, workspaceId)))
+    .as("overview_tasks");
+  const summary = { available: 0, running: 0, blocked: 0 };
+  for (const { group, total } of tx
+    .select({ group: query.group, total: count() })
+    .from(query)
+    .groupBy(({ group }) => group)
+    .all()) {
+    if (group === "available" || group === "running" || group === "blocked") summary[group] = total;
+  }
+  return summary;
 }
 
 type TaskView = ReturnType<ReturnType<typeof taskRows>["all"]>[number];
@@ -256,6 +282,8 @@ export class Tasks {
             workspaceId ? eq(cardTasks.workspaceId, workspaceId) : undefined,
             workspaceScope(actor),
             query.state ? eq(state, query.state) : undefined,
+            query.group ? eq(taskGroup(tx), query.group) : undefined,
+            query.q ? sql`instr(fold_text(${card.title}), fold_text(${query.q})) > 0` : undefined,
             query.priority ? eq(cardTasks.priority, query.priority) : undefined,
             query.capability
               ? sql`EXISTS (SELECT 1 FROM json_each(${cardTasks.desiredCapabilities})

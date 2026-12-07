@@ -1,7 +1,7 @@
-import { Activity, Bookmark, Bot, FolderKanban, Settings2 } from "lucide-react";
+import { Activity, AudioWaveform, Bookmark, Bot, FolderKanban, Settings2 } from "lucide-react";
 import type { DirectoryBinding, EditWorkspace, Session, Workspace } from "@agent-trace/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { api, useCursorPage } from "../../lib/api";
 import { KanbanView } from "../kanban/KanbanView";
 import { LoadMore, RequestError } from "./Feedback";
@@ -13,6 +13,10 @@ import { Checkpoints } from "../knowledge/Checkpoints";
 import { Artifacts } from "../knowledge/Artifacts";
 import { Agents } from "../knowledge/Agents";
 
+const CoordinationHub = lazy(() =>
+  import("../coordination/CoordinationHub").then((module) => ({ default: module.CoordinationHub })),
+);
+
 type OverviewProps = {
   workspace: Workspace;
   actorId: string;
@@ -21,6 +25,7 @@ type OverviewProps = {
 };
 const tabs = [
   { id: "kanban", label: "Quadros", Icon: FolderKanban },
+  { id: "coordination", label: "Coordination", Icon: AudioWaveform },
   { id: "timeline", label: "Timeline", Icon: Activity },
   { id: "checkpoints", label: "Checkpoints", Icon: Bookmark },
   { id: "agents", label: "Agentes", Icon: Bot },
@@ -107,6 +112,22 @@ function WorkspaceScreen({ workspace, actorId, onArchive, initial }: OverviewPro
             initialArchive={view.archive}
             initialTemplate={view.template}
           />
+        )}
+        {panel === "coordination" && (
+          <Suspense
+            fallback={
+              <p className="muted" role="status">
+                Carregando Coordination…
+              </p>
+            }
+          >
+            <CoordinationHub
+              workspace={workspace}
+              actorId={actorId}
+              readOnly={readOnly}
+              onTimeline={(agentId) => navigate({ panel: "timeline", agentId })}
+            />
+          </Suspense>
         )}
         {panel === "timeline" && (
           <Timeline

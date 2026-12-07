@@ -1,5 +1,5 @@
 import type { WorkspaceConnection } from "@agent-trace/client";
-import type { EventActor, EventEnvelope } from "@agent-trace/contracts";
+import type { EventActor, EventEnvelope, ParticipantPresence } from "@agent-trace/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -10,6 +10,7 @@ type Feed = {
   workspaceId: string;
   connection: WorkspaceConnection;
   agents: EventActor[];
+  participants: ParticipantPresence[];
   listeners: Set<EventListener>;
   refreshKanban: () => Promise<void>;
 };
@@ -30,6 +31,7 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
   const listeners = useRef(new Set<EventListener>());
   const [connection, setConnection] = useState<WorkspaceConnection>("connecting");
   const [agents, setAgents] = useState<EventActor[]>([]);
+  const [participants, setParticipants] = useState<ParticipantPresence[]>([]);
   const refreshKanban = useCallback(
     () => client.invalidateQueries({ queryKey: ["kanban", workspaceId], refetchType: "active" }).then(() => undefined),
     [client, workspaceId],
@@ -47,12 +49,16 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
     const workspace = ["workspace", workspaceId];
     const templates = ["templates", workspaceId];
     const automations = ["automations", workspaceId];
+    const coordination = ["coordination", workspaceId];
+    const messages = [...coordination, "messages"];
     const all = [
       kanban,
       knowledge,
       workspace,
       templates,
       automations,
+      coordination,
+      ["coordination-tasks", "global"],
       ["workspaces"],
       ["actors"],
       ["search"],
@@ -79,10 +85,10 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
 
     async function start() {
       try {
-        const { sequence } = await api.workspaceCursor(workspaceId, controller.signal);
+        const snapshot = await api.coordinationSync(workspaceId, {}, controller.signal);
         if (controller.signal.aborted) return;
         stop = api.watchWorkspace(workspaceId, {
-          after: sequence,
+          after: snapshot.public.sequence,
           onEvents: (events) => {
             const claimed = new Set<string>();
             if (live)
@@ -110,6 +116,12 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
             if (events.some(({ type }) => type.startsWith("workspace."))) keys.push(workspace, ["workspaces"]);
             if (events.some(({ type }) => type.startsWith("template."))) keys.push(templates);
             if (events.some(({ type }) => type.startsWith("automation."))) keys.push(automations);
+            if (events.some(({ type }) => /^(task|participant|reservation|git|session|coordination)\./.test(type))) {
+              keys.push([...coordination, "overview"], [...coordination, "roster"], [...coordination, "resources"]);
+            }
+            if (events.some(({ type }) => /^(task|card|board|list)\./.test(type))) {
+              keys.push([...coordination, "tasks"], ["coordination-tasks", "global"]);
+            }
             if (
               events.some(({ type }) => /^(board|list|card|trace|checkpoint|artifact|template|workspace)\./.test(type))
             )
@@ -121,13 +133,34 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
             refresh(all);
             return current;
           },
+          private: {
+            after: snapshot.private.sequence,
+            onEvents: (events) => {
+              if (events.some(({ type }) => type === "inbox.changed" || type === "conversation.changed")) {
+                refresh([messages, [...coordination, "overview"]]);
+              }
+              if (events.some(({ type }) => type.startsWith("reservation."))) {
+                refresh([
+                  [...coordination, "resources"],
+                  [...coordination, "overview"],
+                ]);
+              }
+            },
+            onReset: async () => {
+              const { private: cursor } = await api.coordinationSync(workspaceId, {}, controller.signal);
+              refresh([coordination]);
+              return cursor.sequence;
+            },
+          },
           onPresence: setAgents,
+          onParticipantPresence: ({ participants }) => setParticipants(participants),
           onState: (state) => {
             live = state === "live";
             setConnection(state);
             if (live) refresh(all);
             else {
               setAgents([]);
+              setParticipants([]);
               if (state === "unauthorized") refresh([["actor"], workspace, ["workspaces"], ["search"]]);
             }
           },
@@ -151,7 +184,7 @@ export function WorkspaceFeed({ workspaceId, children }: { workspaceId: string; 
 
   return (
     <WorkspaceFeedContext.Provider
-      value={{ workspaceId, connection, agents, listeners: listeners.current, refreshKanban }}
+      value={{ workspaceId, connection, agents, participants, listeners: listeners.current, refreshKanban }}
     >
       {children}
     </WorkspaceFeedContext.Provider>

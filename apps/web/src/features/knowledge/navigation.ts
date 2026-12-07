@@ -1,7 +1,8 @@
 import type { ReferenceView, SearchResult } from "@agent-trace/contracts";
 import { createContext, useContext } from "react";
 
-export type WorkspacePanel = "kanban" | "timeline" | "checkpoints" | "agents" | "artifacts" | "settings";
+export type WorkspacePanel =
+  "kanban" | "coordination" | "timeline" | "checkpoints" | "agents" | "artifacts" | "settings";
 export type WorkspaceView = {
   panel: WorkspacePanel;
   item?: string;

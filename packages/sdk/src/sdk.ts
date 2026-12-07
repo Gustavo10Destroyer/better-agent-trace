@@ -4,6 +4,7 @@ import type {
   AcknowledgeMessage,
   ConversationQuery,
   CoordinationRepositoryInput,
+  CoordinationParticipantQuery,
   GitContextQuery,
   ReportGitContext,
   DecideReservationAccess,
@@ -194,6 +195,14 @@ export class CoordinationApi {
 
   sync(workspaceId: string, query: CoordinationSyncQuery = {}, options: RequestOptions = {}) {
     return this.client.coordinationSync(workspaceId, query, options.signal);
+  }
+
+  overview(workspaceId: string, options: RequestOptions = {}) {
+    return this.client.coordinationOverview(workspaceId, options.signal);
+  }
+
+  participants(workspaceId: string, query: CoordinationParticipantQuery = {}, options: RequestOptions = {}) {
+    return this.client.coordinationParticipants(workspaceId, query, options.signal);
   }
 }
 

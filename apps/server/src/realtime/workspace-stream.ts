@@ -230,4 +230,5 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
       });
     },
   );
+  return connected;
 }

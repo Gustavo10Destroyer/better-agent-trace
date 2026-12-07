@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C5 · Hub e comunicação na aplicação
+
+A seção **Coordination** consulta participantes, contadores, tarefas, reservas e mensagens pela API real. O composer guarda o rascunho após falha e reusa a chave da tentativa. A assinatura privada do workspace atualiza a conversa quando o SDK responde. Mensagens permitem threads, busca, menções por ID, prioridade, Markdown com código destacado e anexos. O Task Pool oferece o escopo global e abre o cartão completo sobre o hub.
+
+A primeira verificação no Chromium cobriu a mensagem individual para um agente offline, repetição após uma resposta HTTP perdida, resposta do SDK em tempo real, menção coletiva para dois agentes, criação no Kanban e abertura dos detalhes do cartão. A revisão inclui estados esparsos e densos, temas claro e escuro e navegação móvel. Passaram 123 testes Vitest e 29 cenários Chromium, além de build, tipos, lint e formatação. A continuação da C5 cobre os controles operacionais no cartão e as ações do painel de reservas. [Capturas da aplicação](docs/ui/coordination-live.md)
+
 ## C4 · Contexto Git por sessão
 
 A migração 0019 guarda metadados versionados de cada sessão e repositório. O SDK coleta branch, nome da worktree, commits e caminhos modificados com operações de leitura do Git. A API cruza os caminhos com alterações de outras sessões ativas e reservas do mesmo repositório. [ADR 0026](docs/adr/0026-cooperative-resource-leases.md)
@@ -94,7 +100,7 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 | C2 · Global Task Pool      | Entregue pela API e SDK |
 | C3 · Comunicação           | Entregue pela API e SDK |
 | C4 · Resource Reservations | Entregue pela API e SDK |
-| C5 · Coordination Hub      | Planejada               |
+| C5 · Coordination Hub      | Em andamento            |
 | C6 · SDK e integrações     | Planejada               |
 | C7 · Validação distribuída | Planejada               |
 

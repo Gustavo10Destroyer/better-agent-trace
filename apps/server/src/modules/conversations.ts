@@ -3,12 +3,12 @@ import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { conversationMemberPageSchema, resourceIdSchema } from "@agent-trace/contracts";
 import type { Actor, ConversationQuery, CreateConversation, PageQuery } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
-import { actors, conversationMembers, conversations, workspaceMembers } from "../infra/schema.js";
+import { actors, conversationMembers, conversations } from "../infra/schema.js";
 import { requireWorkspaceCard } from "./card-scope.js";
 import { DomainError } from "./errors.js";
 import { createOnce } from "./idempotency.js";
 import { cursorPage } from "./pages.js";
-import { requireWorkspaceAccess } from "./workspace-access.js";
+import { eligibleWorkspaceParticipant, requireWorkspaceAccess } from "./workspace-access.js";
 import { getWorkspace } from "./workspaces.js";
 
 type Store = AgentTraceDb | DbTransaction;
@@ -23,6 +23,16 @@ function joined(actorId: string) {
     AND ${conversationMembers.actorId} = ${actorId} AND ${conversationMembers.leftAt} IS NULL))`.mapWith(Boolean);
 }
 
+function peerName(db: Store, actorId: string) {
+  const peer = db
+    .select({ name: actors.name })
+    .from(conversationMembers)
+    .innerJoin(actors, eq(actors.id, conversationMembers.actorId))
+    .where(and(eq(conversationMembers.conversationId, conversations.id), ne(actors.id, actorId)))
+    .limit(1);
+  return sql<string | null>`CASE WHEN ${conversations.kind} = 'direct' THEN (${peer}) ELSE NULL END`;
+}
+
 function conversationScope({ workspaceId, conversationId }: ConversationAddress) {
   return and(eq(conversations.id, conversationId), eq(conversations.workspaceId, workspaceId));
 }
@@ -31,24 +41,12 @@ export function requireConversation(db: Store, actor: Actor, address: Conversati
   requireWorkspaceAccess(db, actor, address.workspaceId);
   const membership = joined(actor.id);
   const row = db
-    .select({ conversation: conversations, joined: membership })
+    .select({ conversation: conversations, joined: membership, peerName: peerName(db, actor.id) })
     .from(conversations)
     .where(and(conversationScope(address), memberOnly ? membership : or(discoverable, membership)))
     .get();
   if (!row) throw new DomainError(404, "CONVERSATION_NOT_FOUND", "Conversation not found.");
-  return { ...row.conversation, joined: row.joined };
-}
-
-function eligibleParticipant(workspaceId: string) {
-  return and(
-    isNull(actors.deactivatedAt),
-    ne(actors.type, "system"),
-    or(
-      eq(actors.limitedToWorkspaces, false),
-      sql`EXISTS (SELECT 1 FROM ${workspaceMembers}
-        WHERE ${workspaceMembers.actorId} = ${actors.id} AND ${workspaceMembers.workspaceId} = ${workspaceId})`,
-    ),
-  );
+  return { ...row.conversation, joined: row.joined, peerName: row.peerName };
 }
 
 const participantFields = { id: actors.id, type: actors.type, avatar: actors.avatar, name: actors.name };
@@ -58,7 +56,7 @@ export function conversationMembersQuery(db: Store, address: ConversationAddress
     return db
       .select(participantFields)
       .from(actors)
-      .where(and(eq(actors.type, "agent"), eligibleParticipant(address.workspaceId)));
+      .where(and(eq(actors.type, "agent"), eligibleWorkspaceParticipant(address.workspaceId)));
   }
   return db
     .select(participantFields)
@@ -68,7 +66,7 @@ export function conversationMembersQuery(db: Store, address: ConversationAddress
       and(
         eq(conversationMembers.conversationId, address.conversationId),
         isNull(conversationMembers.leftAt),
-        eligibleParticipant(address.workspaceId),
+        eligibleWorkspaceParticipant(address.workspaceId),
       ),
     );
 }
@@ -100,7 +98,7 @@ export class Conversations {
       const membership = joined(actor.id);
       const page = cursorPage(
         tx
-          .select({ conversation: conversations, joined: membership })
+          .select({ conversation: conversations, joined: membership, peerName: peerName(tx, actor.id) })
           .from(conversations)
           .where(
             and(
@@ -113,7 +111,7 @@ export class Conversations {
           .orderBy(asc(conversations.id))
           .limit(limit + 1)
           .all()
-          .map((row) => ({ ...row.conversation, joined: row.joined })),
+          .map((row) => ({ ...row.conversation, joined: row.joined, peerName: row.peerName })),
         limit,
       );
       return page;

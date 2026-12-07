@@ -18,6 +18,7 @@ export const conversationSchema = z.object({
   workspaceId: resourceIdSchema,
   kind: conversationKindSchema,
   name: z.string().min(1).max(200),
+  peerName: z.string().nullable(),
   cardId: resourceIdSchema.nullable(),
   createdBy: resourceIdSchema,
   createdAt: utcTimestampSchema,

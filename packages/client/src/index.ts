@@ -34,6 +34,8 @@ import {
   conversationSchema,
   coordinationRepositoryPageSchema,
   coordinationRepositorySchema,
+  coordinationOverviewSchema,
+  coordinationParticipantPageSchema,
   gitContextConflictsSchema,
   gitCoordinationContextPageSchema,
   gitCoordinationContextSchema,
@@ -94,6 +96,7 @@ import type {
   AcknowledgeMessage,
   ConversationQuery,
   CoordinationRepositoryInput,
+  CoordinationParticipantQuery,
   GitContextQuery,
   ReportGitContext,
   DecideReservationAccess,
@@ -659,6 +662,17 @@ export class AgentTraceClient {
 
   coordinationSync(workspaceId: string, query: CoordinationSyncQuery = {}, signal?: AbortSignal) {
     return this.request(`${workspacePath(workspaceId)}/coordination/sync`, coordinationSyncSchema, { query, signal });
+  }
+
+  coordinationOverview(workspaceId: string, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/coordination/overview`, coordinationOverviewSchema, { signal });
+  }
+
+  coordinationParticipants(workspaceId: string, query: CoordinationParticipantQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/coordination/participants`, coordinationParticipantPageSchema, {
+      query,
+      signal,
+    });
   }
 
   workspacePresence(workspaceId: string, signal?: AbortSignal) {

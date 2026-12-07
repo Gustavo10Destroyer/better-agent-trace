@@ -1,0 +1,632 @@
+.coordination-workspace {
+  --coordination-gap: var(--space-4);
+  max-width: 1640px;
+  width: 100%;
+  margin-inline: auto;
+  padding: var(--space-5) var(--space-6) var(--space-8);
+}
+.coordination-heading,
+.coordination-heading > div,
+.coordination-section-heading,
+.coordination-chat-header,
+.coordination-chat-header > div,
+.coordination-composer-toolbar,
+.coordination-thread-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.coordination-heading {
+  margin-bottom: var(--space-4);
+}
+.coordination-heading h2 {
+  font: 790 30px/1.1 var(--font-display);
+  letter-spacing: -0.045em;
+}
+.coordination-heading .coordination-jump {
+  display: none;
+}
+.coordination-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(296px, 27vw, 416px);
+  gap: var(--coordination-gap);
+  align-items: start;
+}
+.coordination-workspace[data-expanded="true"] .coordination-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 1.08fr);
+}
+.coordination-work {
+  display: grid;
+  gap: var(--coordination-gap);
+  min-width: 0;
+}
+.coordination-section,
+.coordination-chat,
+.coordination-metrics {
+  padding: 0;
+  min-width: 0;
+  border-radius: var(--radius-lg);
+}
+.coordination-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.coordination-metrics > div {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+}
+.coordination-metrics > div + div {
+  border-left: 1px solid var(--line);
+}
+.coordination-metrics > div > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.coordination-metrics strong {
+  font: 800 28px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.coordination-metrics svg,
+.coordination-chat-header svg {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  color: var(--accent-strong);
+}
+.coordination-metrics > div:last-child svg {
+  color: var(--danger);
+}
+.coordination-agent-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding-inline: var(--space-1);
+  color: var(--ink-muted);
+  font-size: 12px;
+  margin-top: calc(var(--space-2) * -1);
+}
+.coordination-agent-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.coordination-agent-summary strong {
+  color: var(--ink);
+}
+.coordination-agent-summary i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-subtle);
+}
+.coordination-agent-summary i[data-state="working"] {
+  background: var(--success);
+}
+.coordination-agent-summary i[data-state="waiting"] {
+  background: var(--amber);
+}
+.coordination-agent-summary i[data-state="blocked"] {
+  background: var(--danger);
+}
+.coordination-conflict {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--amber) 31%, var(--line));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--amber) 8%, var(--surface));
+  color: var(--ink);
+  text-align: start;
+  font-weight: 650;
+}
+.coordination-conflict svg {
+  color: var(--amber);
+}
+.coordination-conflict svg:last-child {
+  margin-inline-start: auto;
+}
+.coordination-section-heading,
+.coordination-chat-header {
+  min-height: 48px;
+  padding: 0 var(--space-3) 0 var(--space-4);
+}
+.coordination-section-heading h3,
+.coordination-chat h2 {
+  font: 760 15px/1.2 var(--font-display);
+}
+.coordination-task-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  min-height: 39px;
+  padding-inline: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.coordination-task-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding-inline: 2px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 620;
+}
+.coordination-task-tabs button[aria-pressed="true"] {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+}
+.coordination-task-tabs small,
+.coordination-unread,
+.coordination-mention-label {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  border-radius: 20px;
+  padding: 2px 7px;
+  font: 650 11px/1.4 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.coordination-task-tabs .coordination-scope {
+  margin-left: auto;
+}
+.coordination-task-tabs svg {
+  width: 14px;
+  height: 14px;
+}
+.coordination-task-search {
+  padding: var(--space-2) var(--space-4);
+}
+.coordination-task-search input {
+  width: 100%;
+}
+.coordination-task-list,
+.coordination-people {
+  max-height: 340px;
+  overflow: auto;
+  padding-inline: var(--space-3);
+}
+.coordination-task {
+  width: 100%;
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: 20px minmax(100px, 1fr) auto minmax(0, 108px) 74px 13px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px 4px;
+  text-align: start;
+  border-bottom: 1px solid var(--line);
+}
+.coordination-task:hover,
+.coordination-person:hover {
+  background: var(--surface-hover);
+}
+.coordination-task:last-child,
+.coordination-person:last-child {
+  border-bottom: 0;
+}
+.coordination-task-label {
+  min-width: 0;
+}
+.coordination-task-label > *,
+.coordination-task-owner,
+.coordination-person-main strong,
+.coordination-person-main small,
+.coordination-channel-trigger > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.coordination-task-label strong,
+.coordination-person-main strong {
+  font-size: 13px;
+  font-weight: 650;
+}
+.coordination-task-label small,
+.coordination-person-main small {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+.coordination-task-icon {
+  color: var(--accent-strong);
+}
+.coordination-task-icon[data-blocked="true"],
+[data-priority="urgent"] {
+  color: var(--danger);
+}
+.coordination-task-priority,
+.coordination-task-progress,
+.coordination-task-owner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.coordination-task-arrow {
+  color: var(--ink-subtle);
+  width: 13px;
+}
+.coordination-task svg,
+.coordination-person svg {
+  max-width: 15px;
+  max-height: 15px;
+}
+.coordination-task-progress progress {
+  accent-color: var(--accent);
+  height: 8px;
+  min-width: 15px;
+  width: 38px;
+}
+.coordination-empty,
+.coordination-chat-empty {
+  color: var(--ink-muted);
+  padding: var(--space-4) var(--space-2);
+  font-size: 13px;
+}
+.coordination-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 49px;
+  border-bottom: 1px solid var(--line);
+}
+.coordination-person-main {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-2);
+  text-align: start;
+  padding: 6px 4px;
+}
+.coordination-person-state {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+.coordination-avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.coordination-avatar svg {
+  width: 15px;
+  height: 15px;
+}
+.coordination-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.coordination-avatar i {
+  position: absolute;
+  inset: auto -2px -2px auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--ink-subtle);
+}
+.coordination-avatar i[data-connected="true"] {
+  background: var(--success);
+}
+.coordination-task-owner .coordination-avatar {
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+}
+.coordination-task-owner .coordination-avatar svg {
+  width: 12px;
+  height: 12px;
+}
+.coordination-chat {
+  position: sticky;
+  top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  min-height: 480px;
+  max-height: min(720px, calc(100dvh - 120px));
+  scroll-margin-top: 12px;
+}
+.coordination-chat-header {
+  flex: none;
+}
+.coordination-chat-header > div:first-child {
+  justify-content: flex-start;
+  min-width: 0;
+}
+.coordination-chat-header .icon-button svg {
+  color: var(--ink-muted);
+}
+.coordination-chat-controls {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+.coordination-channel-trigger {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+.coordination-channel-trigger > svg:last-child {
+  margin-inline-start: auto;
+}
+.coordination-log {
+  flex: 1 1 auto;
+  min-height: 150px;
+  overflow: auto;
+  padding: 0 var(--space-3);
+  overscroll-behavior: contain;
+}
+.coordination-chat-empty {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+.coordination-thread-heading {
+  justify-content: flex-start;
+  padding: 3px var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+.coordination-message {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3) 1px;
+}
+.coordination-message + .coordination-message {
+  border-top: 1px solid var(--line);
+}
+.coordination-message-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+}
+.coordination-message-meta strong {
+  font-size: 12px;
+}
+.coordination-message-meta time,
+.coordination-message-meta > span {
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+.coordination-message-meta > span[data-priority="urgent"] {
+  color: var(--danger);
+}
+.coordination-plain-message,
+.coordination-markdown {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.coordination-plain-message {
+  white-space: pre-wrap;
+}
+.coordination-markdown .tiptap {
+  min-height: 0;
+  padding: 0;
+}
+.coordination-markdown .card-code {
+  margin-block: var(--space-1);
+}
+.coordination-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: flex-start;
+  margin-top: 3px;
+}
+.coordination-message-actions > .action,
+.coordination-message-actions .icon-button {
+  min-height: 25px;
+  height: 25px;
+  padding-inline: 5px;
+  font-size: 11px;
+}
+.coordination-message-actions svg,
+.coordination-composer-toolbar svg {
+  width: 13px;
+  height: 13px;
+}
+.coordination-attachments {
+  min-width: 0;
+}
+.coordination-attachment-list {
+  display: grid;
+  gap: 5px;
+  max-width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.coordination-attachment-list input {
+  max-width: 180px;
+}
+.coordination-composer {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.coordination-composer textarea {
+  width: 100%;
+  min-height: 65px;
+  max-height: 190px;
+  font-size: 13px;
+}
+.coordination-composer-toolbar select {
+  min-width: 93px;
+  font-size: 12px;
+}
+.coordination-composer-toolbar .action {
+  min-height: 32px;
+}
+.coordination-mention-options {
+  position: absolute;
+  z-index: 2;
+  left: var(--space-3);
+  right: var(--space-3);
+  bottom: calc(100% - 4px);
+  max-height: 200px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--elevation-menu);
+}
+.coordination-mention-options ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.coordination-mention-options .action {
+  width: 100%;
+  justify-content: flex-start;
+}
+.coordination-mention-options .action[data-active="true"] {
+  background: var(--accent-soft);
+}
+.coordination-selected-mentions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.coordination-mention-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.coordination-mention-label button {
+  display: grid;
+  place-items: center;
+  min-height: 20px;
+}
+.coordination-mention-label svg {
+  width: 11px;
+  height: 11px;
+}
+.coordination-inspector {
+  max-height: min(88dvh, 740px);
+  overflow: auto;
+}
+.coordination-dialog-choices {
+  max-height: 250px;
+  overflow: auto;
+}
+.coordination-choice,
+.coordination-reservation {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.coordination-choice input {
+  margin-inline-start: auto;
+}
+.coordination-reservation {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.coordination-reservation p {
+  width: 100%;
+}
+.coordination-person-details dl {
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+  font-size: 13px;
+}
+.coordination-person-details dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: 3px;
+}
+.coordination-person-details dt {
+  color: var(--ink-muted);
+}
+.coordination-person-details dd {
+  margin: 0;
+  text-align: end;
+}
+@media (max-width: 1280px) {
+  .coordination-task {
+    grid-template-columns: 18px minmax(70px, 1fr) auto 64px 13px;
+  }
+  .coordination-task .coordination-task-owner {
+    display: none;
+  }
+}
+@media (max-width: 1120px) {
+  .coordination-layout,
+  .coordination-workspace[data-expanded="true"] .coordination-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .coordination-heading .coordination-jump {
+    display: inline-flex;
+  }
+  .coordination-chat {
+    position: static;
+  }
+  .coordination-workspace[data-expanded="true"] .coordination-chat {
+    max-height: max(540px, 80dvh);
+  }
+}
+@media (max-width: 700px) {
+  .coordination-workspace {
+    padding-inline: var(--space-3);
+  }
+  .coordination-heading h2 {
+    font-size: 22px;
+  }
+  .coordination-layout {
+    gap: var(--space-3);
+  }
+  .coordination-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .coordination-metrics > div:nth-child(odd) {
+    border-left: 0;
+  }
+  .coordination-metrics > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .coordination-heading .coordination-jump {
+    font-size: 11px;
+    padding-inline: 3px;
+  }
+  .coordination-heading .action.primary {
+    font-size: 11px;
+  }
+  .coordination-task {
+    grid-template-columns: 18px minmax(58px, 1fr) auto 13px;
+  }
+  .coordination-task .coordination-task-progress {
+    display: none;
+  }
+}
