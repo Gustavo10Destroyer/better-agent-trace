@@ -85,11 +85,11 @@ export function protectLocalAccess(
     return actors.authenticateBrowser(token, publicRequest(request));
   }
 
-  function auth(request: FastifyRequest) {
+  function auth(request: FastifyRequest, write = request.method !== "GET" && request.method !== "HEAD") {
     const actor = authenticate(request);
     const params = request.params as { workspaceId?: string } | undefined;
     if (params?.workspaceId) {
-      requireWorkspaceAccess(db, actor, params.workspaceId, request.method !== "GET" && request.method !== "HEAD");
+      requireWorkspaceAccess(db, actor, params.workspaceId, write);
     }
     return actor;
   }

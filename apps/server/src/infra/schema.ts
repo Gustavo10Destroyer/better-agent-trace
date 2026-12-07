@@ -13,6 +13,8 @@ import type {
   TaskCollaborator,
   TaskDelegation,
   TaskReview,
+  ConversationKind,
+  MessagePriority,
   TaskState,
 } from "@agent-trace/contracts";
 
@@ -661,6 +663,109 @@ export const cardArtifacts = sqliteTable(
     }),
     foreignKey({ columns: [t.artifactId, t.workspaceId], foreignColumns: [artifacts.id, artifacts.workspaceId] }),
   ],
+);
+
+export const conversations = sqliteTable(
+  "conversations",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    kind: text().$type<ConversationKind>().notNull(),
+    name: text().notNull(),
+    cardId: text(),
+    cardKind: text().$type<"card">().notNull().default("card"),
+    directKey: text(),
+    createdBy: text()
+      .notNull()
+      .references(() => actors.id),
+    createdAt: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex("conversation_scope").on(t.id, t.workspaceId),
+    index("conversation_workspace_order").on(t.workspaceId, t.id),
+    uniqueIndex("workspace_direct_conversation").on(t.workspaceId, t.directKey),
+    uniqueIndex("workspace_card_conversation").on(t.workspaceId, t.cardId),
+    check(
+      "conversation_scope_kind",
+      sql`${t.cardKind} = 'card' AND
+    (${t.kind} = 'card') = (${t.cardId} IS NOT NULL) AND
+    (${t.kind} = 'direct') = (${t.directKey} IS NOT NULL)`,
+    ),
+    foreignKey({
+      columns: [t.cardId, t.workspaceId, t.cardKind],
+      foreignColumns: [kanbanItems.id, kanbanItems.workspaceId, kanbanItems.kind],
+    }),
+  ],
+);
+
+export const conversationMembers = sqliteTable(
+  "conversation_members",
+  {
+    conversationId: text()
+      .notNull()
+      .references(() => conversations.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    joinedAt: text().notNull(),
+    leftAt: text(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversationId, t.actorId] }),
+    index("actor_conversation_membership").on(t.actorId, t.conversationId),
+  ],
+);
+
+export const messages = sqliteTable(
+  "messages",
+  {
+    id: text().primaryKey(),
+    workspaceId: text().notNull(),
+    conversationId: text().notNull(),
+    authorId: text()
+      .notNull()
+      .references(() => actors.id),
+    threadId: text(),
+    sequence: integer().notNull(),
+    persistedAt: text().notNull(),
+    priority: text().$type<MessagePriority>().notNull(),
+    preview: text().notNull(),
+    body: text({ mode: "json" }).$type<DescriptionDocument>().notNull(),
+    mentionIds: text({ mode: "json" }).$type<string[]>().notNull(),
+    mentionAll: integer({ mode: "boolean" }).notNull(),
+    references: text({ mode: "json" }).$type<Reference[]>().notNull(),
+  },
+  (t) => [
+    uniqueIndex("message_conversation_order").on(t.conversationId, t.sequence),
+    uniqueIndex("message_conversation_scope").on(t.id, t.conversationId),
+    index("message_thread_order").on(t.conversationId, t.threadId, t.sequence),
+    index("message_rate_order").on(t.workspaceId, t.authorId, t.persistedAt),
+    foreignKey({
+      columns: [t.conversationId, t.workspaceId],
+      foreignColumns: [conversations.id, conversations.workspaceId],
+    }),
+    foreignKey({ columns: [t.threadId, t.conversationId], foreignColumns: [t.id, t.conversationId] }),
+  ],
+);
+
+export const messageInbox = sqliteTable(
+  "message_inbox",
+  {
+    messageId: text()
+      .notNull()
+      .references(() => messages.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    mentioned: integer({ mode: "boolean" }).notNull(),
+    adapterReceivedAt: text(),
+    contextAvailableAt: text(),
+    acknowledgedAt: text(),
+    readAt: text(),
+  },
+  (t) => [primaryKey({ columns: [t.actorId, t.messageId] })],
 );
 
 export const templates = sqliteTable(

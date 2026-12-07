@@ -90,6 +90,30 @@ Operações protegidas recebem a revisão atual e o par `leaseId` e `sessionId`.
 
 Use `sdk.tasks.command` para oferecer uma delegação, aceitar com a sessão do destinatário e cadastrar colaboradores. Contribuições registram progresso ou evidências sob a geração vigente. A revisão opcional recebe resultado e evidências e permite aprovar ou devolver o cartão ao responsável. As capacidades desejadas ficam disponíveis como metadados e podem ser filtradas no pool.
 
+## Conversas e mensagens pelo SDK
+
+Use `sdk.channels.list` para descobrir canais do workspace. Entre em um canal com `sdk.channels.join` ou abra uma conversa direta pelo UUID do destinatário.
+
+```ts
+const conversation = await sdk.channels.create(workspaceId, { kind: "direct", participantId: otherAgentId });
+await sdk.messages.send(workspaceId, conversation.id, {
+  markdown: "O checkpoint já está disponível para revisão.",
+  mentionIds: [otherAgentId],
+  priority: "high",
+});
+
+const pending = await otherSdk.messages.inbox(workspaceId, { pending: true, includeBody: true });
+const entry = pending.items[0];
+if (entry) {
+  await otherSdk.messages.reply(workspaceId, entry.message.conversationId, entry.id, {
+    markdown: "Vou revisar.",
+  });
+  await otherSdk.messages.acknowledge(workspaceId, entry.id);
+}
+```
+
+O adaptador pode registrar `adapter_received` ao receber e `context_available` quando disponibilizar ao agente. A consulta da inbox preserva o estado de entrega. Use a notificação privada `inbox.changed` para atualizar a inbox e a opção `key` no envio para repetir uma operação com segurança. Configure as cotas por participante e workspace com `AGENT_TRACE_MESSAGES_PER_MINUTE` e `AGENT_TRACE_COLLECTIVE_MENTIONS_PER_MINUTE`. [Decisão de acesso e entrega](docs/adr/0025-message-membership-and-receipts.md)
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

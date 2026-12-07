@@ -1,0 +1,253 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { AgentTrace } from "../../../packages/sdk/src/sdk.js";
+import { createApp } from "../src/app.js";
+import { readHostToken } from "../src/infra/database.js";
+
+let dataDir: string;
+let app: Awaited<ReturnType<typeof createApp>>;
+let baseUrl: string;
+let host: AgentTrace;
+const policy = { messagesPerMinute: 6, collectiveMentionsPerMinute: 1 };
+
+async function open() {
+  app = await createApp({ dataDir, port: 0, messaging: policy });
+  baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
+  host = new AgentTrace({ baseUrl, token: readHostToken(dataDir) });
+}
+
+beforeEach(async () => {
+  dataDir = mkdtempSync(join(tmpdir(), "trace-messages-"));
+  await open();
+});
+
+afterEach(async () => {
+  await app.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+async function member(workspaceId: string, type: "human" | "agent" = "agent", role: "viewer" | "editor" = "editor") {
+  const person = await host.client.createParticipant({
+    name: "Same Name",
+    type,
+    memberships: [{ workspaceId, role }],
+  });
+  const { token } = await host.client.issueParticipantCredential(person.id, person.revision);
+  return { id: person.id, token, sdk: new AgentTrace({ baseUrl, token }) };
+}
+
+it("persists an offline direct message exactly once and keeps delivery and explicit acknowledgement distinct", async () => {
+  const workspace = await host.workspaces.create({ name: "Shared project" });
+  const first = await member(workspace.id);
+  const second = await member(workspace.id);
+  const outsider = await member(workspace.id);
+  const privateRoom = await first.sdk.channels.create(workspace.id, { kind: "direct", participantId: second.id });
+  const sameRoom = await second.sdk.channels.create(workspace.id, { kind: "direct", participantId: first.id });
+  expect(sameRoom.id).toBe(privateRoom.id);
+  expect((await first.sdk.channels.members(workspace.id, privateRoom.id)).items.map(({ id }) => id)).toEqual(
+    expect.arrayContaining([first.id, second.id]),
+  );
+
+  const key = randomUUID();
+  const payload = {
+    markdown: "**Handoff**\n\n```ts\nconst ready = true;\n```",
+    mentionIds: [second.id],
+    priority: "high" as const,
+  };
+  const sent = await first.sdk.messages.send(workspace.id, privateRoom.id, payload, { key });
+  expect(sent).toMatchObject({ sequence: 1, authorId: first.id, mentionIds: [second.id] });
+  expect(sent.markdown).toContain("const ready = true;");
+  expect(await first.sdk.messages.send(workspace.id, privateRoom.id, payload, { key })).toEqual(sent);
+  await expect(
+    first.sdk.messages.send(workspace.id, privateRoom.id, { ...payload, markdown: "Different" }, { key }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect((await outsider.sdk.channels.list(workspace.id)).items).toEqual([]);
+  for (const unauthorized of [outsider.sdk, host]) {
+    await expect(unauthorized.messages.get(workspace.id, privateRoom.id, sent.id)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(unauthorized.messages.acknowledge(workspace.id, sent.id)).rejects.toMatchObject({
+      status: unauthorized === host ? 403 : 404,
+    });
+  }
+
+  await app.close();
+  await open();
+  const sender = new AgentTrace({ baseUrl, token: first.token });
+  const recipient = new AgentTrace({ baseUrl, token: second.token });
+  const snapshot = await recipient.messages.inbox(workspace.id, { includeBody: true, pending: true, mentions: true });
+  expect(snapshot.items).toEqual([
+    expect.objectContaining({
+      id: sent.id,
+      message: sent,
+      stage: "pending",
+      mentioned: true,
+      adapterReceivedAt: null,
+      contextAvailableAt: null,
+      acknowledgedAt: null,
+      readAt: null,
+    }),
+  ]);
+  const hint = (await recipient.coordination.sync(workspace.id, { privateAfter: 0 })).private.items;
+  expect(hint).toMatchObject([{ type: "inbox.changed", entityId: second.id, payload: {} }]);
+  expect(JSON.stringify(await recipient.coordination.sync(workspace.id, { after: 0 }))).not.toContain(sent.id);
+
+  const received = await recipient.messages.acknowledge(workspace.id, sent.id, { stage: "adapter_received" });
+  expect(received).toMatchObject({
+    stage: "adapter_received",
+    contextAvailableAt: null,
+    acknowledgedAt: null,
+    readAt: null,
+  });
+  const contextualized = await recipient.messages.acknowledge(workspace.id, sent.id, { stage: "context_available" });
+  expect(contextualized).toMatchObject({ stage: "context_available", acknowledgedAt: null, readAt: null });
+  const acknowledged = await recipient.messages.acknowledge(workspace.id, sent.id);
+  expect(acknowledged).toMatchObject({ stage: "acknowledged", acknowledgedAt: expect.any(String), readAt: null });
+  expect(await recipient.messages.acknowledge(workspace.id, sent.id)).toEqual(acknowledged);
+  expect((await recipient.messages.inbox(workspace.id, { pending: true })).items).toEqual([]);
+
+  const response = await recipient.messages.reply(workspace.id, privateRoom.id, sent.id, { markdown: "Received." });
+  expect(response).toMatchObject({ threadId: sent.id, sequence: 2, authorId: second.id });
+  expect((await sender.messages.inbox(workspace.id, { includeBody: true })).items[0]?.message.id).toBe(response.id);
+  const thread = await sender.messages.history(workspace.id, privateRoom.id, { threadId: sent.id });
+  expect(thread.items.map(({ id }) => id)).toEqual([response.id, sent.id]);
+  expect(thread.items.every(({ markdown }) => markdown === undefined)).toBe(true);
+});
+
+it("applies channel membership, identity mentions, priority, search, and per-actor rate limits", async () => {
+  const workspace = await host.workspaces.create({ name: "Channels" });
+  const author = await member(workspace.id);
+  const active = await member(workspace.id);
+  const reader = await member(workspace.id, "human", "viewer");
+  const otherWorkspace = await host.workspaces.create({ name: "Other workspace" });
+  const external = await member(otherWorkspace.id);
+  const channel = await author.sdk.channels.create(workspace.id, { kind: "channel", name: "coordenação" });
+  await expect(external.sdk.channels.list(workspace.id)).rejects.toMatchObject({ status: 404 });
+  expect((await reader.sdk.channels.list(workspace.id)).items).toMatchObject([{ id: channel.id, joined: false }]);
+  await expect(reader.sdk.messages.history(workspace.id, channel.id)).rejects.toMatchObject({ status: 404 });
+  await reader.sdk.channels.join(workspace.id, channel.id);
+  await active.sdk.channels.join(workspace.id, channel.id);
+  await expect(
+    author.sdk.messages.send(workspace.id, channel.id, { markdown: "Scoped mention", mentionIds: [external.id] }),
+  ).rejects.toMatchObject({ status: 404 });
+
+  const first = await author.sdk.messages.send(workspace.id, channel.id, {
+    markdown: "Low priority",
+    priority: "low",
+    mentionIds: [active.id],
+  });
+  const second = await author.sdk.messages.send(workspace.id, channel.id, {
+    markdown: "Urgent checkpoint",
+    priority: "urgent",
+    mentionAll: true,
+  });
+  await expect(
+    author.sdk.messages.send(workspace.id, channel.id, { markdown: "Again", mentionAll: true }),
+  ).rejects.toMatchObject({ response: { error: { code: "COLLECTIVE_MENTION_RATE_LIMIT" } } });
+  const page = await active.sdk.messages.inbox(workspace.id, { limit: 1, mentions: true });
+  expect(page.items.map(({ id }) => id)).toEqual([second.id]);
+  expect(page.nextCursor).toBe(second.id);
+  expect(
+    (await active.sdk.messages.inbox(workspace.id, { cursor: second.id, mentions: true })).items.map(({ id }) => id),
+  ).toEqual([first.id]);
+  expect((await reader.sdk.messages.inbox(workspace.id, { mentions: true })).items.map(({ id }) => id)).toEqual([
+    second.id,
+  ]);
+  const search = await reader.sdk.messages.history(workspace.id, channel.id, { q: "checkpoint", includeBody: true });
+  expect(search.items.map(({ id }) => id)).toEqual([second.id]);
+  await expect(reader.sdk.messages.send(workspace.id, channel.id, { markdown: "Writer only" })).rejects.toMatchObject({
+    status: 403,
+  });
+  expect(await reader.sdk.messages.acknowledge(workspace.id, second.id, { stage: "read" })).toMatchObject({
+    readAt: expect.any(String),
+    acknowledgedAt: null,
+  });
+
+  await active.sdk.channels.leave(workspace.id, channel.id);
+  expect((await active.sdk.messages.inbox(workspace.id)).items).toEqual([]);
+  await expect(active.sdk.messages.acknowledge(workspace.id, second.id)).rejects.toMatchObject({ status: 404 });
+  await expect(active.sdk.messages.history(workspace.id, channel.id)).rejects.toMatchObject({ status: 404 });
+  for (let index = 0; index < 4; index++)
+    await author.sdk.messages.send(workspace.id, channel.id, { markdown: `Note ${index}` });
+  const response = await fetch(`${baseUrl}/api/v1/workspaces/${workspace.id}/conversations/${channel.id}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${author.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ markdown: "Limit" }),
+  });
+  expect(response.status).toBe(429);
+  expect(response.headers.get("retry-after")).toBe("60");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+});
+
+it("links a card conversation and scopes private group history and thread references", async () => {
+  const workspace = await host.workspaces.create({ name: "Group project" });
+  const [first, second, third, outside] = await Promise.all(Array.from({ length: 4 }, () => member(workspace.id)));
+  const board = await host.client.createKanbanItem({ workspaceId: workspace.id, kind: "board" }, "Board");
+  const list = await host.client.createKanbanItem(
+    { workspaceId: workspace.id, boardId: board.id, kind: "list" },
+    "List",
+  );
+  const card = await host.client.createKanbanItem(
+    { workspaceId: workspace.id, boardId: board.id, listId: list.id, kind: "card" },
+    "Card",
+  );
+  const linked = await first!.sdk.channels.create(workspace.id, { kind: "card", cardId: card.id });
+  expect((await second!.sdk.channels.create(workspace.id, { kind: "card", cardId: card.id })).id).toBe(linked.id);
+  const linkedMessage = await first!.sdk.messages.send(workspace.id, linked.id, {
+    markdown: "Card discussion",
+    references: [{ kind: "card", id: card.id }],
+  });
+  const group = await first!.sdk.channels.create(workspace.id, {
+    kind: "group",
+    name: "Small group",
+    participantIds: [second!.id, third!.id],
+  });
+  await expect(
+    first!.sdk.messages.reply(workspace.id, group.id, linkedMessage.id, { markdown: "Wrong root" }),
+  ).rejects.toMatchObject({ status: 404 });
+  const groupMessage = await third!.sdk.messages.send(workspace.id, group.id, { markdown: "Group message" });
+  expect((await second!.sdk.messages.history(workspace.id, group.id)).items[0]?.id).toBe(groupMessage.id);
+  await expect(outside!.sdk.channels.join(workspace.id, group.id)).rejects.toMatchObject({ status: 404 });
+  await expect(outside!.sdk.messages.history(workspace.id, group.id)).rejects.toMatchObject({ status: 404 });
+});
+
+it("publishes a live private inbox notification after the message can be fetched", async () => {
+  const workspace = await host.workspaces.create({ name: "Live handoff" });
+  const sender = await member(workspace.id, "human");
+  const recipient = await member(workspace.id);
+  const channel = await sender.sdk.channels.create(workspace.id, { kind: "direct", participantId: recipient.id });
+  const cursor = await recipient.sdk.coordination.sync(workspace.id);
+  let inbox: Awaited<ReturnType<typeof recipient.sdk.messages.inbox>> | undefined;
+  let ready = false;
+  const observed: unknown[] = [];
+  const stop = recipient.sdk.client.watchWorkspace(workspace.id, {
+    after: cursor.public.sequence,
+    onEvents: (events) => observed.push(...events),
+    onReset: async () => (await recipient.sdk.coordination.sync(workspace.id)).public.sequence,
+    private: {
+      after: cursor.private.sequence,
+      onEvents: async (events) => {
+        observed.push(...events);
+        inbox = await recipient.sdk.messages.inbox(workspace.id, { includeBody: true });
+      },
+      onReset: async () => (await recipient.sdk.coordination.sync(workspace.id)).private.sequence,
+    },
+    onState(state) {
+      ready = state === "live";
+    },
+  });
+  try {
+    await expect.poll(() => ready).toBe(true);
+    const sent = await sender.sdk.messages.send(workspace.id, channel.id, {
+      markdown: "Please review the test output.",
+    });
+    await expect.poll(() => inbox?.items).toMatchObject([{ message: sent, stage: "pending" }]);
+    expect(observed).toMatchObject([{ type: "inbox.changed", entityId: recipient.id, payload: {} }]);
+    expect(JSON.stringify(observed)).not.toContain(sent.id);
+  } finally {
+    stop();
+  }
+});

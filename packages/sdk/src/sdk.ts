@@ -1,6 +1,12 @@
 import { AgentTraceClient } from "@agent-trace/client";
 import type {
   Actor,
+  AcknowledgeMessage,
+  ConversationQuery,
+  CreateConversation,
+  HistoryQuery,
+  InboxQuery,
+  SendMessage,
   ArtifactPageQuery,
   AutomationPageQuery,
   AutomationRunQuery,
@@ -226,6 +232,68 @@ export class BindingsApi {
   restore(workspaceId: string, bindingId: string, revision: number, options: RequestOptions = {}) {
     void options;
     return this.client.setBindingArchived(workspaceId, bindingId, revision, false);
+  }
+}
+
+export class ChannelsApi {
+  constructor(private readonly client: AgentTraceClient) {}
+
+  list(workspaceId: string, query: ConversationQuery = {}, options: RequestOptions = {}) {
+    return this.client.conversations(workspaceId, query, options.signal);
+  }
+
+  get(workspaceId: string, id: string, options: RequestOptions = {}) {
+    return this.client.conversation(workspaceId, id, options.signal);
+  }
+
+  create(workspaceId: string, input: CreateConversation, options: RequestOptions = {}) {
+    return this.client.createConversation(workspaceId, input, options.key);
+  }
+
+  members(workspaceId: string, id: string, query: PageQuery = {}, options: RequestOptions = {}) {
+    return this.client.conversationMembers(workspaceId, id, query, options.signal);
+  }
+
+  join(workspaceId: string, id: string) {
+    return this.client.setConversationJoined(workspaceId, id, true);
+  }
+
+  leave(workspaceId: string, id: string) {
+    return this.client.setConversationJoined(workspaceId, id, false);
+  }
+}
+
+export class MessagesApi {
+  constructor(private readonly client: AgentTraceClient) {}
+
+  history(workspaceId: string, conversationId: string, query: HistoryQuery = {}, options: RequestOptions = {}) {
+    return this.client.messageHistory(workspaceId, conversationId, query, options.signal);
+  }
+
+  get(workspaceId: string, conversationId: string, id: string, options: RequestOptions = {}) {
+    return this.client.message(workspaceId, conversationId, id, options.signal);
+  }
+
+  send(workspaceId: string, conversationId: string, input: SendMessage, options: RequestOptions = {}) {
+    return this.client.sendMessage(workspaceId, conversationId, input, options.key);
+  }
+
+  reply(
+    workspaceId: string,
+    conversationId: string,
+    threadId: string,
+    input: Omit<SendMessage, "threadId">,
+    options: RequestOptions = {},
+  ) {
+    return this.send(workspaceId, conversationId, { ...input, threadId }, options);
+  }
+
+  inbox(workspaceId: string, query: InboxQuery = {}, options: RequestOptions = {}) {
+    return this.client.messageInbox(workspaceId, query, options.signal);
+  }
+
+  acknowledge(workspaceId: string, messageId: string, input: AcknowledgeMessage = { stage: "acknowledged" }) {
+    return this.client.acknowledgeMessage(workspaceId, messageId, input);
   }
 }
 
@@ -1187,6 +1255,8 @@ export class AgentTrace {
   readonly bindings: BindingsApi;
   readonly sessions: SessionsApi;
   readonly tasks: TasksApi;
+  readonly channels: ChannelsApi;
+  readonly messages: MessagesApi;
   readonly kanban: KanbanApi;
   readonly boards: BoardsApi;
   readonly lists: ListsApi;
@@ -1212,6 +1282,8 @@ export class AgentTrace {
     this.bindings = new BindingsApi(this.client);
     this.sessions = new SessionsApi(this.client);
     this.tasks = new TasksApi(this.client);
+    this.channels = new ChannelsApi(this.client);
+    this.messages = new MessagesApi(this.client);
     this.kanban = new KanbanApi(this.client);
     this.boards = new BoardsApi(this.client);
     this.lists = new ListsApi(this.client);

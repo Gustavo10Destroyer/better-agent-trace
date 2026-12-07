@@ -29,6 +29,13 @@ import {
   catalogPageSchema,
   catalogSchema,
   coordinationSyncSchema,
+  conversationMemberPageSchema,
+  conversationPageSchema,
+  conversationSchema,
+  messageDetailSchema,
+  messageHistoryPageSchema,
+  messageInboxItemSchema,
+  messageInboxPageSchema,
   checkpointPageSchema,
   checkpointSchema,
   checklistItemSchema,
@@ -71,6 +78,12 @@ import {
   workspaceSchema,
 } from "@agent-trace/contracts";
 import type {
+  AcknowledgeMessage,
+  ConversationQuery,
+  CreateConversation,
+  HistoryQuery,
+  InboxQuery,
+  SendMessage,
   AgentHistoryQuery,
   ApiError,
   ArtifactPageQuery,
@@ -710,6 +723,73 @@ export class AgentTraceClient {
     return this.request(taskPath(workspaceId, cardId), taskDetailSchema, { signal });
   }
 
+  conversations(workspaceId: string, query: ConversationQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/conversations`, conversationPageSchema, { query, signal });
+  }
+
+  conversation(workspaceId: string, id: string, signal?: AbortSignal) {
+    return this.request(conversationPath(workspaceId, id), conversationSchema, { signal });
+  }
+
+  createConversation(workspaceId: string, input: CreateConversation, key?: string) {
+    return this.request(`${workspacePath(workspaceId)}/conversations`, conversationSchema, {
+      method: "POST",
+      body: input,
+      key,
+    });
+  }
+
+  conversationMembers(workspaceId: string, id: string, query: PageQuery = {}, signal?: AbortSignal) {
+    return this.request(`${conversationPath(workspaceId, id)}/members`, conversationMemberPageSchema, {
+      query,
+      signal,
+    });
+  }
+
+  setConversationJoined(workspaceId: string, id: string, joined: boolean) {
+    return this.request(`${conversationPath(workspaceId, id)}/${joined ? "join" : "leave"}`, conversationSchema, {
+      method: "POST",
+    });
+  }
+
+  messageHistory(workspaceId: string, conversationId: string, query: HistoryQuery = {}, signal?: AbortSignal) {
+    return this.request(`${conversationPath(workspaceId, conversationId)}/messages`, messageHistoryPageSchema, {
+      query,
+      signal,
+    });
+  }
+
+  message(workspaceId: string, conversationId: string, id: string, signal?: AbortSignal) {
+    return this.request(
+      `${conversationPath(workspaceId, conversationId)}/messages/${encodeURIComponent(id)}`,
+      messageDetailSchema,
+      { signal },
+    );
+  }
+
+  sendMessage(workspaceId: string, conversationId: string, input: SendMessage, key?: string) {
+    return this.request(`${conversationPath(workspaceId, conversationId)}/messages`, messageDetailSchema, {
+      method: "POST",
+      body: input,
+      key,
+    });
+  }
+
+  messageInbox(workspaceId: string, query: InboxQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/inbox`, messageInboxPageSchema, { query, signal });
+  }
+
+  acknowledgeMessage(workspaceId: string, messageId: string, input: AcknowledgeMessage) {
+    return this.request(
+      `${workspacePath(workspaceId)}/inbox/${encodeURIComponent(messageId)}/acknowledge`,
+      messageInboxItemSchema,
+      {
+        method: "POST",
+        body: input,
+      },
+    );
+  }
+
   createTask(workspaceId: string, input: CreateTask, key?: string, sessionId?: string) {
     return this.request(`${workspacePath(workspaceId)}/tasks`, taskDetailSchema, {
       method: "POST",
@@ -880,4 +960,8 @@ export function getHealth(baseUrl = "", signal?: AbortSignal) {
 
 function taskPath(workspaceId: string, cardId: string) {
   return `${workspacePath(workspaceId)}/tasks/${encodeURIComponent(cardId)}`;
+}
+
+function conversationPath(workspaceId: string, conversationId: string) {
+  return `${workspacePath(workspaceId)}/conversations/${encodeURIComponent(conversationId)}`;
 }

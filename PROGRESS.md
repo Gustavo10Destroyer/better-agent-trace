@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C3 · Conversas persistentes e inbox
+
+A migração 0014 e o SDK oferecem canais por workspace, mensagens diretas, grupos, conversas de cartões, threads, busca e menções por UUID. A inbox retém mensagens para participantes desconectados. As notificações WebSocket são privadas e levam apenas um sinal de atualização. Cada destinatário registra separadamente recebimento pelo adaptador, disponibilidade em contexto e reconhecimento explícito. Leituras humanas têm confirmação própria. [ADR 0025](docs/adr/0025-message-membership-and-receipts.md)
+
+Passaram 115 testes Vitest e 26 cenários Chromium na aplicação compilada, além de tipos, lint e formatação. Os testes de comunicação cobrem envio e resposta entre agentes pela API real, recuperação após reinício, deduplicação, isolamento de conversas e workspaces, limites de envio e recebimento privado por WebSocket. As próximas entregas da C3 incluem broadcasts para agentes, anexos de conversa e controle de respostas automáticas. O composer continua no protótipo até a C5.
+
 ## C2 · Delegação, colaboração e revisão
 
 A migração 0013 mantém ofertas de delegação, colaboradores, requisitos de capacidade e revisão no cartão. O destinatário aceita com sessão própria e recebe uma nova geração. Colaboradores registram progresso e evidências na geração vigente. A revisão pode voltar ao responsável ou concluir o trabalho. Os eventos registram o fluxo e os destinatários explícitos recebem notificações privadas.
@@ -52,7 +58,7 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 | C0 · Análise e protótipo   | Concluída               |
 | C1 · Infraestrutura        | C1 entregue             |
 | C2 · Global Task Pool      | Entregue pela API e SDK |
-| C3 · Comunicação           | Planejada               |
+| C3 · Comunicação           | API e SDK em andamento  |
 | C4 · Resource Reservations | Planejada               |
 | C5 · Coordination Hub      | Planejada               |
 | C6 · SDK e integrações     | Planejada               |

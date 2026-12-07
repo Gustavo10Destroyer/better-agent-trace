@@ -17,13 +17,14 @@ import { registerCardResourceRoutes } from "./http/card-resource-routes.js";
 import { registerKnowledgeRoutes } from "./http/knowledge-routes.js";
 import { registerExecutionHostRoutes } from "./http/execution-host-routes.js";
 import { registerKanbanRoutes } from "./http/kanban-routes.js";
+import { registerMessagingRoutes } from "./http/messaging-routes.js";
 import { protectLocalAccess } from "./http/local-access.js";
 import { registerParticipantRoutes } from "./http/participant-routes.js";
 import { registerSearchRoutes } from "./http/search-routes.js";
 import { registerTaskRoutes } from "./http/task-routes.js";
 import { registerTemplateRoutes } from "./http/template-routes.js";
 import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
-import { taskPolicy } from "./infra/local-config.js";
+import { messagingPolicy, taskPolicy } from "./infra/local-config.js";
 import { openDatabase } from "./infra/database.js";
 import { Attachments, maxUploadBytes } from "./modules/attachments.js";
 import { Actors } from "./modules/actors.js";
@@ -38,6 +39,8 @@ import { Knowledge } from "./modules/knowledge.js";
 import { KnowledgeReferences } from "./modules/knowledge-references.js";
 import { Kanban } from "./modules/kanban.js";
 import { Search } from "./modules/search.js";
+import { Conversations } from "./modules/conversations.js";
+import { Messages } from "./modules/messages.js";
 import { ExecutionHosts } from "./modules/execution-hosts.js";
 import { SessionStatus } from "./modules/session-status.js";
 import { Sessions } from "./modules/sessions.js";
@@ -57,6 +60,7 @@ interface AppOptions {
   publicOrigin?: URL;
   logger?: boolean;
   taskExecution?: ReturnType<typeof taskPolicy>;
+  messaging?: ReturnType<typeof messagingPolicy>;
 }
 
 export async function createApp({
@@ -67,6 +71,7 @@ export async function createApp({
   publicOrigin,
   logger = false,
   taskExecution = taskPolicy(),
+  messaging = messagingPolicy(),
 }: AppOptions) {
   const store = openDatabase(dataDir);
   const app = Fastify({
@@ -117,6 +122,7 @@ export async function createApp({
 
     app.setErrorHandler((error, request, reply) => {
       if (error instanceof DomainError) {
+        if (error.retryAfter !== undefined) reply.header("Retry-After", String(error.retryAfter));
         return reply
           .code(error.status)
           .send({ error: { code: error.code, message: error.message, requestId: request.id } });
@@ -158,6 +164,7 @@ export async function createApp({
     registerKanbanRoutes(app, kanban, access);
     registerTaskRoutes(app, new Tasks(store.db, kanban, taskExecution), access);
     registerWorkspaceStream(app, store.db, access);
+    registerMessagingRoutes(app, new Conversations(store.db), new Messages(store.db, messaging), access);
     registerKnowledgeRoutes(app, store.db, new Knowledge(store.db), new KnowledgeReferences(store.db), access);
     registerTemplateRoutes(app, new Templates(store.db), access);
     registerSearchRoutes(app, new Search(store.db), access);
