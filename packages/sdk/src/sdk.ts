@@ -67,6 +67,8 @@ import { PermissionDeniedError } from "./errors.js";
 import { paginate } from "./pagination.js";
 import { TaskLeaseMaintenance } from "./task-leases.js";
 import type { TaskLeaseMaintenanceOptions } from "./task-leases.js";
+import { ResourceLeaseMaintenance } from "./resource-leases.js";
+import type { ResourceLeaseMaintenanceOptions } from "./resource-leases.js";
 import { watchWorkspace } from "./watch.js";
 import type { WatchOptions, WorkspaceWatchEvent } from "./watch.js";
 
@@ -354,6 +356,10 @@ export class ResourcesApi {
 
   renew(workspaceId: string, id: string) {
     return this.client.renewReservation(workspaceId, id);
+  }
+
+  maintain(options: ResourceLeaseMaintenanceOptions = {}) {
+    return new ResourceLeaseMaintenance(this.client, options);
   }
 
   release(workspaceId: string, id: string, input: ReleaseReservation = {}) {

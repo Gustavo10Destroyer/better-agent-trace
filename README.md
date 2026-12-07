@@ -135,6 +135,8 @@ const reservation = await sdk.resources.reserve(workspaceId, request);
 
 A concessão verifica o lote novamente na mesma transação da gravação. Consulte o histórico com `sdk.resources.list(workspaceId, { state: "history" })`. Renove com `sdk.resources.renew` durante o uso e libere com `sdk.resources.release` ao terminar. Configure a duração com `AGENT_TRACE_RESERVATION_LEASE_MS`. [Decisão de escopo e expiração](docs/adr/0026-cooperative-resource-leases.md)
 
+Para renovar em segundo plano, crie `const keeper = sdk.resources.maintain({ onLost })` e registre `keeper.track({ workspaceId, lease: reservation })`. O callback avisa quando o agente precisa revalidar a reserva. Use `keeper.forget` ao liberar a reserva e `keeper.close()` ao terminar a sessão.
+
 Para negociar um conflito, envie `sdk.resources.requestAccess(workspaceId, reservationId, { reason })`. O titular consulta `sdk.resources.accessRequests` e decide com `sdk.resources.decideAccess`. Após a liberação, solicite sua própria reserva pelo fluxo normal de aquisição.
 
 ## Backup e restauração

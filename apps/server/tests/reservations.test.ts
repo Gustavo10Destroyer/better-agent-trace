@@ -133,6 +133,16 @@ it("grants one concurrent exclusive reservation and recovers the resources past 
   vi.setSystemTime(new Date("2026-12-07T13:00:00.500Z"));
   const renewed = await winner.sdk.resources.renew(workspace.id, reserved.id);
   expect(renewed.expiresAt).toBe("2026-12-07T13:00:01.500Z");
+  vi.setSystemTime(new Date("2026-12-07T13:00:00.750Z"));
+  await expect(winner.sdk.client.renewReservations(workspace.id, [reserved.id, randomUUID()])).rejects.toMatchObject({
+    status: 409,
+  });
+  expect((await winner.sdk.resources.list(workspace.id)).items[0]?.expiresAt).toBe(renewed.expiresAt);
+  const renewedBatch = await winner.sdk.client.renewReservations(workspace.id, [reserved.id]);
+  expect(renewedBatch).toEqual({
+    serverTime: "2026-12-07T13:00:00.750Z",
+    items: [{ id: reserved.id, acquiredAt: reserved.acquiredAt, expiresAt: "2026-12-07T13:00:01.750Z" }],
+  });
   vi.setSystemTime(new Date("2026-12-07T13:00:02Z"));
   await expect(winner.sdk.resources.renew(workspace.id, reserved.id)).rejects.toMatchObject({ status: 409 });
   const recovered = await loser.sdk.resources.reserve(workspace.id, { ...request, sessionId: loser.session.id });

@@ -37,6 +37,7 @@ import {
   reservationConflictsSchema,
   reservationAccessPageSchema,
   reservationAccessSchema,
+  renewReservationBatchResultSchema,
   resourceReservationPageSchema,
   resourceReservationSchema,
   messageAttachmentPageSchema,
@@ -774,6 +775,14 @@ export class AgentTraceClient {
     return this.request(`${workspacePath(workspaceId)}/reservations/conflicts`, reservationConflictsSchema, {
       method: "POST",
       body,
+      signal,
+    });
+  }
+
+  renewReservations(workspaceId: string, ids: string[], signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/reservations/renew`, renewReservationBatchResultSchema, {
+      method: "POST",
+      body: { ids },
       signal,
     });
   }

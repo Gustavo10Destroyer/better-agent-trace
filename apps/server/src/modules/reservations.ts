@@ -424,26 +424,34 @@ export class Reservations {
   }
 
   renew(actor: Actor, workspaceId: string, id: string) {
+    return this.renewBatch(actor, workspaceId, [id]).items[0]!;
+  }
+
+  renewBatch(actor: Actor, workspaceId: string, ids: string[]) {
     return this.db.transaction(
       (tx) => {
         requireWorkspaceAccess(tx, actor, workspaceId, true);
         const at = new Date();
-        const live = tx
-          .select()
-          .from(resourceReservations)
-          .where(
-            and(
-              eq(resourceReservations.id, id),
-              eq(resourceReservations.workspaceId, workspaceId),
-              eq(resourceReservations.actorId, actor.id),
-              validReservation(at.toISOString()),
-            ),
-          )
-          .get();
-        if (!live) throw leaseUnavailable();
-        const expiresAt = leaseDeadline(at, this.leaseMs, live.expiresAt);
-        tx.update(resourceReservations).set({ expiresAt }).where(eq(resourceReservations.id, id)).run();
-        return { ...live, expiresAt };
+        const serverTime = at.toISOString();
+        const items = [...new Set(ids)].map((id) => {
+          const live = tx
+            .select()
+            .from(resourceReservations)
+            .where(
+              and(
+                eq(resourceReservations.id, id),
+                eq(resourceReservations.workspaceId, workspaceId),
+                eq(resourceReservations.actorId, actor.id),
+                validReservation(serverTime),
+              ),
+            )
+            .get();
+          if (!live) throw leaseUnavailable();
+          const expiresAt = leaseDeadline(at, this.leaseMs, live.expiresAt);
+          tx.update(resourceReservations).set({ expiresAt }).where(eq(resourceReservations.id, id)).run();
+          return { ...live, expiresAt };
+        });
+        return { items, serverTime };
       },
       { behavior: "immediate" },
     );

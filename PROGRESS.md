@@ -1,5 +1,9 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C4 · Renovação em segundo plano
+
+O SDK compartilha o mecanismo de manutenção entre tarefas e recursos. A API de reservas renova lotes em uma transação e devolve o horário do servidor. O SDK usa o relógio monotônico, tenta novamente após interrupções de transporte e isola reservas perdidas para preservar as outras renovações. Passaram 122 testes Vitest, tipos, lint e formatação. Os testes exercitam o rollback de uma renovação em lote e o agendamento em segundo plano.
+
 ## C4 · Avisos de conflito e solicitações de acesso
 
 A migração 0018 guarda solicitações direcionadas ao titular da reserva. Solicitante e titular consultam a solicitação, e o titular registra a decisão. Os avisos duráveis chegam mesmo após reconexão. Uma tentativa rejeitada por conflito avisa o titular com deduplicação. A aprovação documenta a negociação, e a aquisição continua sujeita às leases vigentes. [ADR 0026](docs/adr/0026-cooperative-resource-leases.md)

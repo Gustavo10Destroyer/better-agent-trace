@@ -60,6 +60,14 @@ export const resourceReservationSchema = z.object({
   detail: z.string().nullable(),
 });
 export const resourceReservationPageSchema = pageSchema(resourceReservationSchema);
+export const resourceLeaseSchema = resourceReservationSchema.pick({ id: true, acquiredAt: true, expiresAt: true });
+export const renewReservationBatchSchema = z.strictObject({
+  ids: z.array(resourceIdSchema).min(1).max(50),
+});
+export const renewReservationBatchResultSchema = z.object({
+  items: z.array(resourceLeaseSchema),
+  serverTime: utcTimestampSchema,
+});
 export const resourceReservationQuerySchema = pageQuerySchema.extend({
   state: z.enum(["active", "history"]).default("active"),
   actorId: resourceIdSchema.optional(),
@@ -89,6 +97,7 @@ export type ReservationConflictQuery = z.infer<typeof reservationConflictsQueryS
 export type ReserveResources = z.infer<typeof reserveResourcesSchema>;
 export type ReservationListQuery = Partial<z.output<typeof resourceReservationQuerySchema>>;
 export type ReleaseReservation = z.infer<typeof releaseReservationSchema>;
+export type ResourceLease = z.infer<typeof resourceLeaseSchema>;
 
 const accessStatus = z.enum(["pending", "approved", "declined"]);
 export const requestReservationAccessSchema = z.strictObject({

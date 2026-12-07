@@ -6,6 +6,8 @@ import {
   decideReservationAccessSchema,
   pageQuerySchema,
   releaseReservationSchema,
+  renewReservationBatchResultSchema,
+  renewReservationBatchSchema,
   requestReservationAccessSchema,
   reservationAccessPageSchema,
   reservationAccessQuerySchema,
@@ -93,6 +95,17 @@ export function registerReservationRoutes(
       },
     },
     async (req) => service.preview(auth(req, false), req.params.workspaceId, req.body),
+  );
+  app.post(
+    `${reservations}/renew`,
+    {
+      schema: {
+        params: workspace,
+        body: renewReservationBatchSchema,
+        response: { 200: renewReservationBatchResultSchema, default: apiErrorSchema },
+      },
+    },
+    async (req) => service.renewBatch(auth(req), req.params.workspaceId, req.body.ids),
   );
   app.post(
     `${reservations}/:id/renew`,
