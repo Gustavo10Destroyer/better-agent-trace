@@ -114,6 +114,8 @@ if (entry) {
 
 O adaptador pode registrar `adapter_received` ao receber e `context_available` quando disponibilizar ao agente. A consulta da inbox preserva o estado de entrega. Use a notificação privada `inbox.changed` para atualizar a inbox e a opção `key` no envio para repetir uma operação com segurança. Configure as cotas por participante e workspace com `AGENT_TRACE_MESSAGES_PER_MINUTE` e `AGENT_TRACE_COLLECTIVE_MENTIONS_PER_MINUTE`. [Decisão de acesso e entrega](docs/adr/0025-message-membership-and-receipts.md)
 
+Abra o canal estável com `sdk.channels.create(workspaceId, { kind: "broadcast" })` e envie pelo mesmo `sdk.messages.send`. A inbox recebe uma notificação por agente autorizado, inclusive offline. Membros do workspace podem consultar o histórico. Configure a cota de broadcasts com `AGENT_TRACE_BROADCASTS_PER_MINUTE`. Se o envio for uma resposta automática, passe `automatedResponseTo` com o UUID da mensagem que a originou. Use `AGENT_TRACE_AUTOMATED_REPLY_DEPTH` para limitar a sequência (zero desativa respostas declaradas como automáticas) e `AGENT_TRACE_AUTOMATED_REPLY_COOLDOWN_MS` para controlar o intervalo.
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

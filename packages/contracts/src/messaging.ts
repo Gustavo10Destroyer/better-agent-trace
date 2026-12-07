@@ -4,12 +4,13 @@ import { referenceSchema } from "./knowledge.js";
 
 const name = z.string().trim().min(1).max(120);
 export const messagePrioritySchema = z.enum(["low", "normal", "high", "urgent"]);
-export const conversationKindSchema = z.enum(["channel", "direct", "group", "card"]);
+export const conversationKindSchema = z.enum(["channel", "direct", "group", "card", "broadcast"]);
 export const createConversationSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("channel"), name }),
   z.strictObject({ kind: z.literal("direct"), participantId: resourceIdSchema }),
   z.strictObject({ kind: z.literal("group"), name, participantIds: z.array(resourceIdSchema).min(2).max(50) }),
   z.strictObject({ kind: z.literal("card"), cardId: resourceIdSchema }),
+  z.strictObject({ kind: z.literal("broadcast") }),
 ]);
 export const conversationSchema = z.object({
   id: resourceIdSchema,
@@ -40,6 +41,7 @@ export const sendMessageSchema = z.strictObject({
     .refine((value) => value.trim().length > 0, "Write a message."),
   priority: messagePrioritySchema.default("normal"),
   threadId: resourceIdSchema.optional(),
+  automatedResponseTo: resourceIdSchema.optional(),
   mentionIds: z.array(resourceIdSchema).max(50).default([]),
   mentionAll: z.boolean().default(false),
   references: z.array(referenceSchema).max(30).default([]),
@@ -50,6 +52,7 @@ const messageHeader = {
   conversationId: resourceIdSchema,
   authorId: resourceIdSchema,
   threadId: resourceIdSchema.nullable(),
+  automatedResponseTo: resourceIdSchema.nullable(),
   sequence: z.int().positive(),
   persistedAt: utcTimestampSchema,
   priority: messagePrioritySchema,

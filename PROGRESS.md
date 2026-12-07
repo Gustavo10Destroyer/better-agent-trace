@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C3 · Broadcasts e controles de automação
+
+A migração 0015 acrescenta uma conversa estável de broadcast por workspace e o vínculo causal de respostas automáticas declaradas. O histórico do broadcast segue o acesso ao workspace, e a inbox recebe cópias para os agentes autorizados no momento do envio. O servidor limita broadcasts, deduplica respostas automáticas por ator e causa e limita frequência e profundidade da sequência. [ADR 0025](docs/adr/0025-message-membership-and-receipts.md)
+
+Os testes integrados cobrem destinatários offline, permissões de leitura, isolamento de workspaces, quotas separadas e sequências automáticas. A próxima fatia da C3 usa o armazenamento local existente para anexos de conversa.
+
 ## C3 · Conversas persistentes e inbox
 
 A migração 0014 e o SDK oferecem canais por workspace, mensagens diretas, grupos, conversas de cartões, threads, busca e menções por UUID. A inbox retém mensagens para participantes desconectados. As notificações WebSocket são privadas e levam apenas um sinal de atualização. Cada destinatário registra separadamente recebimento pelo adaptador, disponibilidade em contexto e reconhecimento explícito. Leituras humanas têm confirmação própria. [ADR 0025](docs/adr/0025-message-membership-and-receipts.md)

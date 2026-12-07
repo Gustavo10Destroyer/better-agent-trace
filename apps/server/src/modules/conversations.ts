@@ -16,10 +16,11 @@ export type ConversationAddress = { workspaceId: string; conversationId: string 
 type Conversation = typeof conversations.$inferSelect;
 
 const discoverable = inArray(conversations.kind, ["channel", "card"]);
+const broadcast = eq(conversations.kind, "broadcast");
 function joined(actorId: string) {
-  return sql`EXISTS (SELECT 1 FROM ${conversationMembers} WHERE
+  return sql`(${broadcast} OR EXISTS (SELECT 1 FROM ${conversationMembers} WHERE
     ${conversationMembers.conversationId} = ${conversations.id}
-    AND ${conversationMembers.actorId} = ${actorId} AND ${conversationMembers.leftAt} IS NULL)`.mapWith(Boolean);
+    AND ${conversationMembers.actorId} = ${actorId} AND ${conversationMembers.leftAt} IS NULL))`.mapWith(Boolean);
 }
 
 function conversationScope({ workspaceId, conversationId }: ConversationAddress) {
@@ -38,25 +39,38 @@ export function requireConversation(db: Store, actor: Actor, address: Conversati
   return { ...row.conversation, joined: row.joined };
 }
 
-export function conversationMembersQuery(db: Store, address: ConversationAddress) {
+function eligibleParticipant(workspaceId: string) {
+  return and(
+    isNull(actors.deactivatedAt),
+    ne(actors.type, "system"),
+    or(
+      eq(actors.limitedToWorkspaces, false),
+      sql`EXISTS (SELECT 1 FROM ${workspaceMembers}
+        WHERE ${workspaceMembers.actorId} = ${actors.id} AND ${workspaceMembers.workspaceId} = ${workspaceId})`,
+    ),
+  );
+}
+
+const participantFields = { id: actors.id, type: actors.type, avatar: actors.avatar, name: actors.name };
+
+export function conversationMembersQuery(db: Store, address: ConversationAddress, agentsOnly: boolean) {
+  if (agentsOnly) {
+    return db
+      .select(participantFields)
+      .from(actors)
+      .where(and(eq(actors.type, "agent"), eligibleParticipant(address.workspaceId)));
+  }
   return db
-    .select({ id: actors.id, type: actors.type, avatar: actors.avatar, name: actors.name })
+    .select(participantFields)
     .from(conversationMembers)
     .innerJoin(actors, eq(actors.id, conversationMembers.actorId))
     .where(
       and(
         eq(conversationMembers.conversationId, address.conversationId),
         isNull(conversationMembers.leftAt),
-        isNull(actors.deactivatedAt),
-        ne(actors.type, "system"),
-        or(
-          eq(actors.limitedToWorkspaces, false),
-          sql`EXISTS (SELECT 1 FROM ${workspaceMembers}
-        WHERE ${workspaceMembers.actorId} = ${actors.id} AND ${workspaceMembers.workspaceId} = ${address.workspaceId})`,
-        ),
+        eligibleParticipant(address.workspaceId),
       ),
-    )
-    .$dynamic();
+    );
 }
 
 export function requireMessagingEditor(tx: DbTransaction, actor: Actor, workspaceId: string) {
@@ -112,8 +126,8 @@ export class Conversations {
 
   members(actor: Actor, address: ConversationAddress, { cursor, limit = 50 }: PageQuery) {
     return this.db.transaction((tx) => {
-      requireConversation(tx, actor, address);
-      const query = conversationMembersQuery(tx, address).as("visible_members");
+      const conversation = requireConversation(tx, actor, address);
+      const query = conversationMembersQuery(tx, address, conversation.kind === "broadcast").as("visible_members");
       return conversationMemberPageSchema.parse(
         cursorPage(
           tx
@@ -171,22 +185,26 @@ export class Conversations {
       case "channel":
         name = input.name;
         break;
+      case "broadcast":
+        name = "Broadcasts para agentes";
+        break;
     }
 
     requireParticipants(tx, workspaceId, participantIds);
-    const existing =
-      directKey || cardId
-        ? tx
-            .select()
-            .from(conversations)
-            .where(
-              and(
-                eq(conversations.workspaceId, workspaceId),
-                directKey ? eq(conversations.directKey, directKey) : eq(conversations.cardId, cardId!),
-              ),
-            )
-            .get()
-        : undefined;
+    const uniqueScope = directKey
+      ? eq(conversations.directKey, directKey)
+      : cardId
+        ? eq(conversations.cardId, cardId)
+        : input.kind === "broadcast"
+          ? broadcast
+          : undefined;
+    const existing = uniqueScope
+      ? tx
+          .select()
+          .from(conversations)
+          .where(and(eq(conversations.workspaceId, workspaceId), uniqueScope))
+          .get()
+      : undefined;
     const at = new Date().toISOString();
     if (existing) {
       if (existing.kind === "card") this.#join(tx, existing.id, actor.id, at);
@@ -214,6 +232,13 @@ export class Conversations {
         requireWorkspaceAccess(tx, actor, address.workspaceId);
         getWorkspace(tx, address.workspaceId, true);
         const conversation = requireConversation(tx, actor, address, false);
+        if (conversation.kind === "broadcast") {
+          throw new DomainError(
+            409,
+            "CONVERSATION_WORKSPACE_AUDIENCE",
+            "Broadcast access follows workspace membership.",
+          );
+        }
         if (conversation.kind === "direct" || conversation.kind === "group") {
           throw new DomainError(
             409,

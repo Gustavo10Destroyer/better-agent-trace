@@ -687,6 +687,9 @@ export const conversations = sqliteTable(
     index("conversation_workspace_order").on(t.workspaceId, t.id),
     uniqueIndex("workspace_direct_conversation").on(t.workspaceId, t.directKey),
     uniqueIndex("workspace_card_conversation").on(t.workspaceId, t.cardId),
+    uniqueIndex("workspace_broadcast_conversation")
+      .on(t.workspaceId)
+      .where(sql`${t.kind} = 'broadcast'`),
     check(
       "conversation_scope_kind",
       sql`${t.cardKind} = 'card' AND
@@ -728,6 +731,8 @@ export const messages = sqliteTable(
       .notNull()
       .references(() => actors.id),
     threadId: text(),
+    automatedResponseTo: text(),
+    automationDepth: integer().notNull().default(0),
     sequence: integer().notNull(),
     persistedAt: text().notNull(),
     priority: text().$type<MessagePriority>().notNull(),
@@ -742,11 +747,15 @@ export const messages = sqliteTable(
     uniqueIndex("message_conversation_scope").on(t.id, t.conversationId),
     index("message_thread_order").on(t.conversationId, t.threadId, t.sequence),
     index("message_rate_order").on(t.workspaceId, t.authorId, t.persistedAt),
+    uniqueIndex("message_automated_response_deduplication")
+      .on(t.authorId, t.automatedResponseTo)
+      .where(sql`${t.automatedResponseTo} IS NOT NULL`),
     foreignKey({
       columns: [t.conversationId, t.workspaceId],
       foreignColumns: [conversations.id, conversations.workspaceId],
     }),
     foreignKey({ columns: [t.threadId, t.conversationId], foreignColumns: [t.id, t.conversationId] }),
+    foreignKey({ columns: [t.automatedResponseTo], foreignColumns: [t.id] }),
   ],
 );
 

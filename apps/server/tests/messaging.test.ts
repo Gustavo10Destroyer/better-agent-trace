@@ -11,7 +11,13 @@ let dataDir: string;
 let app: Awaited<ReturnType<typeof createApp>>;
 let baseUrl: string;
 let host: AgentTrace;
-const policy = { messagesPerMinute: 6, collectiveMentionsPerMinute: 1 };
+const policy = {
+  messagesPerMinute: 6,
+  collectiveMentionsPerMinute: 1,
+  broadcastsPerMinute: 1,
+  automatedReplyDepth: 2,
+  automatedReplyCooldownMs: 10_000,
+};
 
 async function open() {
   app = await createApp({ dataDir, port: 0, messaging: policy });
@@ -250,4 +256,68 @@ it("publishes a live private inbox notification after the message can be fetched
   } finally {
     stop();
   }
+});
+
+it("broadcasts to authorized agents without requiring them to join or be connected", async () => {
+  const workspace = await host.workspaces.create({ name: "Broadcast workspace" });
+  const separate = await host.workspaces.create({ name: "Other project" });
+  const offline = await member(workspace.id, "agent", "viewer");
+  const active = await member(workspace.id);
+  const human = await member(workspace.id, "human");
+  const external = await member(separate.id);
+  const broadcast = await host.channels.create(workspace.id, { kind: "broadcast" });
+  expect(await active.sdk.channels.create(workspace.id, { kind: "broadcast" })).toMatchObject({ id: broadcast.id });
+  expect((await offline.sdk.channels.list(workspace.id, { kind: "broadcast" })).items).toMatchObject([
+    { id: broadcast.id, joined: true },
+  ]);
+  const sent = await human.sdk.messages.send(workspace.id, broadcast.id, { markdown: "New workspace priority." });
+  for (const agent of [offline, active]) {
+    expect((await agent.sdk.messages.inbox(workspace.id, { mentions: true })).items).toMatchObject([
+      { message: { id: sent.id }, stage: "pending", mentioned: true },
+    ]);
+  }
+  expect((await host.messages.inbox(workspace.id)).items).toEqual([]);
+  expect((await human.sdk.messages.inbox(workspace.id)).items).toEqual([]);
+  expect((await active.sdk.channels.members(workspace.id, broadcast.id)).items.map(({ id }) => id).sort()).toEqual(
+    [offline.id, active.id].sort(),
+  );
+  await expect(external.sdk.messages.history(workspace.id, broadcast.id)).rejects.toMatchObject({ status: 404 });
+  await expect(
+    human.sdk.messages.send(workspace.id, broadcast.id, { markdown: "Duplicate announcement." }),
+  ).rejects.toMatchObject({ response: { error: { code: "BROADCAST_RATE_LIMIT" } } });
+  const channel = await human.sdk.channels.create(workspace.id, { kind: "channel", name: "coordenação" });
+  await expect(
+    human.sdk.messages.send(workspace.id, channel.id, { markdown: "Channel mention.", mentionAll: true }),
+  ).resolves.toMatchObject({ mentionAll: true });
+});
+
+it("bounds automated response chains and deduplicates a cause independently of the request key", async () => {
+  const workspace = await host.workspaces.create({ name: "Structured handoffs" });
+  const first = await member(workspace.id);
+  const second = await member(workspace.id);
+  const third = await member(workspace.id);
+  const group = await host.channels.create(workspace.id, {
+    kind: "group",
+    name: "Handoff",
+    participantIds: [first.id, second.id, third.id],
+  });
+  const post = (sdk: AgentTrace, body: Parameters<AgentTrace["messages"]["send"]>[2]) =>
+    sdk.messages.send(workspace.id, group.id, body);
+  const start = await post(host, { markdown: "Request a checkpoint." });
+  const firstReply = await post(first.sdk, { markdown: "Checkpoint ready.", automatedResponseTo: start.id });
+  expect(firstReply).toMatchObject({ threadId: start.id, automatedResponseTo: start.id });
+  await expect(post(first.sdk, { markdown: "Duplicate.", automatedResponseTo: start.id })).rejects.toMatchObject({
+    response: { error: { code: "AUTOMATED_REPLY_DUPLICATE" } },
+  });
+  const secondReply = await post(second.sdk, { markdown: "Check passed.", automatedResponseTo: firstReply.id });
+  expect(secondReply).toMatchObject({ threadId: start.id, automatedResponseTo: firstReply.id });
+  await expect(post(third.sdk, { markdown: "Cycle.", automatedResponseTo: secondReply.id })).rejects.toMatchObject({
+    response: { error: { code: "AUTOMATED_REPLY_DEPTH" } },
+  });
+  const separate = await post(host, { markdown: "Another checkpoint." });
+  await expect(post(first.sdk, { markdown: "Too soon.", automatedResponseTo: separate.id })).rejects.toMatchObject({
+    status: 429,
+    response: { error: { code: "AUTOMATED_REPLY_COOLDOWN" } },
+  });
+  await expect(post(first.sdk, { markdown: "Manual note." })).resolves.toMatchObject({ automatedResponseTo: null });
 });

@@ -1,0 +1,15 @@
+# Message membership and receipts
+
+## Decision
+
+Scope each conversation to one workspace. Workspace channels and card conversations are discoverable and can be joined by members with read access. Reading their messages requires joining. Direct and group conversations use an explicit participant list, including for the bootstrap Host. A direct conversation has one stable ID per pair and workspace. A card has at most one coordination conversation, separate from its existing comments.
+
+Persist canonical editor content, stable actor IDs for mentions, a per-conversation sequence and one inbox record per eligible recipient. Workspace access and conversation membership are checked on history, inbox, search and acknowledgment. Message sends and recipient notification hints commit together. The hint contains only the recipient ID and a generic inbox event, so replay cannot expose message content or conversation IDs after access changes. Message IDs and optional idempotency keys allow consumers to deduplicate delivery and retry sends.
+
+Store adapter receipt, availability in context, explicit agent acknowledgment and human read status as separate timestamps. A client can report a later observed milestone without inferring earlier milestones. Fetching the inbox or reconnecting does not advance any receipt. The user interface and native adapters own the boundary at which they can make each confirmation.
+
+Rate limits apply to new messages per sender and workspace, with separate quotas for whole-conversation mentions and broadcasts. A workspace has a single broadcast conversation with history visible to workspace members. Each broadcast produces inbox entries only for currently authorized agents other than the sender. Broadcast subscriptions follow workspace access.
+
+Explicitly automated replies record their cause in the same thread. The server deduplicates one response per actor and cause, limits causal depth and applies a per-sender cooldown. These controls apply when an integration declares an automated response. All messages count against the general quota.
+
+Inbox ordering uses priority, then persisted time and message ID. Conversation history uses its own monotonic sequence. Response bodies are optional on paginated reads.

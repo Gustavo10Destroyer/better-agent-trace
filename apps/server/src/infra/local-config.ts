@@ -47,5 +47,8 @@ export function messagingPolicy() {
   return {
     messagesPerMinute: integerSetting("AGENT_TRACE_MESSAGES_PER_MINUTE", 60, 1, 1000),
     collectiveMentionsPerMinute: integerSetting("AGENT_TRACE_COLLECTIVE_MENTIONS_PER_MINUTE", 3, 1, 100),
+    broadcastsPerMinute: integerSetting("AGENT_TRACE_BROADCASTS_PER_MINUTE", 2, 1, 100),
+    automatedReplyDepth: integerSetting("AGENT_TRACE_AUTOMATED_REPLY_DEPTH", 2, 0, 10),
+    automatedReplyCooldownMs: integerSetting("AGENT_TRACE_AUTOMATED_REPLY_COOLDOWN_MS", 5000, 0, 60_000),
   };
 }

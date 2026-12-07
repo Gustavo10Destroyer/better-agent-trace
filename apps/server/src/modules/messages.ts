@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, getTableColumns, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gt, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { DescriptionError, descriptionMarkdown, descriptionText, publishDescription } from "@agent-trace/editor";
 import { resourceIdSchema } from "@agent-trace/contracts";
 import type { Actor, AcknowledgeMessage, HistoryQuery, InboxQuery, ParsedMessage } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
-import { conversationMembers, messageInbox, messages } from "../infra/schema.js";
+import type { messagingPolicy } from "../infra/local-config.js";
+import { conversationMembers, conversations, messageInbox, messages } from "../infra/schema.js";
 import { conversationMembersQuery, requireConversation, requireMessagingEditor } from "./conversations.js";
 import type { ConversationAddress } from "./conversations.js";
 import { DomainError } from "./errors.js";
@@ -19,14 +20,16 @@ import { getWorkspace } from "./workspaces.js";
 type Store = AgentTraceDb | DbTransaction;
 type MessageRow = typeof messages.$inferSelect;
 type InboxRow = typeof messageInbox.$inferSelect;
-const { body, ...header } = getTableColumns(messages);
+const { body, automationDepth: depthColumn, ...header } = getTableColumns(messages);
+void depthColumn;
 
-function messageView(row: Omit<MessageRow, "body"> & { body: MessageRow["body"] | null }) {
+function messageView(row: Omit<MessageRow, "body" | "automationDepth"> & { body: MessageRow["body"] | null }) {
   const { body, ...summary } = row;
   return { ...summary, ...(body ? { markdown: descriptionMarkdown(body) } : {}) };
 }
 
-function messageDetail({ body, ...summary }: MessageRow) {
+function messageDetail({ body, automationDepth: _depth, ...summary }: MessageRow) {
+  void _depth;
   return { ...summary, markdown: descriptionMarkdown(body) };
 }
 
@@ -60,9 +63,11 @@ function inboxScope(workspaceId: string, actorId: string) {
   return and(
     eq(messages.workspaceId, workspaceId),
     eq(messageInbox.actorId, actorId),
-    sql`EXISTS (SELECT 1 FROM ${conversationMembers} WHERE
-      ${conversationMembers.conversationId} = ${messages.conversationId}
-      AND ${conversationMembers.actorId} = ${actorId} AND ${conversationMembers.leftAt} IS NULL)`,
+    sql`(EXISTS (SELECT 1 FROM ${conversations} WHERE
+      ${conversations.id} = ${messages.conversationId} AND ${conversations.kind} = 'broadcast')
+      OR EXISTS (SELECT 1 FROM ${conversationMembers} WHERE
+        ${conversationMembers.conversationId} = ${messages.conversationId}
+        AND ${conversationMembers.actorId} = ${actorId} AND ${conversationMembers.leftAt} IS NULL))`,
   );
 }
 
@@ -113,10 +118,12 @@ const receiptColumn = {
   read: "readAt",
 } as const;
 
+type MessagingPolicy = ReturnType<typeof messagingPolicy>;
+
 export class Messages {
   constructor(
     private readonly db: AgentTraceDb,
-    private readonly policy: { messagesPerMinute: number; collectiveMentionsPerMinute: number },
+    private readonly policy: MessagingPolicy,
   ) {}
 
   send(actor: Actor, address: ConversationAddress, input: ParsedMessage, key?: string) {
@@ -124,7 +131,8 @@ export class Messages {
     return this.db.transaction(
       (tx) => {
         requireMessagingEditor(tx, actor, address.workspaceId);
-        requireConversation(tx, actor, address);
+        const conversation = requireConversation(tx, actor, address);
+        const broadcast = conversation.kind === "broadcast";
         const id = createOnce(
           tx,
           { actorId: actor.id, scope: `messages:${address.conversationId}`, key, input },
@@ -156,10 +164,34 @@ export class Messages {
                 );
               }
             }
+            if (broadcast) {
+              const broadcasts = tx
+                .select({ total: count() })
+                .from(messages)
+                .where(and(rateScope, eq(messages.conversationId, address.conversationId)))
+                .get()!.total;
+              if (broadcasts >= this.policy.broadcastsPerMinute) {
+                throw new DomainError(429, "BROADCAST_RATE_LIMIT", "Wait before sending another broadcast.", 60);
+              }
+            }
             const requestedParent = input.threadId ? requireMessage(tx, address, input.threadId) : undefined;
-            const threadId = requestedParent?.threadId ?? requestedParent?.id;
-            const members = conversationMembersQuery(tx, address).all();
-            const audience = new Set(members.map(({ id }) => id));
+            const cause = input.automatedResponseTo
+              ? this.#automatedReplyCause(tx, actor, address, input.automatedResponseTo, now)
+              : undefined;
+            const parent = cause ?? requestedParent;
+            const threadId = parent?.threadId ?? parent?.id;
+            if (requestedParent && (requestedParent.threadId ?? requestedParent.id) !== threadId) {
+              throw new DomainError(
+                422,
+                "MESSAGE_CAUSE_THREAD",
+                "The automated response must stay in the same thread.",
+              );
+            }
+            const audience = new Set(
+              conversationMembersQuery(tx, address, broadcast)
+                .all()
+                .map(({ id }) => id),
+            );
             const mentionIds = [...new Set(input.mentionIds)];
             if (mentionIds.some((id) => !audience.has(id))) {
               throw new DomainError(
@@ -183,6 +215,8 @@ export class Messages {
                 id,
                 authorId: actor.id,
                 threadId,
+                automatedResponseTo: cause?.id,
+                automationDepth: cause ? cause.automationDepth + 1 : 0,
                 sequence,
                 persistedAt: at,
                 priority: input.priority,
@@ -195,15 +229,18 @@ export class Messages {
               .run();
             const recipients = [...audience].filter((id) => id !== actor.id);
             if (recipients.length) {
-              tx.insert(messageInbox)
-                .values(
-                  recipients.map((actorId) => ({
-                    messageId: id,
-                    actorId,
-                    mentioned: input.mentionAll || mentionIds.includes(actorId),
-                  })),
-                )
-                .run();
+              const mentions = new Set(mentionIds);
+              for (let start = 0; start < recipients.length; start += 400) {
+                tx.insert(messageInbox)
+                  .values(
+                    recipients.slice(start, start + 400).map((actorId) => ({
+                      messageId: id,
+                      actorId,
+                      mentioned: broadcast || input.mentionAll || mentions.has(actorId),
+                    })),
+                  )
+                  .run();
+              }
               notifyInbox(tx, address.workspaceId, recipients, at);
             }
             return id;
@@ -213,6 +250,48 @@ export class Messages {
       },
       { behavior: "immediate" },
     );
+  }
+
+  #automatedReplyCause(tx: DbTransaction, actor: Actor, address: ConversationAddress, causeId: string, now: Date) {
+    if (actor.type !== "agent") {
+      throw new DomainError(403, "AUTOMATED_REPLY_FORBIDDEN", "Only agents can declare automated replies.");
+    }
+    const cause = requireMessage(tx, address, causeId);
+    if (cause.automationDepth >= this.policy.automatedReplyDepth) {
+      throw new DomainError(409, "AUTOMATED_REPLY_DEPTH", "This automated reply would exceed the configured depth.");
+    }
+    if (cause.authorId === actor.id) {
+      throw new DomainError(409, "AUTOMATED_REPLY_SELF", "An automated reply requires another participant's message.");
+    }
+    const sent = tx
+      .select({ causeId: messages.automatedResponseTo, at: messages.persistedAt })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.authorId, actor.id),
+          eq(messages.workspaceId, address.workspaceId),
+          or(
+            eq(messages.automatedResponseTo, causeId),
+            and(
+              isNotNull(messages.automatedResponseTo),
+              gt(messages.persistedAt, new Date(now.getTime() - this.policy.automatedReplyCooldownMs).toISOString()),
+            ),
+          ),
+        ),
+      )
+      .orderBy(desc(sql`${messages.automatedResponseTo} = ${causeId}`), desc(messages.persistedAt))
+      .get();
+    if (sent?.causeId === causeId) {
+      throw new DomainError(409, "AUTOMATED_REPLY_DUPLICATE", "This agent has already replied automatically.");
+    }
+    if (sent) {
+      const seconds = Math.max(
+        1,
+        Math.ceil((Date.parse(sent.at) + this.policy.automatedReplyCooldownMs - now.getTime()) / 1000),
+      );
+      throw new DomainError(429, "AUTOMATED_REPLY_COOLDOWN", "Wait before sending another automated reply.", seconds);
+    }
+    return cause;
   }
 
   get(actor: Actor, address: ConversationAddress, id: string) {
