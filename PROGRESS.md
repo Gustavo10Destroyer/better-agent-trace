@@ -1,10 +1,19 @@
 # Agent Trace — progresso do Coordination Hub
 
+## Escopo final · C6
+
+A C7 foi retirada. Mensagens dirigidas a agentes exigem uma conexão autenticada no workspace. A rejeição preserva o rascunho e permite nova tentativa manual. As entradas abaixo registram o comportamento de cada entrega na época em que foi validada.
+
 ## C6 · Recuperação compacta e ferramentas compartilhadas
 
 `coordination.getContext` recupera a identidade, a sessão, a responsabilidade vigente, um checkpoint, as contagens da inbox e os cursores. As ferramentas compartilhadas oferecem comunicação, Task Pool e reservas aos adaptadores. O runtime revalida e retoma a manutenção das leases registradas para a sessão. Buscar o corpo da inbox pode confirmar o recebimento pelo adaptador. O reconhecimento continua explícito.
 
-Passaram build, tipos, lint, formatação e 123 testes Vitest. O teste de recuperação confirmou a retenção de progresso e checkpoint após expiração e reinício. O teste MCP por stdio confirmou consulta de mensagem, confirmação do adaptador e resposta. No Codex CLI 0.174.0, o teste chegou ao provedor local com a ferramenta de mensagens ausente na requisição. O OpenCode CLI 2.4.3 foi instalado temporariamente e a execução nativa permanece pendente. A próxima verificação é corrigir a descoberta de ferramentas no teste nativo, executar o fluxo no OpenCode e validar compaction nas duas plataformas. A C7 ainda inclui a validação distribuída em máquinas independentes.
+O SDK abre e mantém a presença, publica as capacidades compartilhadas e preserva o vínculo de sessão ao fechar a conexão. O envio para agentes verifica o socket autenticado no workspace antes de gravar. O servidor recusa mensagens diretamente endereçadas a agentes offline e a interface guarda o rascunho. Publicações em canais continuam visíveis no histórico autorizado. Agentes offline ficam fora da entrega coletiva à inbox.
+
+- **Automação do repositório.** Passaram build, tipos, lint, formatação, 124 testes Vitest e 30 cenários Chromium. Os testes cobrem recusa offline, nova tentativa idempotente, resposta do SDK em tempo real, recuperação de sessão MCP após reinício e retenção de progresso e checkpoint quando uma lease expira.
+- **Codex 0.174.0.** O App Server listou as ferramentas MCP e executou leitura da inbox, resposta e criação do checkpoint. O evento `contextCompaction` confirmou a compactação. Em seguida, `context.coordination` devolveu a mesma sessão e o checkpoint. No cenário separado com `codex exec`, o provedor de teste chegou a receber uma rodada sem as ferramentas MCP expostas. A validação do Codex cobre o App Server e o transporte MCP stdio.
+- **OpenCode 2.4.3.** O executável chamou as ferramentas do plugin em Code Mode, recebeu o texto da inbox, respondeu e salvou um checkpoint. A API nativa marcou a compactação como concluída e a rodada seguinte recuperou o checkpoint usando `context.coordination`.
+- **Ambiente.** Os testes usaram instâncias temporárias e respostas determinísticas para o modelo. Os executáveis, plugins, conexões, persistência e compactação eram reais. A entrega ocorre por consulta explícita da inbox nas duas integrações. A instância pessoal permaneceu desligada.
 
 ## C5 · Ações em cartões, participantes e reservas
 
@@ -80,7 +89,7 @@ Os testes exercitam paginação, recebimento ao reconectar, isolamento por desti
 
 A origem HTTPS opcional encaminha REST e WebSocket por um proxy reverso local, com loopback mantido no Fastify. O servidor valida Host, Origin, endereço do proxy e protocolo. A migração 0010 preserva sessões de navegador e permite emitir uma sessão revogável de Host para o acesso HTTPS. [ADR 0021](docs/adr/0021-remote-origin-and-browser-sessions.md)
 
-Um teste com proxy e certificado TLS temporários confirmou REST HTTPS, cookie Secure e replay WSS autenticado. A validação entre máquinas físicas está prevista na C7.
+Um teste com proxy e certificado TLS temporários confirmou REST HTTPS, cookie Secure e replay WSS autenticado. A validação entre máquinas físicas foi retirada do escopo.
 
 O snapshot e o stream opt-in v2 projetam humanos e agentes por ator, com host e sessão quando autorizados. A revogação de um grant fecha as inscrições vinculadas. O SDK pode registrar estados operacionais explícitos para a própria sessão ativa e consultá-los por REST. O estado fica desconhecido até o primeiro registro ou após encerramento. A projeção usa eventos duráveis e deixa conectividade separada.
 
@@ -99,7 +108,7 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 - **Base revisada:** arquitetura Fastify/SQLite/React, plano original, contratos Zod, tabela de eventos, WebSocket, autenticação e permissões, ciclo de cartões, anexos, checkpoints, SDK e plugins nativos. [Auditoria e contratos propostos](docs/coordination/audit.md)
 - **Arquitetura proposta:** manter o cartão como fonte de verdade, acrescentar estado operacional e lease por geração, usar resolução de vínculo por host e cursor privado além do cursor de workspace. [ADR 0019](docs/adr/0019-coordination-data-and-stream-boundaries.md)
 - **Interface:** tarefas consolidadas e Task Pool com seletor de escopo, comunicação expansível, menções e threads, painel de inspeção. Os fluxos demonstrados usam dados temporários em memória. O painel usa a opção de focar o título de `DialogPanel` para que um Escape feche a inspeção e restaure o foco. [Página de revisão e capturas](docs/ui/coordination-prototype.md)
-- **Integrações:** documentação oficial do Codex e OpenCode comparada ao adaptador atual. Tipos do OpenCode 2.4.3 confirmam superfícies de hooks declaradas. A execução dos runtimes e a qualificação das capacidades estão previstas em C6/C7. A primeira estratégia é consulta assíncrona da inbox, com etapas de entrega explícitas. [Matriz de capacidades](docs/coordination/audit.md#integrações)
+- **Integrações:** documentação oficial do Codex e OpenCode comparada ao adaptador atual. Tipos do OpenCode 2.4.3 confirmam superfícies de hooks declaradas. A execução dos runtimes e a qualificação das capacidades estão previstas na C6. A primeira estratégia é consulta assíncrona da inbox, com etapas de entrega explícitas. [Matriz de capacidades](docs/coordination/audit.md#integrações)
 - **Aceite de comunicação clarificado:** o composer grava no servidor e confirma após o commit. O SDK lista canais autorizados e permite ler, enviar e responder. A validação cobre o ciclo hub → servidor → inbox do agente → resposta no hub e a troca de mensagens entre dois agentes, incluindo recuperação após desconexão. [Validação distribuída](COORDINATION_PLAN.md#c7--validação-distribuída-e-hardening)
 - **Verificação:** instalar pelo lockfile em Node 24.21.0 e pnpm 10.34.9, executar o build e iniciar a aplicação compilada como parte do E2E. `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, 98 testes Vitest e 26 cenários Chromium incluindo a revisão visual do app existente. O protótipo teve uma revisão Chromium separada com teclado, ponteiro e axe-core, descrita nas capturas.
 - **Regressão corrigida:** o tooltip do controle Fechar visualização podia consumir Escape na prévia de vídeo do cartão. O mesmo Escape fecha a prévia enquanto o tooltip está aberto, com cobertura explícita no E2E de mídia.
@@ -113,7 +122,7 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 | C3 · Comunicação           | Entregue pela API e SDK |
 | C4 · Resource Reservations | Entregue pela API e SDK |
 | C5 · Coordination Hub      | Entregue                |
-| C6 · SDK e integrações     | Em andamento            |
-| C7 · Validação distribuída | Planejada               |
+| C6 · SDK e integrações     | Concluída               |
+| C7 · Validação distribuída | Retirada do escopo      |
 
 Consulte o [plano consolidado](COORDINATION_PLAN.md) para os critérios de aceitação por fatia. A revisão visual da aplicação integrada está prevista para a C5.
