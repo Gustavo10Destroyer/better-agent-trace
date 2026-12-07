@@ -3,7 +3,7 @@ import { EventEmitter, on } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AgentTrace, tools } from "@agent-trace/sdk";
+import { agentInstructions, AgentTrace, tools } from "@agent-trace/sdk";
 import { createApp } from "../../../apps/server/src/app.js";
 import { readHostToken } from "../../../apps/server/src/infra/database.js";
 import plugin from "../src/index.js";
@@ -99,7 +99,7 @@ describe("OpenCode adapter", () => {
     expect(namespaces).toEqual([
       {
         name: "agent_trace",
-        description: expect.stringContaining("Kanban"),
+        description: agentInstructions,
       },
     ]);
     expect(added.map((tool) => tool.name)).toEqual(["version", ...tools.map((tool) => tool.name)]);

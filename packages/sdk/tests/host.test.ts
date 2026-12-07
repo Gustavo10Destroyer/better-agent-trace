@@ -87,7 +87,16 @@ describe("AgentTraceHostRuntime", () => {
     );
     expect(JSON.parse(status.content)).toMatchObject({
       workspace: { id: second.id, source: "binding" },
-      integration: { name: "Codex", sessionKey: "thread-1" },
+      integration: {
+        name: "Codex",
+        sessionKey: "thread-1",
+        coordination: {
+          messageDelivery: "inbox_pull",
+          sessionRecovery: "context_tool",
+          liveModelNotifications: false,
+          wakesIdleAgents: false,
+        },
+      },
     });
 
     const board = await host.execute(

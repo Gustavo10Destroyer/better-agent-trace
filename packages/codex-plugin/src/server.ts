@@ -100,6 +100,6 @@ export function createAgentTraceMcpServer(input: CodexMcpServerOptions = {}): Co
   return {
     server,
     options,
-    close: () => host.close(),
+    close: () => host.close({ endSessions: false }),
   };
 }

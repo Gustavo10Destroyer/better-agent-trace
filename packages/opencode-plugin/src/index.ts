@@ -1,6 +1,6 @@
 import { Plugin } from "@opencode/plugin";
 import type { ToolContext } from "@opencode/plugin/promise/tool";
-import { AgentTraceHostRuntime, toolNamespaceDescription, tools } from "@agent-trace/sdk";
+import { agentInstructions, AgentTraceHostRuntime, tools } from "@agent-trace/sdk";
 import { z } from "zod";
 import { toToolFailure } from "./errors.js";
 import { parsePluginOptions } from "./options.js";
@@ -29,7 +29,7 @@ export default Plugin.define({
     const registration = await ctx.tool.transform((editor) => {
       editor.namespace({
         name: options.namespace,
-        description: `${toolNamespaceDescription} Use version to check the release loaded by OpenCode.`,
+        description: agentInstructions,
       });
       editor.add({
         name: "version",
@@ -67,7 +67,6 @@ export default Plugin.define({
     });
 
     const controller = new AbortController();
-    host.startLocationPresence();
     void (async () => {
       try {
         for await (const event of ctx.event.subscribe({

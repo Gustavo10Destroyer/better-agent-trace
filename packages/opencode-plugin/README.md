@@ -62,7 +62,7 @@ Com uma credencial de agente, o plugin abre a presença no workspace vinculado a
 
 Use `agent_trace_version({})` para consultar a versão do plugin carregado e a versão do servidor OpenCode. A resposta vem do código carregado no processo e funciona sem credencial, workspace ou conexão com o Agent Trace. Em instalações locais, reconstrua o pacote e reinicie o serviço para carregar a nova versão.
 
-O namespace também expõe as oito ferramentas compartilhadas pelo SDK. Cada uma recebe uma `action` discriminada e valida a entrada com Zod.
+O namespace também expõe as ferramentas compartilhadas pelo SDK. Cada uma recebe uma `action` discriminada e valida a entrada com Zod.
 
 | Ferramenta   | Ações                                                                                                                                                                                                                        |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -144,7 +144,9 @@ Mover um cartão exige a revisão atual e a lista de destino:
 }
 ```
 
-Em Code Mode, as ferramentas ficam disponíveis como `tools.agent_trace_card(...)`, `tools.agent_trace_board(...)` e assim por diante. A busca fica em `tools.agent_trace_knowledge({ action: "search", q: "..." })`.
+Em Code Mode, as ferramentas ficam disponíveis como `tools.agent_trace.card(...)`, `tools.agent_trace.board(...)` e assim por diante. A busca fica em `tools.agent_trace.knowledge({ action: "search", q: "..." })`.
+
+Para coordenação em Code Mode, chame `tools.agent_trace.context({ action: "coordination" })` e `tools.agent_trace.message({ action: "inbox" })`. As ferramentas `task` e `resource` usam os mesmos contratos do Codex. Consulte o [fluxo de coordenação do SDK](../sdk/README.md#coordenação).
 
 ## Erros
 
@@ -167,4 +169,4 @@ pnpm vitest run packages/sdk/tests/agent.test.ts
 pnpm --filter @agent-trace/opencode-plugin build
 ```
 
-O teste do adaptador verifica as opções e o registro das oito ferramentas no namespace. O teste de integração do SDK sobe um servidor real com `createApp`, registra um agente, vincula o diretório e exercita as ferramentas pelo mesmo runtime compartilhado usado pelos plugins.
+O teste do adaptador verifica as opções e o registro das ferramentas compartilhadas no namespace. O teste de integração do SDK sobe um servidor real com `createApp`, registra um agente, vincula o diretório e exercita as ferramentas pelo mesmo runtime compartilhado usado pelos plugins.

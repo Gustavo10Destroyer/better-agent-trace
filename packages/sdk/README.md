@@ -2,7 +2,7 @@
 
 Biblioteca tipada para agentes e automações operarem um servidor local do Agent Trace. O SDK cobre leitura e escrita de todo o domínio: workspaces, vínculos, sessões, Kanban, detalhes de cartão, catálogo, timeline, checkpoints, artefatos, templates, automações, busca, histórico e eventos.
 
-O SDK não é uma CLI nem um servidor de ferramentas. Ele também expõe o runtime host-neutral, os schemas e as oito ferramentas usadas pelos plugins; cada adaptador traduz apenas o metadata e o canal de erro do seu agente.
+O SDK expõe o runtime, os schemas e as ferramentas compartilhadas. Cada plugin adapta o transporte, o armazenamento e os eventos de ciclo de vida de seu host.
 
 ## Conexão
 
@@ -119,6 +119,16 @@ console.log(JSON.parse(result.content));
 `AgentTraceHostRuntime` tenta os caminhos informados até encontrar um workspace vinculado e mantém um `AgentTraceRuntime` por diretório. Cada runtime guarda o vínculo da sessão no storage do host, então o adaptador não precisa reimplementar resolução de workspace, sessão automática ou revisões. Use `closeSession(sessionKey)` quando o agente informar que a sessão terminou e `close()` no shutdown para encerrar todas as sessões observadas.
 
 As ferramentas usam uma `action` discriminada e validam a entrada com Zod antes de chamar o SDK. Adaptadores podem listar todas as ferramentas ou filtrar as que fizerem sentido para o agente.
+
+## Coordenação
+
+Use `context` com `action: "coordination"` para recuperar identidade, workspace, sessão, tarefa autorizada, checkpoint, contagens da inbox e cursores. A API tipada oferece a mesma consulta em `sdk.coordination.getContext`. O SDK mantém presença, reconexão e renovação de leases em segundo plano. Os plugins preservam o vínculo de sessão ao fechar a conexão. O agente encerra o trabalho explicitamente com `session_end`.
+
+Use `message` com `action: "channels"` para descobrir conversas, `"inbox"` para consultar mensagens e `"send"` para enviar. Informe `message.threadId` para responder em uma thread e `includeBody: true` para obter o texto. Confirme uma mensagem com `"acknowledge"` após processá-la. A consulta registra recebimento pelo adaptador. O conteúdo das mensagens tem a marca `external_participant_content`.
+
+Um envio dirigido a um agente offline retorna `409 MESSAGE_AGENT_OFFLINE`. Menções coletivas e broadcasts alcançam os agentes conectados. Mensagens aceitas permanecem no histórico da conversa. A consulta da inbox é explícita no Codex e no OpenCode.
+
+Use `task` para consultar e operar o Task Pool, `resource` para verificar conflitos e gerenciar reservas e `knowledge` para registrar checkpoints. O SDK usa os cartões existentes e revalida leases ao recuperar o contexto.
 
 ## Permissões
 

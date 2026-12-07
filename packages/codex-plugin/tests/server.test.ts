@@ -173,28 +173,35 @@ describe("Codex plugin configuration", () => {
 });
 
 describe("Codex MCP server", () => {
-  it("closes presence and the bound session when the stdio client disconnects", async () => {
+  it("disconnects presence and recovers the bound session across stdio restarts", async () => {
     const app = await createApp({ dataDir: directory, port: 0 });
     const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
     const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
     const workspace = await host.workspaces.create({ name: "Codex presence" });
     const agent = await host.actors.register({ name: "Codex" });
     const channel = await host.channels.create(workspace.id, { kind: "direct", participantId: agent.actor.id });
-    const note = await host.messages.send(workspace.id, channel.id, { markdown: "Message queued while offline." });
-    const transport = new StdioClientTransport({
-      command: process.execPath,
-      args: ["--conditions=development", "--import", "tsx", fileURLToPath(new URL("../src/mcp.ts", import.meta.url))],
-      env: {
-        AGENT_TRACE_URL: baseUrl,
-        AGENT_TRACE_TOKEN: agent.token,
-        AGENT_TRACE_WORKSPACE_ID: workspace.id,
-        AGENT_TRACE_SESSION_STORAGE: join(directory, "bindings"),
-      },
-    });
+
+    const transport = () =>
+      new StdioClientTransport({
+        command: process.execPath,
+        args: ["--conditions=development", "--import", "tsx", fileURLToPath(new URL("../src/mcp.ts", import.meta.url))],
+        env: {
+          AGENT_TRACE_URL: baseUrl,
+          AGENT_TRACE_TOKEN: agent.token,
+          AGENT_TRACE_WORKSPACE_ID: workspace.id,
+          AGENT_TRACE_SESSION_STORAGE: join(directory, "bindings"),
+          AGENT_TRACE_SESSION_KEY: "codex-presence-test",
+        },
+      });
     const client = new Client({ name: "codex-presence-test", version: "0.1.0" });
+    const resumed = new Client({ name: "codex-presence-test", version: "0.1.0" });
 
     try {
-      await client.connect(transport);
+      await client.connect(transport());
+      await expect
+        .poll(() => host.client.workspacePresence(workspace.id))
+        .toMatchObject({ participants: [{ actor: { id: agent.actor.id } }] });
+      const note = await host.messages.send(workspace.id, channel.id, { markdown: "Message for connected Codex." });
       const summary = await client.callTool({ name: "context", arguments: { action: "coordination" } });
       expect(JSON.parse(text(summary as CallToolResult))).toMatchObject({ pendingMessages: 1, task: null });
       const inbox = await client.callTool({ name: "message", arguments: { action: "inbox", includeBody: true } });
@@ -224,15 +231,22 @@ describe("Codex MCP server", () => {
 
       const ended = await client.callTool({ name: "context", arguments: { action: "session_end" } });
       expect(ended.isError).not.toBe(true);
-      await expect.poll(() => app.websocketServer.clients.size).toBe(0);
+      await expect.poll(() => app.websocketServer.clients.size).toBe(1);
       expect((await sessions()).items).toHaveLength(0);
       expect((await create("Reopened board")).isError).not.toBe(true);
       await expect.poll(() => app.websocketServer.clients.size).toBe(1);
+      const [active] = (await sessions()).items;
+      expect(active).toBeDefined();
 
       await client.close();
       await expect.poll(() => app.websocketServer.clients.size).toBe(0);
+      await resumed.connect(transport());
+      const recovered = await resumed.callTool({ name: "context", arguments: { action: "coordination" } });
+      expect(JSON.parse(text(recovered as CallToolResult))).toMatchObject({ session: { id: active!.id } });
+      await resumed.callTool({ name: "context", arguments: { action: "session_end" } });
       expect((await sessions()).items).toHaveLength(0);
     } finally {
+      await resumed.close();
       await client.close();
       await app.close();
     }
@@ -381,7 +395,7 @@ describe("Codex MCP server", () => {
       expect((await host.sessions.get(workspace.id, binding.sessionId)).endedAt).toBeNull();
 
       await server.close();
-      expect((await host.sessions.get(workspace.id, binding.sessionId)).endedAt).not.toBeNull();
+      expect((await host.sessions.get(workspace.id, binding.sessionId)).endedAt).toBeNull();
     } finally {
       await client.close();
       await server.server.close();

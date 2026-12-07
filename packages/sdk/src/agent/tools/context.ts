@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { reportSessionStatusSchema } from "@agent-trace/contracts";
+import { agentCoordinationCapabilities } from "../instructions.js";
 import { errorMessage, defineTool, limitField, cursorField, workspaceField } from "./shared.js";
 
 const input = z.discriminatedUnion("action", [
@@ -187,6 +188,7 @@ export const contextTool = defineTool({
         sessionKey: context.sessionKey,
         directory: runtime.locationPath,
         hostId: runtime.options.executionHostId,
+        coordination: agentCoordinationCapabilities,
       },
       actor: capabilities.actor,
       permissions: capabilities.permissions,

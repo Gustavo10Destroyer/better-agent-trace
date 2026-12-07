@@ -49,6 +49,7 @@ export class AgentTraceHostRuntime {
 
   constructor(readonly options: AgentHostRuntimeOptions) {
     this.#presence = new WorkspacePresence(options.options.executionHostId);
+    this.startLocationPresence();
   }
 
   /** Keeps the configured location online independently of agent calls and work sessions. */

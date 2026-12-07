@@ -66,11 +66,11 @@ O Codex envia em cada chamada MCP:
 
 O plugin tenta as raízes na ordem informada e usa a primeira que tiver um workspace vinculado. Com `AGENT_TRACE_WORKSPACE_PATH`, esse caminho tem prioridade. Sem vínculo, a ferramenta devolve uma mensagem com o caminho testado e como corrigir.
 
-Com `autoSession` ativo, a primeira escrita abre uma sessão do Agent Trace e guarda o vínculo em `PLUGIN_DATA/sessions` (ou no cache do usuário). Leituras não abrem sessão. Uma sessão encerrada manualmente por `context session_end` é recriada na próxima escrita. No shutdown do servidor MCP, as sessões abertas são encerradas; falhas de rede nesse momento são ignoradas.
+Com `autoSession` ativo, a primeira escrita abre uma sessão do Agent Trace e guarda o vínculo em `PLUGIN_DATA/sessions` (ou no cache do usuário). Leituras não abrem sessão. Uma sessão encerrada manualmente por `context session_end` é recriada na próxima escrita. Ao fechar o servidor MCP, o SDK desconecta a presença e preserva o vínculo da sessão para retomada. Use `context` com `action: "session_end"` para encerrar o trabalho explicitamente.
 
 ## Ferramentas
 
-O servidor lista as oito ferramentas compartilhadas:
+O servidor lista as ferramentas compartilhadas do SDK:
 
 | Ferramenta   | Ações                                                                                                                                                                                                                        |
 | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -84,6 +84,8 @@ O servidor lista as oito ferramentas compartilhadas:
 | `automation` | `list`, `get`, `create`, `edit`, `archive`, `restore`, `runs`.                                                                                                                                                               |
 
 Cada ferramenta recebe uma `action` discriminada. Os schemas Zod são convertidos para JSON Schema no `tools/list`; a validação acontece antes da chamada ao SDK. Consulte o [README do plugin do OpenCode](../opencode-plugin/README.md#ferramentas) para o detalhamento das ações, revisões, anexos e erros, que é compartilhado pelos dois adaptadores.
+
+Use `context` com `action: "coordination"` para recuperar a sessão e o checkpoint. Use `message` para descobrir canais, ler a inbox e responder. O SDK também fornece as ferramentas `task` e `resource`. Consulte o [fluxo de coordenação do SDK](../sdk/README.md#coordenação).
 
 ## Desenvolvimento
 
