@@ -47,7 +47,7 @@ Escopo técnico: monólito Fastify/SQLite/Drizzle, REST/WS, React e o runtime co
 
 **C3.4 — Ritmo e notificações.** Limites configuráveis e testados por ator/workspace, com quotas específicas para broadcasts, `Retry-After`, backoff e agrupamento. Automação opt-in identifica causa/encadeamento, deduplica e tem cooldown e limite de profundidade. A UI recebe mudanças via stream autenticado e oferece histórico, threads, menções com autocomplete, mensagens diretas, citação e composer com prioridade. Conferir que mensagens privadas não aparecem no histórico público, logs ou busca de cartões. Tratar mensagens como dados de outro participante, sem autoridade para substituir instruções, aprovações ou permissões.
 
-**Aceite:** envio e resposta entre cada tipo de participante, menções com nomes iguais, thread e anexos isolados, persistência offline, replay com deduplicação, confirmações independentes e limites de broadcasts/ciclos.
+**Aceite:** duas instâncias do SDK autenticadas com credenciais de agentes distintos descobrem um canal autorizado, enviam, leem e respondem pela API real. O destinatário desconectado recupera a mensagem persistida pela inbox. Cobrir também menções com nomes iguais, isolamento de threads e anexos, replay com deduplicação, confirmações independentes e limites de broadcasts/ciclos.
 
 ## C4 — Resource Reservations e contexto Git
 
@@ -65,7 +65,7 @@ Escopo técnico: monólito Fastify/SQLite/Drizzle, REST/WS, React e o runtime co
 
 **C5.2 — Trabalho e participantes.** Visão consolidada por workspace, pool com escopo global autorizado e filtros/paginação. Abrir o `CardDetailsPanel` completo no primeiro acionamento, com propriedades operacionais e revisão perto do conteúdo. Inspeção de participante mantém a posição do hub e mostra integração, host, estado, atividade, tarefa, reservas e ações contextuais. Integrar criação, claim, liberação, atribuição, delegação, revisão, bloqueio e retomada. Inspecionar conflitos e solicitações com acesso às tarefas e envolvidos.
 
-**C5.3 — Comunicação integrada.** Acrescentar painel expansível e alternativa empilhada em telas estreitas. Conversas, busca, threads, prioridade, mention autocomplete com avatar e presença e feedback junto do composer. Navegação por teclado, Escape, retorno de foco e preservação do rascunho. Testar tema claro/escuro, 390 px, tela larga, dados densos/esparsos e dois clientes sincronizados. Usar GSAP/Flip só em transições de layout com benefício de leitura e preservar comportamento dos cursores/DnD existentes.
+**C5.3 — Comunicação integrada.** Acrescentar painel expansível e alternativa empilhada em telas estreitas. Conversas, busca, threads, prioridade, mention autocomplete com avatar e presença e feedback junto do composer. O composer usa o cliente tipado para gravar pela API. A confirmação de envio usa o ID retornado após o commit, e uma falha preserva o rascunho para reenvio. A interface usa o histórico persistido e recebe respostas pelo stream autorizado. Navegação por teclado, Escape e retorno de foco. Testar tema claro/escuro, 390 px, tela larga, dados densos/esparsos e dois clientes sincronizados. Usar GSAP/Flip só em transições de layout com benefício de leitura e preservar comportamento dos cursores/DnD existentes.
 
 **Aceite:** humano trabalha pelo hub da criação à revisão, envia mensagem privada e coletiva e mantém o contexto ao abrir cartão, participante ou conflito. Atualizações em tempo real e navegação funcional com dados densos e acessibilidade verificada em Chromium.
 
@@ -82,6 +82,7 @@ Escopo técnico: monólito Fastify/SQLite/Drizzle, REST/WS, React e o runtime co
 ## C7 — Validação distribuída e hardening
 
 - Executar simulações pela API pública com SQLite real, HTTP/WS e conexões independentes. Cobrir corrida de claim e de lotes, idempotência, revisão concorrente, queda de máquina, expiração, reinício e replay de eventos. Repetir com processos clientes separados e relógio controlado para os cenários de expiração.
+- Demonstrar o fluxo de comunicação de ponta a ponta com Chromium e dois agentes pelo SDK. Enviar do hub para um agente offline, recarregar o hub e recuperar a mensagem com o mesmo ID pela inbox após a reconexão. Ver a resposta do agente no hub sem recarregar. Confirmar que os dois agentes também conseguem enviar e ler mensagens entre si no mesmo canal autorizado.
 - Validar duas máquinas ou ambientes independentes ligados por TLS/WSS com CWDs diferentes, ambas no mesmo workspace. Cobrir credencial revogada, associação removida durante socket, acesso a inbox privada por ID/cursor, REST/WS/search/history, limite de spam e recuperação offline.
 - Executar Codex e OpenCode reais nas versões anotadas. Registrar ferramenta, configuração, evento de plataforma observado, etapas reais de entrega e recuperação após compaction. Simulador auxilia concorrência e falhas de rede; evidência de capacidades específicas vem da plataforma correspondente.
 - Medir latência, volume de eventos, payloads compactos, tempo de replay, uso de memória e fluidez sob carga. Conferir backup/restauração de migração, dados e blobs, e a continuidade do Kanban, timeline, automações e cursores.
