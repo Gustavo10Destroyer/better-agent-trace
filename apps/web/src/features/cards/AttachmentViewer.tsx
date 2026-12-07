@@ -161,7 +161,15 @@ export function AttachmentViewer({
           <a className="icon-button" aria-label={`Baixar ${name}`} title={`Baixar ${name}`} href={download}>
             <Download />
           </a>
-          <IconButton ref={closeButton} label="Fechar visualização" onClick={onClose}>
+          <IconButton
+            ref={closeButton}
+            label="Fechar visualização"
+            onClick={onClose}
+            onTooltipEscape={(event) => {
+              event.preventDefault();
+              onClose();
+            }}
+          >
             <X />
           </IconButton>
         </div>

@@ -57,8 +57,9 @@ export function IconButton({
   label,
   className = "",
   children,
+  onTooltipEscape,
   ...props
-}: ComponentProps<"button"> & { label: string }) {
+}: ComponentProps<"button"> & { label: string; onTooltipEscape?: (event: KeyboardEvent) => void }) {
   const container = useContext(Surface);
   return (
     <Tooltip.Root disableHoverableContent>
@@ -68,7 +69,7 @@ export function IconButton({
         </button>
       </Tooltip.Trigger>
       <Tooltip.Portal container={container}>
-        <Tooltip.Content className="tooltip" sideOffset={6}>
+        <Tooltip.Content className="tooltip" sideOffset={6} onEscapeKeyDown={onTooltipEscape}>
           {label}
         </Tooltip.Content>
       </Tooltip.Portal>

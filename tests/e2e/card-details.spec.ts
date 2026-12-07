@@ -136,8 +136,8 @@ test("edits the Markdown document and manages related card details", async ({ pa
   await expect(dialog.getByRole("textbox", { name: "Descrição rica" })).toContainText("Milestone");
 });
 
-test("previews images, plays and seeks video, and restores an archived attachment", async ({ page }) => {
-  const { dialog, reopen } = await openCard(page, "Card media flow", "Media card");
+test("previews images, plays and seeks video, and restores an archived attachment", async ({ page }, testInfo) => {
+  const { dialog, reopen } = await openCard(page, `Card media flow ${testInfo.repeatEachIndex}`, "Media card");
   const assets = dialog.getByRole("region", { name: /^Anexos/ });
   const input = dialog.locator('input[type="file"]');
 
@@ -177,8 +177,12 @@ test("previews images, plays and seeks video, and restores an archived attachmen
   await assets.getByRole("button", { name: "Visualizar sample.webm" }).click();
   const videoPreview = assets.getByRole("region", { name: "Prévia de sample.webm" });
   await expect(videoPreview.locator("video")).toBeVisible();
-  await videoPreview.getByRole("button", { name: "Fechar visualização" }).press("Escape");
+  const closePreview = videoPreview.getByRole("button", { name: "Fechar visualização" });
+  await closePreview.hover();
+  await expect(dialog.getByRole("tooltip", { name: "Fechar visualização" })).toHaveCount(1);
+  await closePreview.press("Escape");
   await expect(videoPreview).toHaveCount(0);
+  await expect(assets.getByRole("button", { name: "Visualizar sample.webm" })).toBeFocused();
   await assets.getByRole("button", { name: "Ícones grandes" }).click();
 
   await image.getByRole("button", { name: "Ações do anexo pixel.gif" }).click();
