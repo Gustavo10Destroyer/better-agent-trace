@@ -127,6 +127,13 @@
       "when": 1796650435573,
       "tag": "0017_resource_reservations",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796650699457,
+      "tag": "0018_reservation_access_requests",
+      "breakpoints": true
     }
   ]
 }

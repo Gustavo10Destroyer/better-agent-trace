@@ -4,7 +4,10 @@ import type {
   AcknowledgeMessage,
   ConversationQuery,
   CoordinationRepositoryInput,
+  DecideReservationAccess,
   ReleaseReservation,
+  RequestReservationAccess,
+  ReservationAccessQuery,
   ReservationConflictQuery,
   ReservationListQuery,
   ReserveResources,
@@ -355,6 +358,18 @@ export class ResourcesApi {
 
   release(workspaceId: string, id: string, input: ReleaseReservation = {}) {
     return this.client.releaseReservation(workspaceId, id, input);
+  }
+
+  accessRequests(workspaceId: string, query: ReservationAccessQuery = {}, options: RequestOptions = {}) {
+    return this.client.reservationAccessRequests(workspaceId, query, options.signal);
+  }
+
+  requestAccess(workspaceId: string, reservationId: string, input: RequestReservationAccess) {
+    return this.client.requestReservationAccess(workspaceId, reservationId, input);
+  }
+
+  decideAccess(workspaceId: string, requestId: string, input: DecideReservationAccess) {
+    return this.client.decideReservationAccess(workspaceId, requestId, input);
   }
 }
 

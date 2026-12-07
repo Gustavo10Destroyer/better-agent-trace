@@ -135,6 +135,8 @@ const reservation = await sdk.resources.reserve(workspaceId, request);
 
 A concessão verifica o lote novamente na mesma transação da gravação. Consulte o histórico com `sdk.resources.list(workspaceId, { state: "history" })`. Renove com `sdk.resources.renew` durante o uso e libere com `sdk.resources.release` ao terminar. Configure a duração com `AGENT_TRACE_RESERVATION_LEASE_MS`. [Decisão de escopo e expiração](docs/adr/0026-cooperative-resource-leases.md)
 
+Para negociar um conflito, envie `sdk.resources.requestAccess(workspaceId, reservationId, { reason })`. O titular consulta `sdk.resources.accessRequests` e decide com `sdk.resources.decideAccess`. Após a liberação, solicite sua própria reserva pelo fluxo normal de aquisição.
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

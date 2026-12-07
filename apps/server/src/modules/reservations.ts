@@ -17,6 +17,7 @@ import {
   actors,
   cardTasks,
   coordinationRepositories,
+  privateEvents,
   resourceReservations,
   sessions,
   workspaceMembers,
@@ -24,7 +25,7 @@ import {
 } from "../infra/schema.js";
 import { requireWorkspaceCard } from "./card-scope.js";
 import { DomainError } from "./errors.js";
-import { appendEvent } from "./events.js";
+import { appendEvent, appendPrivateEvent } from "./events.js";
 import { requireExecutionHost } from "./execution-hosts.js";
 import { createOnce } from "./idempotency.js";
 import { issueLease, leaseDeadline, leaseUnavailable } from "./leases.js";
@@ -47,6 +48,49 @@ type ReservationConflict = {
   blocking: boolean;
 };
 
+class BlockingReservation extends Error {
+  constructor(
+    readonly conflict: ReservationConflict,
+    readonly at: Date,
+  ) {
+    super("A resource overlaps another active reservation.");
+  }
+}
+
+function notifyConflict(
+  tx: DbTransaction,
+  workspaceId: string,
+  actorId: string,
+  sessionId: string | undefined,
+  { conflict, at }: BlockingReservation,
+) {
+  const recent = tx
+    .select({ id: privateEvents.eventId })
+    .from(privateEvents)
+    .where(
+      and(
+        eq(privateEvents.workspaceId, workspaceId),
+        eq(privateEvents.type, "reservation.conflict"),
+        eq(privateEvents.entityId, conflict.reservationId),
+        eq(privateEvents.recipientId, conflict.actorId),
+        eq(privateEvents.actorId, actorId),
+        gt(privateEvents.occurredAt, new Date(at.getTime() - 60_000).toISOString()),
+      ),
+    )
+    .get();
+  if (recent) return;
+  appendPrivateEvent(tx, {
+    workspaceId,
+    recipientId: conflict.actorId,
+    actorId,
+    sessionId: sessionId ?? null,
+    entityId: conflict.reservationId,
+    type: "reservation.conflict",
+    payload: {},
+    occurredAt: at.toISOString(),
+  });
+}
+
 function authorityIsActive() {
   return sql`EXISTS (SELECT 1 FROM ${actors} JOIN ${workspaces} ON ${workspaces.id} = ${resourceReservations.workspaceId}
     WHERE ${actors.id} = ${resourceReservations.actorId} AND ${actors.deactivatedAt} IS NULL
@@ -61,7 +105,7 @@ function authorityIsActive() {
     ))`;
 }
 
-function validReservation(at: string) {
+export function validReservation(at: string) {
   return and(isNull(resourceReservations.endedAt), gt(resourceReservations.expiresAt, at), authorityIsActive());
 }
 
@@ -292,59 +336,67 @@ export class Reservations {
   }
 
   reserve(actor: Actor, workspaceId: string, input: ReserveResources, key?: string) {
-    return this.db.transaction(
+    const result = this.db.transaction(
       (tx) => {
         requireWorkspaceAccess(tx, actor, workspaceId, true);
         getWorkspace(tx, workspaceId, true);
-        const id = createOnce(
-          tx,
-          { actorId: actor.id, scope: `reserve:${workspaceId}`, key, input },
-          resourceIdSchema.parse,
-          () => {
-            if (actor.type === "agent" && !input.sessionId) {
-              throw new DomainError(
-                422,
-                "RESERVATION_SESSION_REQUIRED",
-                "Agents reserve resources through an active session.",
-              );
-            }
-            assertSessionOwner(tx, workspaceId, actor.id, input.sessionId, true);
-            if (input.cardId) {
-              requireWorkspaceCard(tx, workspaceId, input.cardId, true);
-              const task = tx
-                .select({ id: cardTasks.cardId })
-                .from(cardTasks)
-                .where(and(eq(cardTasks.workspaceId, workspaceId), eq(cardTasks.cardId, input.cardId)))
+        try {
+          const id = createOnce(
+            tx,
+            { actorId: actor.id, scope: `reserve:${workspaceId}`, key, input },
+            resourceIdSchema.parse,
+            () => {
+              if (actor.type === "agent" && !input.sessionId) {
+                throw new DomainError(
+                  422,
+                  "RESERVATION_SESSION_REQUIRED",
+                  "Agents reserve resources through an active session.",
+                );
+              }
+              assertSessionOwner(tx, workspaceId, actor.id, input.sessionId, true);
+              if (input.cardId) {
+                requireWorkspaceCard(tx, workspaceId, input.cardId, true);
+                const task = tx
+                  .select({ id: cardTasks.cardId })
+                  .from(cardTasks)
+                  .where(and(eq(cardTasks.workspaceId, workspaceId), eq(cardTasks.cardId, input.cardId)))
+                  .get();
+                if (!task)
+                  throw new DomainError(404, "TASK_NOT_FOUND", "Operational task not found in this workspace.");
+              }
+              const at = new Date();
+              const resources = normalizeBatch(tx, actor, workspaceId, input.resources);
+              const holders = activeReservations(tx, workspaceId, actor.id, input.sessionId ?? null, at.toISOString());
+              for (const match of conflicts(holders, resources, input.mode)) {
+                if (match.blocking) throw new BlockingReservation(match, at);
+              }
+              const reservation = tx
+                .insert(resourceReservations)
+                .values({
+                  ...issueLease(actor.id, at, this.leaseMs),
+                  workspaceId,
+                  sessionId: input.sessionId,
+                  cardId: input.cardId,
+                  mode: input.mode,
+                  resources,
+                })
+                .returning()
                 .get();
-              if (!task) throw new DomainError(404, "TASK_NOT_FOUND", "Operational task not found in this workspace.");
-            }
-            const at = new Date();
-            const resources = normalizeBatch(tx, actor, workspaceId, input.resources);
-            const holders = activeReservations(tx, workspaceId, actor.id, input.sessionId ?? null, at.toISOString());
-            for (const match of conflicts(holders, resources, input.mode)) {
-              if (match.blocking)
-                throw new DomainError(409, "RESOURCE_CONFLICT", "A resource overlaps another active reservation.");
-            }
-            const reservation = tx
-              .insert(resourceReservations)
-              .values({
-                ...issueLease(actor.id, at, this.leaseMs),
-                workspaceId,
-                sessionId: input.sessionId,
-                cardId: input.cardId,
-                mode: input.mode,
-                resources,
-              })
-              .returning()
-              .get();
-            record(tx, "reservation.acquired", reservation, actor.id, reservation.acquiredAt);
-            return reservation.id;
-          },
-        );
-        return requireReservation(tx, workspaceId, id);
+              record(tx, "reservation.acquired", reservation, actor.id, reservation.acquiredAt);
+              return reservation.id;
+            },
+          );
+          return requireReservation(tx, workspaceId, id);
+        } catch (error) {
+          if (!(error instanceof BlockingReservation)) throw error;
+          notifyConflict(tx, workspaceId, actor.id, input.sessionId, error);
+          return null;
+        }
       },
       { behavior: "immediate" },
     );
+    if (!result) throw new DomainError(409, "RESOURCE_CONFLICT", "A resource overlaps another active reservation.");
+    return result;
   }
 
   list(actor: Actor, workspaceId: string, { state, actorId, cursor, limit = 50 }: ReservationListQuery) {

@@ -3,8 +3,13 @@ import {
   coordinationRepositoryPageSchema,
   coordinationRepositorySchema,
   createRepositorySchema,
+  decideReservationAccessSchema,
   pageQuerySchema,
   releaseReservationSchema,
+  requestReservationAccessSchema,
+  reservationAccessPageSchema,
+  reservationAccessQuerySchema,
+  reservationAccessSchema,
   reservationConflictsQuerySchema,
   reservationConflictsSchema,
   reserveResourcesSchema,
@@ -14,6 +19,7 @@ import {
   resourceReservationSchema,
 } from "@agent-trace/contracts";
 import { z } from "zod";
+import type { ReservationAccess } from "../modules/reservation-access.js";
 import type { Reservations } from "../modules/reservations.js";
 import type { LocalAccess, LocalApp } from "./local-access.js";
 
@@ -23,7 +29,12 @@ const root = "/api/v1/workspaces/:workspaceId";
 const repositories = `${root}/coordinated-repositories`;
 const reservations = `${root}/reservations`;
 
-export function registerReservationRoutes(app: LocalApp, service: Reservations, { auth }: LocalAccess) {
+export function registerReservationRoutes(
+  app: LocalApp,
+  service: Reservations,
+  access: ReservationAccess,
+  { auth }: LocalAccess,
+) {
   app.get(
     repositories,
     {
@@ -100,5 +111,48 @@ export function registerReservationRoutes(app: LocalApp, service: Reservations, 
       },
     },
     async (req) => service.release(auth(req), req.params.workspaceId, req.params.id, req.body),
+  );
+
+  app.get(
+    `${reservations}/access`,
+    {
+      schema: {
+        params: workspace,
+        querystring: reservationAccessQuerySchema,
+        response: { 200: reservationAccessPageSchema, default: apiErrorSchema },
+      },
+    },
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      return access.list(auth(req), req.params.workspaceId, req.query);
+    },
+  );
+  app.post(
+    `${reservations}/:id/access`,
+    {
+      schema: {
+        params: address,
+        body: requestReservationAccessSchema,
+        response: { 201: reservationAccessSchema, default: apiErrorSchema },
+      },
+    },
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      return reply.code(201).send(access.request(auth(req), req.params.workspaceId, req.params.id, req.body));
+    },
+  );
+  app.post(
+    `${reservations}/access/:id/decision`,
+    {
+      schema: {
+        params: address,
+        body: decideReservationAccessSchema,
+        response: { 200: reservationAccessSchema, default: apiErrorSchema },
+      },
+    },
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      return access.decide(auth(req), req.params.workspaceId, req.params.id, req.body);
+    },
   );
 }

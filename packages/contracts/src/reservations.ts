@@ -89,3 +89,31 @@ export type ReservationConflictQuery = z.infer<typeof reservationConflictsQueryS
 export type ReserveResources = z.infer<typeof reserveResourcesSchema>;
 export type ReservationListQuery = Partial<z.output<typeof resourceReservationQuerySchema>>;
 export type ReleaseReservation = z.infer<typeof releaseReservationSchema>;
+
+const accessStatus = z.enum(["pending", "approved", "declined"]);
+export const requestReservationAccessSchema = z.strictObject({
+  reason: z.string().trim().min(1).max(500),
+});
+export const decideReservationAccessSchema = z.strictObject({
+  decision: z.enum(["approved", "declined"]),
+  note: z.string().trim().min(1).max(500).optional(),
+});
+export const reservationAccessSchema = z.object({
+  id: resourceIdSchema,
+  workspaceId: resourceIdSchema,
+  reservationId: resourceIdSchema,
+  holderId: resourceIdSchema,
+  requesterId: resourceIdSchema,
+  reason: z.string(),
+  state: accessStatus,
+  requestedAt: utcTimestampSchema,
+  decidedAt: utcTimestampSchema.nullable(),
+  note: z.string().nullable(),
+});
+export const reservationAccessQuerySchema = pageQuerySchema.extend({
+  state: accessStatus.optional(),
+});
+export const reservationAccessPageSchema = pageSchema(reservationAccessSchema);
+export type RequestReservationAccess = z.infer<typeof requestReservationAccessSchema>;
+export type DecideReservationAccess = z.infer<typeof decideReservationAccessSchema>;
+export type ReservationAccessQuery = Partial<z.output<typeof reservationAccessQuerySchema>>;

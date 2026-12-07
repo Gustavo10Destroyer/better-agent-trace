@@ -919,3 +919,34 @@ export const resourceReservations = sqliteTable(
     check("reservation_end", sql`(${t.endedAt} IS NULL) = (${t.endReason} IS NULL)`),
   ],
 );
+
+export const reservationAccessRequests = sqliteTable(
+  "reservation_access_requests",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    reservationId: text()
+      .notNull()
+      .references(() => resourceReservations.id),
+    holderId: text()
+      .notNull()
+      .references(() => actors.id),
+    requesterId: text()
+      .notNull()
+      .references(() => actors.id),
+    reason: text().notNull(),
+    state: text({ enum: ["pending", "approved", "declined"] }).notNull(),
+    requestedAt: text().notNull(),
+    decidedAt: text(),
+    note: text(),
+  },
+  (t) => [
+    index("reservation_access_holder").on(t.workspaceId, t.holderId, t.id),
+    index("reservation_access_requester").on(t.workspaceId, t.requesterId, t.id),
+    uniqueIndex("reservation_pending_request")
+      .on(t.reservationId, t.requesterId)
+      .where(sql`${t.state} = 'pending'`),
+  ],
+);

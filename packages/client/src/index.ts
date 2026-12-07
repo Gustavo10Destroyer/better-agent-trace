@@ -35,6 +35,8 @@ import {
   coordinationRepositoryPageSchema,
   coordinationRepositorySchema,
   reservationConflictsSchema,
+  reservationAccessPageSchema,
+  reservationAccessSchema,
   resourceReservationPageSchema,
   resourceReservationSchema,
   messageAttachmentPageSchema,
@@ -88,7 +90,10 @@ import type {
   AcknowledgeMessage,
   ConversationQuery,
   CoordinationRepositoryInput,
+  DecideReservationAccess,
   ReleaseReservation,
+  RequestReservationAccess,
+  ReservationAccessQuery,
   ReservationConflictQuery,
   ReservationListQuery,
   ReserveResources,
@@ -791,6 +796,29 @@ export class AgentTraceClient {
         method: "POST",
         body,
       },
+    );
+  }
+
+  reservationAccessRequests(workspaceId: string, query: ReservationAccessQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/reservations/access`, reservationAccessPageSchema, {
+      query,
+      signal,
+    });
+  }
+
+  requestReservationAccess(workspaceId: string, id: string, body: RequestReservationAccess) {
+    return this.request(
+      `${workspacePath(workspaceId)}/reservations/${encodeURIComponent(id)}/access`,
+      reservationAccessSchema,
+      { method: "POST", body },
+    );
+  }
+
+  decideReservationAccess(workspaceId: string, id: string, body: DecideReservationAccess) {
+    return this.request(
+      `${workspacePath(workspaceId)}/reservations/access/${encodeURIComponent(id)}/decision`,
+      reservationAccessSchema,
+      { method: "POST", body },
     );
   }
 

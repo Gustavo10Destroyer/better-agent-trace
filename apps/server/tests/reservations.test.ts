@@ -85,6 +85,15 @@ it("compares paths across execution hosts and rolls back a whole bundle on a con
     status: 409,
     response: { error: { code: "RESOURCE_CONFLICT" } },
   });
+  await expect(
+    second.sdk.resources.reserve(workspace.id, { ...batch, sessionId: secondSession.id }),
+  ).rejects.toMatchObject({
+    status: 409,
+  });
+  expect((await first.sdk.coordination.sync(workspace.id, { privateAfter: 0 })).private.items).toMatchObject([
+    { type: "reservation.conflict", entityId: reserved.id, actorId: second.id, payload: {} },
+  ]);
+  expect((await viewer.sdk.coordination.sync(workspace.id, { privateAfter: 0 })).private.items).toEqual([]);
   expect((await host.resources.list(workspace.id, { state: "history" })).items).toEqual([reserved]);
   const advisory = await second.sdk.resources.reserve(workspace.id, {
     ...batch,
@@ -144,4 +153,43 @@ it("grants one concurrent exclusive reservation and recovers the resources past 
       .map(({ entityId }) => entityId)
       .sort(),
   ).toEqual([reserved.id, recovered.id].sort());
+});
+
+it("persists scoped access requests and lets only the holder record the decision", async () => {
+  vi.setSystemTime(new Date("2026-12-07T13:00:00Z"));
+  const workspace = await host.workspaces.create({ name: "Resource handoff" });
+  const holder = await participant(workspace.id, "Holder");
+  const requester = await participant(workspace.id, "Requester");
+  const holderSession = await holder.sdk.sessions.start(workspace.id);
+  const requesterSession = await requester.sdk.sessions.start(workspace.id);
+  const input = { mode: "exclusive" as const, resources: [{ kind: "service" as const, key: "demo" }] };
+  const lease = await holder.sdk.resources.reserve(workspace.id, { ...input, sessionId: holderSession.id });
+  const reason = { reason: "Need the service for the next test." };
+  const request = await requester.sdk.resources.requestAccess(workspace.id, lease.id, reason);
+  expect(await requester.sdk.resources.requestAccess(workspace.id, lease.id, reason)).toEqual(request);
+  expect((await holder.sdk.resources.accessRequests(workspace.id, { state: "pending" })).items).toEqual([request]);
+  expect((await host.resources.accessRequests(workspace.id)).items).toEqual([]);
+  expect((await holder.sdk.coordination.sync(workspace.id, { privateAfter: 0 })).private.items).toMatchObject([
+    { type: "reservation.access_requested", entityId: request.id, payload: {} },
+  ]);
+  await expect(
+    requester.sdk.resources.decideAccess(workspace.id, request.id, { decision: "approved" }),
+  ).rejects.toMatchObject({
+    status: 403,
+  });
+  const approval = { decision: "approved" as const, note: "Preparing to release the service." };
+  const decision = await holder.sdk.resources.decideAccess(workspace.id, request.id, approval);
+  expect(decision).toMatchObject({ state: "approved", note: approval.note });
+  expect(await holder.sdk.resources.decideAccess(workspace.id, request.id, approval)).toEqual(decision);
+  expect((await requester.sdk.resources.accessRequests(workspace.id)).items).toEqual([decision]);
+  expect((await requester.sdk.coordination.sync(workspace.id, { privateAfter: 0 })).private.items).toMatchObject([
+    { type: "reservation.access_decided", entityId: request.id, payload: {} },
+  ]);
+  await expect(
+    requester.sdk.resources.reserve(workspace.id, { ...input, sessionId: requesterSession.id }),
+  ).rejects.toMatchObject({ status: 409 });
+  await holder.sdk.resources.release(workspace.id, lease.id);
+  await expect(
+    requester.sdk.resources.reserve(workspace.id, { ...input, sessionId: requesterSession.id }),
+  ).resolves.toMatchObject({ actorId: requester.id });
 });

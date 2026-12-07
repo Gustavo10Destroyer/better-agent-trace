@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C4 · Avisos de conflito e solicitações de acesso
+
+A migração 0018 guarda solicitações direcionadas ao titular da reserva. Solicitante e titular consultam a solicitação, e o titular registra a decisão. Os avisos duráveis chegam mesmo após reconexão. Uma tentativa rejeitada por conflito avisa o titular com deduplicação. A aprovação documenta a negociação, e a aquisição continua sujeita às leases vigentes. [ADR 0026](docs/adr/0026-cooperative-resource-leases.md)
+
+Os testes verificam a privacidade das solicitações, a autorização do titular, a deduplicação e a passagem de trabalho após a liberação. Passaram 121 testes Vitest, tipos, lint e formatação. A manutenção de leases pelo SDK e o contexto Git continuam pendentes.
+
 ## C4 · Identidade de repositórios e reservas atômicas
 
 A migração 0017 registra repositórios por workspace e associa chaves de recursos a leases de reserva. API e SDK permitem consultar sobreposição, reservar um lote nos modos compartilhado, exclusivo e informativo, renovar, liberar e consultar histórico. O Host pode liberar administrativamente com um motivo explícito. [ADR 0026](docs/adr/0026-cooperative-resource-leases.md)

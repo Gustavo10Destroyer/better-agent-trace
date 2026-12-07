@@ -27,6 +27,7 @@ import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
 import { messagingPolicy, reservationLeaseMs, taskPolicy } from "./infra/local-config.js";
 import { registerReservationRoutes } from "./http/reservation-routes.js";
 import { Reservations } from "./modules/reservations.js";
+import { ReservationAccess } from "./modules/reservation-access.js";
 import { openDatabase } from "./infra/database.js";
 import { AttachmentFiles, maxUploadBytes } from "./modules/attachment-files.js";
 import { Attachments } from "./modules/attachments.js";
@@ -218,7 +219,7 @@ export async function createApp({
     app.addHook("preClose", async () => clearInterval(leaseTimer));
 
     registerAttachmentRoutes(app, new Attachments(store.db, attachmentFiles), access);
-    registerReservationRoutes(app, reservations, access);
+    registerReservationRoutes(app, reservations, new ReservationAccess(store.db), access);
 
     if (webRoot) await app.register(fastifyStatic, { root: webRoot, wildcard: false });
 
