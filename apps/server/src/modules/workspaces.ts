@@ -6,15 +6,17 @@ import type {
   CreateWorkspace,
   DirectoryBinding,
   EditWorkspace,
+  ExecutionHost,
   PageQuery,
   Workspace,
   WorkspacePageQuery,
 } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
-import { bindings, sessions, workspaces } from "../infra/schema.js";
-import { directoryAncestors, normalizeDirectory } from "./directory.js";
+import { bindings, executionHosts, sessions, workspaces } from "../infra/schema.js";
+import { directoryAncestors, normalizeDirectory, normalizeRemoteDirectory } from "./directory.js";
 import { checkRevision, DomainError } from "./errors.js";
 import { appendEvent } from "./events.js";
+import { executionHostScope, localExecutionHost, requireExecutionHost } from "./execution-hosts.js";
 import { createOnce } from "./idempotency.js";
 import { cursorPage } from "./pages.js";
 import { workspaceRole, workspaceScope } from "./workspace-access.js";
@@ -37,11 +39,21 @@ export function getWorkspace(db: AgentTraceDb | DbTransaction, id: string, activ
   return workspace;
 }
 
-function getBinding(db: AgentTraceDb | DbTransaction, workspaceId: string, id: string): DirectoryBinding {
+function bindingHostScope(actor: Actor) {
+  if (actor.isHost) return;
+  return sql`EXISTS (SELECT 1 FROM ${executionHosts} WHERE ${executionHosts.id} = ${bindings.hostId}
+    AND ${executionHostScope(actor)})`;
+}
+
+function normalizeForHost(path: string, host: ExecutionHost) {
+  return host.local ? normalizeDirectory(path) : normalizeRemoteDirectory(path, host.platform);
+}
+
+function getBinding(db: AgentTraceDb | DbTransaction, workspaceId: string, id: string, actor: Actor) {
   const binding = db
     .select()
     .from(bindings)
-    .where(and(eq(bindings.workspaceId, workspaceId), eq(bindings.id, id)))
+    .where(and(eq(bindings.workspaceId, workspaceId), eq(bindings.id, id), bindingHostScope(actor)))
     .get();
   if (!binding) throw new DomainError(404, "BINDING_NOT_FOUND", "Directory binding not found.");
   return binding;
@@ -196,16 +208,18 @@ export class Workspaces {
     );
   }
 
-  resolve(input: string, actor?: Actor) {
-    const path = normalizeDirectory(input);
+  resolve(input: string, actor: Actor, hostId?: string) {
     return this.db.transaction((tx) => {
-      for (const ancestor of directoryAncestors(path)) {
+      const host = hostId ? requireExecutionHost(tx, actor, hostId) : localExecutionHost(tx);
+      const path = normalizeForHost(input, host);
+      for (const ancestor of directoryAncestors(path, host.platform)) {
         const match = tx
           .select({ workspace: workspaceSummaryColumns, binding: bindings })
           .from(bindings)
           .innerJoin(workspaces, eq(workspaces.id, bindings.workspaceId))
           .where(
             and(
+              eq(bindings.hostId, host.id),
               eq(bindings.path, ancestor),
               isNull(bindings.archivedAt),
               isNull(workspaces.archivedAt),
@@ -219,33 +233,40 @@ export class Workspaces {
     });
   }
 
-  listBindings(workspaceId: string, { cursor, limit = 50 }: PageQuery) {
+  listBindings(workspaceId: string, { cursor, limit = 50 }: PageQuery, actor: Actor) {
     getWorkspace(this.db, workspaceId);
     const rows = this.db
       .select()
       .from(bindings)
-      .where(and(eq(bindings.workspaceId, workspaceId), cursor ? gt(bindings.id, cursor) : undefined))
+      .where(
+        and(
+          eq(bindings.workspaceId, workspaceId),
+          cursor ? gt(bindings.id, cursor) : undefined,
+          bindingHostScope(actor),
+        ),
+      )
       .orderBy(asc(bindings.id))
       .limit(limit + 1)
       .all();
     return cursorPage(rows, limit);
   }
 
-  getBinding(workspaceId: string, id: string) {
-    return getBinding(this.db, workspaceId, id);
+  getBinding(workspaceId: string, id: string, actor: Actor) {
+    return getBinding(this.db, workspaceId, id, actor);
   }
 
-  addBinding(actorId: string, workspaceId: string, input: string, key?: string) {
-    const path = normalizeDirectory(input);
+  addBinding(actor: Actor, workspaceId: string, input: string, key?: string, hostId?: string): DirectoryBinding {
     return this.db.transaction(
-      (tx) =>
-        createOnce(
+      (tx) => {
+        const host = hostId ? requireExecutionHost(tx, actor, hostId) : localExecutionHost(tx);
+        const path = normalizeForHost(input, host);
+        return createOnce(
           tx,
-          { actorId, scope: `bindings:${workspaceId}`, key, input: { path: input } },
-          (value) => directoryBindingSchema.parse(value),
+          { actorId: actor.id, scope: `bindings:${workspaceId}`, key, input: { path: input, hostId } },
+          (value) => ({ hostId: host.id, ...directoryBindingSchema.parse(value) }),
           () => {
             getWorkspace(tx, workspaceId, true);
-            ensurePathIsAvailable(tx, path);
+            ensurePathIsAvailable(tx, host.id, path);
             const id = randomUUID();
             const now = new Date().toISOString();
             const binding = tx
@@ -253,6 +274,7 @@ export class Workspaces {
               .values({
                 id,
                 workspaceId,
+                hostId: host.id,
                 path,
                 createdAt: now,
                 updatedAt: now,
@@ -261,7 +283,7 @@ export class Workspaces {
               .get();
             appendEvent(tx, {
               type: "binding.created",
-              actorId,
+              actorId: actor.id,
               workspaceId,
               entityId: id,
               occurredAt: now,
@@ -269,13 +291,14 @@ export class Workspaces {
             });
             return binding;
           },
-        ),
+        );
+      },
       { behavior: "immediate" },
     );
   }
 
   setBindingArchived(
-    actorId: string,
+    actor: Actor,
     workspaceId: string,
     id: string,
     revision: number,
@@ -284,10 +307,10 @@ export class Workspaces {
     return this.db.transaction(
       (tx) => {
         getWorkspace(tx, workspaceId, true);
-        const current = getBinding(tx, workspaceId, id);
+        const current = getBinding(tx, workspaceId, id, actor);
         checkRevision(current, revision);
         if (Boolean(current.archivedAt) === archive) return current;
-        if (!archive) ensurePathIsAvailable(tx, current.path);
+        if (!archive) ensurePathIsAvailable(tx, current.hostId, current.path);
 
         const now = new Date().toISOString();
         const binding = tx
@@ -302,7 +325,7 @@ export class Workspaces {
           .get();
         appendEvent(tx, {
           type: archive ? "binding.archived" : "binding.restored",
-          actorId,
+          actorId: actor.id,
           workspaceId,
           entityId: id,
           occurredAt: now,
@@ -315,12 +338,12 @@ export class Workspaces {
   }
 }
 
-function ensurePathIsAvailable(tx: DbTransaction, path: string) {
+function ensurePathIsAvailable(tx: DbTransaction, hostId: string, path: string) {
   if (
     tx
       .select({ id: bindings.id })
       .from(bindings)
-      .where(and(eq(bindings.path, path), isNull(bindings.archivedAt)))
+      .where(and(eq(bindings.hostId, hostId), eq(bindings.path, path), isNull(bindings.archivedAt)))
       .get()
   ) {
     throw new DomainError(409, "DIRECTORY_ALREADY_BOUND", "This directory already has an active workspace binding.");

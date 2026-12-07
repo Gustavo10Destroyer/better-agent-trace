@@ -12,7 +12,10 @@ export const pluginOptionsSchema = agentOptionsSchema.extend({
 export type PluginOptions = z.infer<typeof pluginOptionsSchema>;
 
 export function parsePluginOptions(options: Readonly<Record<string, unknown>>): PluginOptions {
-  const parsed = pluginOptionsSchema.safeParse(options);
+  const parsed = pluginOptionsSchema.safeParse({
+    ...options,
+    executionHostId: options.executionHostId ?? (process.env.AGENT_TRACE_EXECUTION_HOST_ID || undefined),
+  });
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `${issue.path.join(".") || "options"}: ${issue.message}`)

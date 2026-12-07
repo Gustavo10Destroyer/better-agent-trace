@@ -53,7 +53,7 @@ export const contextTool = defineTool({
     const sdk = await runtime.sdk();
 
     if (input.action === "resolve") {
-      return sdk.workspaces.resolve(input.path ?? runtime.locationPath);
+      return runtime.resolveDirectory(input.path, context.signal);
     }
 
     if (input.action === "session_list") {
@@ -126,6 +126,7 @@ export const contextTool = defineTool({
         name: runtime.integrationName,
         sessionKey: context.sessionKey,
         directory: runtime.locationPath,
+        hostId: runtime.options.executionHostId,
       },
       actor: capabilities.actor,
       permissions: capabilities.permissions,

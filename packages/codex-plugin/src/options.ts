@@ -60,6 +60,7 @@ export function parseCodexOptions(env: NodeJS.ProcessEnv = process.env): CodexOp
     token: env.AGENT_TRACE_TOKEN,
     workspaceId: env.AGENT_TRACE_WORKSPACE_ID || undefined,
     workspacePath: env.AGENT_TRACE_WORKSPACE_PATH || undefined,
+    executionHostId: env.AGENT_TRACE_EXECUTION_HOST_ID || undefined,
     autoSession: booleanValue(env.AGENT_TRACE_AUTO_SESSION),
     sessionKey: env.AGENT_TRACE_SESSION_KEY || undefined,
     sessionStoragePath: env.AGENT_TRACE_SESSION_STORAGE || undefined,

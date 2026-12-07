@@ -15,6 +15,7 @@ import { registerBulkRoutes } from "./http/bulk-routes.js";
 import { registerCardDetailRoutes } from "./http/card-detail-routes.js";
 import { registerCardResourceRoutes } from "./http/card-resource-routes.js";
 import { registerKnowledgeRoutes } from "./http/knowledge-routes.js";
+import { registerExecutionHostRoutes } from "./http/execution-host-routes.js";
 import { registerKanbanRoutes } from "./http/kanban-routes.js";
 import { protectLocalAccess } from "./http/local-access.js";
 import { registerParticipantRoutes } from "./http/participant-routes.js";
@@ -35,6 +36,7 @@ import { Knowledge } from "./modules/knowledge.js";
 import { KnowledgeReferences } from "./modules/knowledge-references.js";
 import { Kanban } from "./modules/kanban.js";
 import { Search } from "./modules/search.js";
+import { ExecutionHosts } from "./modules/execution-hosts.js";
 import { Sessions } from "./modules/sessions.js";
 import { Participants } from "./modules/participants.js";
 import { Templates } from "./modules/templates.js";
@@ -133,6 +135,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
 
     registerActorRoutes(app, actors, access);
     registerParticipantRoutes(app, new Participants(store.db), access);
+    registerExecutionHostRoutes(app, new ExecutionHosts(store.db), access);
     registerWorkspaceRoutes(app, new Workspaces(store.db), new Sessions(store.db), access);
 
     const kanban = new Kanban(store.db);

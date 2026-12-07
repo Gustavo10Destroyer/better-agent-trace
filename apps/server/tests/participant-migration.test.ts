@@ -8,6 +8,8 @@ import { expect, it } from "vitest";
 import { createBackup, verifyBackup } from "../src/infra/backup.js";
 import { migrationsFolder, openDatabase } from "../src/infra/database.js";
 import { Actors } from "../src/modules/actors.js";
+import { localExecutionHost } from "../src/modules/execution-hosts.js";
+import { Sessions } from "../src/modules/sessions.js";
 import { Workspaces } from "../src/modules/workspaces.js";
 
 it("repairs the preliminary participant migration and preserves the original Host and workspace", async () => {
@@ -16,6 +18,8 @@ it("repairs the preliminary participant migration and preserves the original Hos
   const filename = join(dataDir, "agent-trace.sqlite");
   const hostId = randomUUID();
   const workspaceId = randomUUID();
+  const bindingId = randomUUID();
+  const sessionId = randomUUID();
   const token = `at_host_${randomBytes(32).toString("base64url")}`;
   const at = new Date().toISOString();
   const migrations = readMigrationFiles({ migrationsFolder });
@@ -39,6 +43,15 @@ it("repairs the preliminary participant migration and preserves the original Hos
         at,
         at,
       );
+      db.prepare(
+        "INSERT INTO directory_bindings (id, workspaceId, path, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)",
+      ).run(bindingId, workspaceId, dataDir, at, at);
+      db.prepare("INSERT INTO sessions (id, workspaceId, actorId, startedAt) VALUES (?, ?, ?, ?)").run(
+        sessionId,
+        workspaceId,
+        hostId,
+        at,
+      );
       const pending = readFileSync(join(migrationsFolder, "0007_participants.sql"), "utf8")
         .replace(/^UPDATE .*isHost.*\n/m, "")
         .trimEnd();
@@ -58,8 +71,14 @@ it("repairs the preliminary participant migration and preserves the original Hos
     for (let attempt = 0; attempt < 2; attempt++) {
       const store = openDatabase(dataDir);
       try {
-        expect(new Actors(store.db, store.hostToken).authenticate(token)).toMatchObject({ id: hostId, isHost: true });
-        expect(new Workspaces(store.db).get(workspaceId).name).toBe("Existing workspace");
+        const host = new Actors(store.db, store.hostToken).authenticate(token);
+        expect(host).toMatchObject({ id: hostId, isHost: true });
+        const workspaces = new Workspaces(store.db);
+        expect(workspaces.get(workspaceId).name).toBe("Existing workspace");
+        expect(workspaces.resolve(dataDir, host)).toMatchObject({
+          binding: { id: bindingId, workspaceId, hostId: localExecutionHost(store.db).id, createdAt: at },
+        });
+        expect(new Sessions(store.db).get(workspaceId, sessionId)).toMatchObject({ hostId: null, state: "active" });
       } finally {
         store.close();
       }

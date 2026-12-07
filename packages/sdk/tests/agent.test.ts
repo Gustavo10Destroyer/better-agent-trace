@@ -883,3 +883,29 @@ it("turns stale revisions and missing resources into actionable tool errors", as
     }),
   ).rejects.toThrow(/resource id.*workspace scope.*archived/i);
 });
+
+it("resolves an execution host binding and restores a session on the configured host", async () => {
+  const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
+  const { actor, token } = await host.actors.register({ name: "Remote builder" });
+  const workspace = await host.workspaces.create({ name: "Shared project" });
+  const machine = await host.executionHosts.create({
+    name: "Agent workstation",
+    platform: process.platform === "win32" ? "win32" : "posix",
+  });
+  await host.executionHosts.setGrant(machine.id, actor.id, true);
+  await host.bindings.create(workspace.id, directory, { hostId: machine.id });
+  const storage = memoryStorage();
+  const options = { baseUrl, token, executionHostId: machine.id, autoSession: true };
+  const runtime = new AgentTraceRuntime(options, storage, directory);
+  const sessionKey = "host-binding";
+
+  expect(await runtime.resolveDirectory()).toMatchObject({
+    workspace: { id: workspace.id },
+    binding: { hostId: machine.id },
+  });
+  const session = await toolCall<Session>(runtime, sessionKey, "context", { action: "session_start" });
+  expect(session).toMatchObject({ workspaceId: workspace.id, hostId: machine.id, actorId: actor.id });
+  const restarted = new AgentTraceRuntime(options, storage, directory);
+  const recovered = await toolCall<Session>(restarted, sessionKey, "context", { action: "session_start" });
+  expect(recovered.id).toBe(session.id);
+});

@@ -11,6 +11,7 @@ import {
   sessionPageQuerySchema,
   sessionPageSchema,
   sessionSchema,
+  startSessionSchema,
   versionInputSchema,
   workspacePageQuerySchema,
   workspacePageSchema,
@@ -70,7 +71,7 @@ export function registerWorkspaceRoutes(
       schema: { body: directoryInputSchema, response: { 200: resolvedWorkspaceSchema, default: apiErrorSchema } },
     },
     async (req) => {
-      return workspaces.resolve(req.body.path, auth(req));
+      return workspaces.resolve(req.body.path, auth(req), req.body.hostId);
     },
   );
 
@@ -121,8 +122,7 @@ export function registerWorkspaceRoutes(
       },
     },
     async (req) => {
-      auth(req);
-      return workspaces.listBindings(req.params.workspaceId, req.query);
+      return workspaces.listBindings(req.params.workspaceId, req.query, auth(req));
     },
   );
 
@@ -138,10 +138,11 @@ export function registerWorkspaceRoutes(
     },
     async (req, reply) => {
       const binding = workspaces.addBinding(
-        auth(req).id,
+        auth(req),
         req.params.workspaceId,
         req.body.path,
         req.headers["idempotency-key"],
+        req.body.hostId,
       );
       return reply.code(201).send(binding);
     },
@@ -153,8 +154,7 @@ export function registerWorkspaceRoutes(
       schema: { params: bindingParams, response: { 200: directoryBindingSchema, default: apiErrorSchema } },
     },
     async (req) => {
-      auth(req);
-      return workspaces.getBinding(req.params.workspaceId, req.params.bindingId);
+      return workspaces.getBinding(req.params.workspaceId, req.params.bindingId, auth(req));
     },
   );
 
@@ -170,7 +170,7 @@ export function registerWorkspaceRoutes(
       },
       async (req) =>
         workspaces.setBindingArchived(
-          auth(req).id,
+          auth(req),
           req.params.workspaceId,
           req.params.bindingId,
           req.body.revision,
@@ -200,12 +200,17 @@ export function registerWorkspaceRoutes(
       schema: {
         params: workspaceParams,
         headers: newResourceHeaders,
-        body: z.strictObject({}),
+        body: startSessionSchema,
         response: { 201: sessionSchema, default: apiErrorSchema },
       },
     },
     async (req, reply) => {
-      const session = sessions.start(auth(req), req.params.workspaceId, req.headers["idempotency-key"]);
+      const session = sessions.start(
+        auth(req),
+        req.params.workspaceId,
+        req.headers["idempotency-key"],
+        req.body.hostId,
+      );
       return reply.code(201).send(session);
     },
   );

@@ -30,6 +30,23 @@ O servidor cria `data/agent-trace.sqlite` e `data/host-token` por padrão e apli
 
 No painel, crie um workspace, vincule um caminho absoluto e use **Localizar por diretório** para encontrar o vínculo exato ou o ancestral mais próximo. Arquivar um workspace encerra as sessões ativas e preserva seu histórico. Para transferir um caminho, arquive o vínculo existente e crie outro no workspace de destino.
 
+## Vínculos por máquina
+
+Os vínculos existentes pertencem ao host de execução local. Cadastre uma máquina remota pelo SDK com uma credencial do Host e conceda acesso às identidades que a utilizam. Cada participante também precisa da associação ao workspace.
+
+```ts
+const machine = await host.executionHosts.create({ name: "Estação de design", platform: "win32" });
+await host.executionHosts.setGrant(machine.id, agentId, true);
+await host.bindings.create(workspaceId, "C:/projetos/atlas", { hostId: machine.id });
+
+const result = await agent.workspaces.resolve("C:/projetos/atlas/src", { hostId: machine.id });
+const session = await agent.sessions.start(result.workspace.id, { hostId: machine.id });
+```
+
+As mesmas operações estão em `GET/POST /api/v1/execution-hosts`, `POST /api/v1/execution-hosts/:hostId/grants/:actorId` com `{ "active": true }` e nas rotas existentes de vínculo, resolução e sessão, que aceitam `hostId` no corpo. Use `AGENT_TRACE_EXECUTION_HOST_ID` no Codex ou a opção `executionHostId` no OpenCode. O OpenCode também aceita a variável de ambiente.
+
+Essa fase prepara a resolução por máquina. A implantação remota por TLS/WSS está prevista na C1.2. [Decisão de escopo](docs/adr/0020-execution-host-directory-scope.md)
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

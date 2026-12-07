@@ -1,8 +1,14 @@
 # Agent Trace — progresso do Coordination Hub
 
-## 7 de dezembro de 2026 · C0 em revisão
+## C1.1 · Vínculos de workspace por máquina
 
-A auditoria, o plano C0–C7 e o protótipo estão prontos para revisão. A aprovação visual é a próxima decisão. A primeira fatia depois da aprovação é C1.1, com host de execução, migração de bindings legados e resolução autorizada por host/caminho.
+O usuário liberou o avanço após revisar o protótipo. A C1.1 introduziu IDs de host de execução, cadastro e concessões administradas pelo Host bootstrap, resolução exata ou por ancestral no host autorizado e associação opcional à sessão. A migração 0009 preserva os vínculos locais. Revogar uma concessão encerra apenas as sessões ativas daquele participante no host e registra o encerramento no histórico do workspace. [ADR 0020](docs/adr/0020-execution-host-directory-scope.md)
+
+A validação usa SQLite temporário, a API real e o SDK. Passaram a migração de vínculos e sessões anteriores, a resolução POSIX/Windows do mesmo workspace, o isolamento de caminhos e a retomada de sessão. O E2E da aplicação compilada teve 25 cenários aprovados e a captura visual opcional foi omitida nessa execução. A próxima fatia é C1.2, com presença e transporte.
+
+## 7 de dezembro de 2026 · C0
+
+A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pelo usuário.
 
 - **Base revisada:** arquitetura Fastify/SQLite/React, plano original, contratos Zod, tabela de eventos, WebSocket, autenticação e permissões, ciclo de cartões, anexos, checkpoints, SDK e plugins nativos. [Auditoria e contratos propostos](docs/coordination/audit.md)
 - **Arquitetura proposta:** manter o cartão como fonte de verdade, acrescentar estado operacional e lease por geração, usar resolução de vínculo por host e cursor privado além do cursor de workspace. [ADR 0019](docs/adr/0019-coordination-data-and-stream-boundaries.md)
@@ -13,15 +19,15 @@ A auditoria, o plano C0–C7 e o protótipo estão prontos para revisão. A apro
 - **Regressão corrigida:** o tooltip do controle Fechar visualização podia consumir Escape na prévia de vídeo do cartão. O mesmo Escape fecha a prévia enquanto o tooltip está aberto, com cobertura explícita no E2E de mídia.
 - **Ambiente:** a revisão do protótipo roda só em Vite, porta 15437. A regressão da aplicação usa banco temporário e servidor compilado isolado na porta 14310. A instância pessoal pode ficar parada para a aprovação visual.
 
-| Fase                       | Situação                    |
-| -------------------------- | --------------------------- |
-| C0 · Análise e protótipo   | Aguardando aprovação visual |
-| C1 · Infraestrutura        | Planejada                   |
-| C2 · Global Task Pool      | Planejada                   |
-| C3 · Comunicação           | Planejada                   |
-| C4 · Resource Reservations | Planejada                   |
-| C5 · Coordination Hub      | Planejada                   |
-| C6 · SDK e integrações     | Planejada                   |
-| C7 · Validação distribuída | Planejada                   |
+| Fase                       | Situação                     |
+| -------------------------- | ---------------------------- |
+| C0 · Análise e protótipo   | Concluída                    |
+| C1 · Infraestrutura        | C1.1 entregue, C1.2 a seguir |
+| C2 · Global Task Pool      | Planejada                    |
+| C3 · Comunicação           | Planejada                    |
+| C4 · Resource Reservations | Planejada                    |
+| C5 · Coordination Hub      | Planejada                    |
+| C6 · SDK e integrações     | Planejada                    |
+| C7 · Validação distribuída | Planejada                    |
 
-Consulte o [plano consolidado](COORDINATION_PLAN.md) para os critérios de aceitação por fatia. Após aprovação, registre a decisão visual e inicie C1.1 pelo contrato de resolução e os testes de migração.
+Consulte o [plano consolidado](COORDINATION_PLAN.md) para os critérios de aceitação por fatia. A revisão visual da aplicação integrada está prevista para a C5.

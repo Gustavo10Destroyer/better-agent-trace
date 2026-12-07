@@ -2,7 +2,7 @@
 
 ## Ponto de retomada
 
-**C0 em revisão visual.** O protótipo navegável e as capturas estão na [revisão visual](docs/ui/coordination-prototype.md). A [auditoria](docs/coordination/audit.md) relaciona o código existente aos contratos e às lacunas das integrações. O [ADR 0019](docs/adr/0019-coordination-data-and-stream-boundaries.md) registra as decisões propostas. Após aprovação visual explícita, começar pela primeira fatia da C1. Acompanhar entregas e testes no [PROGRESS.md](PROGRESS.md).
+**C1 em andamento.** O protótipo navegável e as capturas estão na [revisão visual](docs/ui/coordination-prototype.md). A [auditoria](docs/coordination/audit.md) relaciona o código existente aos contratos e às lacunas das integrações. O [ADR 0019](docs/adr/0019-coordination-data-and-stream-boundaries.md) registra as decisões propostas. O usuário liberou a continuidade após a revisão visual. A C1.1 implementa hosts e vínculos por máquina. A seguir, a C1.2 trata presença e transporte. Acompanhar entregas e testes no [PROGRESS.md](PROGRESS.md).
 
 Objetivo da expansão: conectar humanos e agentes de diferentes máquinas e provedores pelo mesmo workspace. A aplicação persiste e distribui trabalho, comunicação e sinais de coordenação. A execução e a inferência ocorrem nas plataformas de origem, sob autorização dos respectivos usuários. Cada participante pode operar diretamente com os demais.
 
@@ -13,7 +13,7 @@ Escopo técnico: monólito Fastify/SQLite/Drizzle, REST/WS, React e o runtime co
 - [x] Ler o plano original, o desenho de UI e as decisões vigentes. Mapear fontes de verdade, permissões, migrações, clientes e adaptadores.
 - [x] Comparar a implementação local dos adaptadores com a documentação das plataformas e os tipos do pacote fixado do OpenCode. Registrar o que já existe e as hipóteses a validar em execução real.
 - [x] Entregar o protótipo independente, com dados de demonstração. Inspecionar desktop e celular, claro e escuro, navegação por teclado e interação por ponteiro.
-- [ ] Receber a aprovação visual e registrar ajustes solicitados. O protótipo define hierarquia, densidade, comportamento responsivo e fluxos de inspeção para a C5.
+- [x] Receber a liberação para avançar e registrar a exigência de entrega de mensagens de ponta a ponta. O protótipo define hierarquia, densidade, comportamento responsivo e fluxos de inspeção para a C5.
 
 ## C1 — Identidade distribuída, eventos e leases
 

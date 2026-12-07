@@ -7,6 +7,7 @@ export * from "./workspaces.js";
 export * from "./sessions.js";
 export * from "./kanban.js";
 export * from "./events.js";
+export * from "./execution-hosts.js";
 export * from "./knowledge.js";
 export * from "./templates.js";
 export * from "./bulk.js";

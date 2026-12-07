@@ -31,16 +31,20 @@ describe("SQLite foundations", () => {
     const second = actors.register({ name: "Builder" });
     expect(second.actor.id).not.toBe(agent.actor.id);
 
-    const hostId = actors.authenticate(database.hostToken).id;
+    const host = actors.authenticate(database.hostToken);
+    const hostId = host.id;
     const workspace = workspaces.create(hostId, { name: "Local project" });
-    const binding = workspaces.addBinding(hostId, workspace.id, directory);
+    const binding = workspaces.addBinding(host, workspace.id, directory);
     const session = new Sessions(database.db).start(agent.actor, workspace.id);
 
     database.close();
     database = openDatabase(join(directory, "data"));
     expect(new Actors(database.db, database.hostToken).authenticate(database.hostToken).id).toBe(hostId);
     expect(new Actors(database.db, database.hostToken).authenticate(agent.token)).toEqual(agent.actor);
-    expect(new Workspaces(database.db).resolve(join(directory, "src"))).toMatchObject({ binding, match: "ancestor" });
+    expect(new Workspaces(database.db).resolve(join(directory, "src"), host)).toMatchObject({
+      binding,
+      match: "ancestor",
+    });
     expect(new Sessions(database.db).get(workspace.id, session.id)).toEqual(session);
     expect(
       database.db
@@ -63,24 +67,24 @@ describe("SQLite foundations", () => {
     const shortcut = join(directory, "shortcut");
     symlinkSync(nested, shortcut, process.platform === "win32" ? "junction" : "dir");
 
-    workspaces.addBinding(host.id, first.id, project);
-    const binding = workspaces.addBinding(host.id, second.id, nested);
-    expect(workspaces.resolve(shortcut)).toMatchObject({ workspace: { id: second.id }, match: "exact" });
-    expect(workspaces.resolve(join(shortcut, "new-folder"))).toMatchObject({ binding, match: "ancestor" });
+    workspaces.addBinding(host, first.id, project);
+    const binding = workspaces.addBinding(host, second.id, nested);
+    expect(workspaces.resolve(shortcut, host)).toMatchObject({ workspace: { id: second.id }, match: "exact" });
+    expect(workspaces.resolve(join(shortcut, "new-folder"), host)).toMatchObject({ binding, match: "ancestor" });
     if (process.platform !== "win32") {
-      expect(workspaces.resolve(`${shortcut}/../new-folder`)).toMatchObject({
+      expect(workspaces.resolve(`${shortcut}/../new-folder`, host)).toMatchObject({
         workspace: { id: first.id },
         match: "ancestor",
       });
     }
-    expect(() => workspaces.resolve(join(directory, "project2"))).toThrow(
+    expect(() => workspaces.resolve(join(directory, "project2"), host)).toThrow(
       expect.objectContaining({ code: "WORKSPACE_NOT_BOUND" }),
     );
-    expect(() => workspaces.resolve("relative")).toThrow(expect.objectContaining({ code: "INVALID_DIRECTORY" }));
+    expect(() => workspaces.resolve("relative", host)).toThrow(expect.objectContaining({ code: "INVALID_DIRECTORY" }));
     expect(workspaces.list({}).items).toHaveLength(2);
 
     workspaces.setArchived(host.id, second.id, second.revision, true);
-    expect(workspaces.resolve(shortcut)).toMatchObject({ workspace: { id: first.id }, match: "ancestor" });
+    expect(workspaces.resolve(shortcut, host)).toMatchObject({ workspace: { id: first.id }, match: "ancestor" });
   });
 
   it("checks scope, preserves audit order, and ends active sessions when a workspace is archived", () => {
@@ -97,12 +101,12 @@ describe("SQLite foundations", () => {
     );
     const second = workspaces.create(host.id, { name: "Beta" });
     const session = sessionService.start(agent, first.id);
-    const binding = workspaces.addBinding(host.id, first.id, directory);
+    const binding = workspaces.addBinding(host, first.id, directory);
 
     expect(() => sessionService.get(second.id, session.id)).toThrow(
       expect.objectContaining({ code: "SESSION_NOT_FOUND" }),
     );
-    expect(() => workspaces.setBindingArchived(host.id, second.id, binding.id, binding.revision, true)).toThrow(
+    expect(() => workspaces.setBindingArchived(host, second.id, binding.id, binding.revision, true)).toThrow(
       expect.objectContaining({ code: "BINDING_NOT_FOUND" }),
     );
     expect(() => sessionService.end(host, first.id, session.id, session.revision)).toThrow(

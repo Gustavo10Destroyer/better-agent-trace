@@ -6,6 +6,7 @@ import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import { actors, sessions } from "../infra/schema.js";
 import { checkRevision, DomainError } from "./errors.js";
 import { appendEvent } from "./events.js";
+import { requireExecutionHost } from "./execution-hosts.js";
 import { createOnce } from "./idempotency.js";
 import { cursorPage } from "./pages.js";
 import { getWorkspace } from "./workspaces.js";
@@ -67,12 +68,13 @@ export class Sessions {
     return session;
   }
 
-  start(actor: Actor, workspaceId: string, key?: string): Session {
+  start(actor: Actor, workspaceId: string, key?: string, hostId?: string): Session {
     return this.db.transaction(
-      (tx) =>
-        createOnce(
+      (tx) => {
+        if (hostId) requireExecutionHost(tx, actor, hostId);
+        return createOnce(
           tx,
-          { actorId: actor.id, scope: `sessions:${workspaceId}`, key, input: null },
+          { actorId: actor.id, scope: `sessions:${workspaceId}`, key, input: hostId ? { hostId } : null },
           (value) => sessionSchema.parse(value),
           () => {
             getWorkspace(tx, workspaceId, true);
@@ -84,6 +86,7 @@ export class Sessions {
                 id,
                 workspaceId,
                 actorId: actor.id,
+                hostId,
                 startedAt: now,
               })
               .returning()
@@ -99,7 +102,8 @@ export class Sessions {
             });
             return { ...session, actorName: actor.name, actorAvatar: actor.avatar };
           },
-        ),
+        );
+      },
       { behavior: "immediate" },
     );
   }

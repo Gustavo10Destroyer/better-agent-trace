@@ -126,7 +126,7 @@ export const workspaceTool = defineTool({
           signal,
         });
       case "resolve":
-        return sdk.workspaces.resolve(input.path ?? runtime.locationPath, { signal });
+        return runtime.resolveDirectory(input.path, signal);
       case "bindings":
         return sdk.bindings.list(
           await runtime.workspace(input.workspaceId, sessionKey),
@@ -139,7 +139,11 @@ export const workspaceTool = defineTool({
       case "binding_get":
         return sdk.bindings.get(await runtime.workspace(input.workspaceId, sessionKey), input.bindingId, { signal });
       case "bind":
-        return sdk.bindings.create(await runtime.workspace(input.workspaceId, sessionKey), input.path, { signal });
+        return sdk.bindings.create(
+          await runtime.workspace(input.workspaceId, sessionKey),
+          await runtime.canonicalDirectory(input.path),
+          { signal, hostId: runtime.options.executionHostId },
+        );
       case "binding_archive":
         return sdk.bindings.archive(
           await runtime.workspace(input.workspaceId, sessionKey),

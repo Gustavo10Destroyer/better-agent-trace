@@ -36,6 +36,10 @@ import {
   checklistSummarySchema,
   directoryBindingSchema,
   eventEnvelopeSchema,
+  executionHostGrantPageSchema,
+  executionHostGrantSchema,
+  executionHostPageSchema,
+  executionHostSchema,
   healthSchema,
   kanbanItemSchema,
   kanbanPageSchema,
@@ -74,6 +78,7 @@ import type {
   CheckpointPageQuery,
   CreateArtifact,
   CreateCheckpoint,
+  CreateExecutionHost,
   CreateParticipant,
   CreateTrace,
   CreateTemplate,
@@ -662,8 +667,38 @@ export class AgentTraceClient {
     return this.request(path, workspaceSchema, { method: "POST", body: { revision } });
   }
 
-  resolveWorkspace(path: string) {
-    return this.request("/workspaces/resolve", resolvedWorkspaceSchema, { method: "POST", body: { path } });
+  resolveWorkspace(path: string, hostId?: string, signal?: AbortSignal) {
+    return this.request("/workspaces/resolve", resolvedWorkspaceSchema, {
+      method: "POST",
+      body: { path, hostId },
+      signal,
+    });
+  }
+
+  executionHosts(query: PageQuery = {}, signal?: AbortSignal) {
+    return this.request("/execution-hosts", executionHostPageSchema, { query, signal });
+  }
+
+  createExecutionHost(input: CreateExecutionHost, key?: string) {
+    return this.request("/execution-hosts", executionHostSchema, { method: "POST", body: input, key });
+  }
+
+  executionHostGrants(hostId: string, query: PageQuery = {}, signal?: AbortSignal) {
+    return this.request(`/execution-hosts/${encodeURIComponent(hostId)}/grants`, executionHostGrantPageSchema, {
+      query,
+      signal,
+    });
+  }
+
+  setExecutionHostGrant(hostId: string, actorId: string, active: boolean) {
+    return this.request(
+      `/execution-hosts/${encodeURIComponent(hostId)}/grants/${encodeURIComponent(actorId)}`,
+      executionHostGrantSchema,
+      {
+        method: "POST",
+        body: { active },
+      },
+    );
   }
 
   bindings(workspaceId: string, query: PageQuery = {}, signal?: AbortSignal) {
@@ -674,10 +709,10 @@ export class AgentTraceClient {
     return this.request(bindingPath(workspaceId, bindingId), directoryBindingSchema, { signal });
   }
 
-  createBinding(workspaceId: string, path: string, key?: string) {
+  createBinding(workspaceId: string, path: string, key?: string, hostId?: string) {
     return this.request(`${workspacePath(workspaceId)}/bindings`, directoryBindingSchema, {
       method: "POST",
-      body: { path },
+      body: { path, hostId },
       key,
     });
   }
@@ -695,8 +730,12 @@ export class AgentTraceClient {
     return this.request(sessionPath(workspaceId, sessionId), sessionSchema, { signal });
   }
 
-  startSession(workspaceId: string, key?: string) {
-    return this.request(`${workspacePath(workspaceId)}/sessions`, sessionSchema, { method: "POST", body: {}, key });
+  startSession(workspaceId: string, key?: string, hostId?: string) {
+    return this.request(`${workspacePath(workspaceId)}/sessions`, sessionSchema, {
+      method: "POST",
+      body: { hostId },
+      key,
+    });
   }
 
   endSession(workspaceId: string, sessionId: string, revision: number) {

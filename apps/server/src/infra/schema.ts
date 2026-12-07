@@ -99,6 +99,37 @@ export const browserSessions = sqliteTable("browser_sessions", {
   expiresAt: text().notNull(),
 });
 
+export const executionHosts = sqliteTable(
+  "execution_hosts",
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    platform: text({ enum: ["native", "posix", "win32"] }).notNull(),
+    createdAt: text().notNull(),
+  },
+  (t) => [
+    check("execution_host_platform", sql`${t.platform} IN ('native', 'posix', 'win32')`),
+    uniqueIndex("local_execution_host")
+      .on(t.platform)
+      .where(sql`${t.platform} = 'native'`),
+  ],
+);
+
+export const executionHostGrants = sqliteTable(
+  "execution_host_grants",
+  {
+    hostId: text()
+      .notNull()
+      .references(() => executionHosts.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    grantedAt: text().notNull(),
+    revokedAt: text(),
+  },
+  (t) => [primaryKey({ columns: [t.hostId, t.actorId] }), index("execution_host_grants_actor").on(t.actorId, t.hostId)],
+);
+
 export const bindings = sqliteTable(
   "directory_bindings",
   {
@@ -106,6 +137,9 @@ export const bindings = sqliteTable(
     workspaceId: text()
       .notNull()
       .references(() => workspaces.id),
+    hostId: text()
+      .notNull()
+      .references(() => executionHosts.id),
     path: text().notNull(),
     createdAt: text().notNull(),
     updatedAt: text().notNull(),
@@ -113,8 +147,8 @@ export const bindings = sqliteTable(
     revision: integer().notNull().default(1),
   },
   (t) => [
-    uniqueIndex("active_binding_path")
-      .on(t.path)
+    uniqueIndex("active_binding_host_path")
+      .on(t.hostId, t.path)
       .where(sql`${t.archivedAt} IS NULL`),
     index("bindings_workspace_order").on(t.workspaceId, t.id),
   ],
@@ -130,6 +164,7 @@ export const sessions = sqliteTable(
     actorId: text()
       .notNull()
       .references(() => actors.id),
+    hostId: text().references(() => executionHosts.id),
     startedAt: text().notNull(),
     endedAt: text(),
     state: text({ enum: ["active", "ended"] })
@@ -146,6 +181,7 @@ export const sessions = sqliteTable(
     index("sessions_workspace_order").on(t.workspaceId, t.id),
     index("sessions_workspace_state_order").on(t.workspaceId, t.state, t.id),
     index("sessions_actor").on(t.actorId),
+    index("sessions_host_actor_state").on(t.hostId, t.actorId, t.state),
   ],
 );
 

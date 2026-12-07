@@ -1,3 +1,5 @@
+import { realpath } from "node:fs/promises";
+import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { AgentTrace } from "../sdk.js";
 import type { RequestOptions, WorkspaceScope } from "../sdk.js";
@@ -115,9 +117,8 @@ export class AgentTraceRuntime {
     const cached = this.#workspaces.get(path);
     if (cached && cached.expiresAt > Date.now()) return cached.id;
 
-    const sdk = await this.sdk();
     try {
-      const resolved = await sdk.workspaces.resolve(path);
+      const resolved = await this.resolveDirectory(path);
       this.#workspaces.set(path, { id: resolved.workspace.id, expiresAt: Date.now() + workspaceTtlMs });
       return resolved.workspace.id;
     } catch (error) {
@@ -132,6 +133,18 @@ export class AgentTraceRuntime {
       }
       throw describeError(error, this.options.baseUrl);
     }
+  }
+
+  async canonicalDirectory(path: string) {
+    return this.options.executionHostId && isAbsolute(path) ? realpath(path).catch(() => path) : path;
+  }
+
+  async resolveDirectory(path = this.options.workspacePath ?? this.locationPath, signal?: AbortSignal) {
+    const sdk = await this.sdk();
+    return sdk.workspaces.resolve(await this.canonicalDirectory(path), {
+      hostId: this.options.executionHostId,
+      signal,
+    });
   }
 
   async writeSession(sessionKey: string, workspaceId: string, explicitSessionId?: string): Promise<string | undefined> {
@@ -149,6 +162,12 @@ export class AgentTraceRuntime {
     const session = await sdk.sessions.get(workspaceId, sessionId);
     if (session.actorId !== (await sdk.ready()).actor.id) {
       throw toolFailure("Only the session owner may use it.", { status: 403, code: "SESSION_OWNER_REQUIRED" });
+    }
+    if ((session.hostId ?? undefined) !== this.options.executionHostId) {
+      throw toolFailure("The session belongs to a different execution host.", {
+        status: 409,
+        code: "SESSION_HOST_MISMATCH",
+      });
     }
     if (session.state === "ended") {
       throw toolFailure("The session has already ended.", { status: 409, code: "SESSION_ENDED" });
@@ -227,13 +246,19 @@ export class AgentTraceRuntime {
     if (stored && stored.actorId === capabilities.actor.id) {
       try {
         const existing = await sdk.sessions.get(workspaceId, stored.sessionId);
-        if (!existing.endedAt && existing.actorId === capabilities.actor.id) return existing;
+        if (
+          !existing.endedAt &&
+          existing.actorId === capabilities.actor.id &&
+          (existing.hostId ?? undefined) === this.options.executionHostId
+        ) {
+          return existing;
+        }
       } catch (error) {
         if (!isNotFound(error)) throw describeError(error, this.options.baseUrl);
       }
     }
 
-    const created = await sdk.sessions.start(workspaceId);
+    const created = await sdk.sessions.start(workspaceId, { hostId: this.options.executionHostId });
     await this.#saveBinding(sessionKey, created);
     return created;
   }

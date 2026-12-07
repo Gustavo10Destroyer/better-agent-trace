@@ -37,7 +37,7 @@
 
 ## Coordination Hub
 
-- Use [COORDINATION_PLAN.md](COORDINATION_PLAN.md) for phase scope and [PROGRESS.md](PROGRESS.md) for the latest checkpoint and verification. The C0 prototype needs explicit visual approval before C1 begins.
+- Use [COORDINATION_PLAN.md](COORDINATION_PLAN.md) for phase scope and [PROGRESS.md](PROGRESS.md) for the latest checkpoint and verification. The approved C0 prototype is the visual reference for C5.
 - Keep the card as the source of truth for work. Operational state, cooperation, and lease authority are independent of visual Kanban placement. Keep the durable work record when responsibility expires or transfers.
 - Bind a remote working path to an authorized execution host and internal workspace ID. Treat Git metadata and reservations as cooperative coordination signals.
 - Keep workspace-wide and audience-restricted event cursors separate. Enforce conversation access across messages, inbox, blobs, search, history, and replay. Record adapter receipt, context availability, and explicit agent acknowledgement separately.

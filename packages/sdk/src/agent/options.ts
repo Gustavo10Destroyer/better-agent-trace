@@ -16,6 +16,7 @@ export const agentOptionsSchema = z.object({
     .min(1)
     .optional()
     .describe("Directory resolved through Agent Trace bindings. Defaults to the host project directory."),
+  executionHostId: z.uuidv4().optional().describe("Authorized execution host to use for bindings and sessions."),
   autoSession: z
     .boolean()
     .default(true)

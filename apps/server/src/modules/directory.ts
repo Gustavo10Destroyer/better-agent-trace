@@ -1,8 +1,10 @@
 import { realpathSync, statSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve, parse } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, parse, posix, win32 } from "node:path";
+import type { ExecutionPlatform } from "@agent-trace/contracts";
 import { DomainError } from "./errors.js";
 
 const windows = process.platform === "win32";
+export const nativeExecutionPlatform: ExecutionPlatform = windows ? "win32" : "posix";
 
 export function normalizeDirectory(path: string) {
   const root = parse(path).root;
@@ -41,11 +43,27 @@ export function normalizeDirectory(path: string) {
   }
 }
 
-export function* directoryAncestors(path: string) {
+export function normalizeRemoteDirectory(path: string, platform: ExecutionPlatform) {
+  const syntax = platform === "win32" ? win32 : posix;
+  const root = syntax.parse(path).root;
+  const invalidWindows =
+    platform === "win32" &&
+    (!/^(?:[a-z]:[\\/]|[\\/]{2}[^\\/?.][^\\/]*[\\/][^\\/]+[\\/]?)$/i.test(root) ||
+      // eslint-disable-next-line no-control-regex -- Windows names cannot contain ASCII control characters.
+      /[<>:"|?*\x00-\x1f]/.test(path.slice(root.length)));
+  if (!syntax.isAbsolute(path) || path.includes("\0") || invalidWindows) {
+    throw new DomainError(400, "INVALID_DIRECTORY", "Use an absolute directory path on the execution host.");
+  }
+  const normalized = syntax.resolve(path);
+  return platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+
+export function* directoryAncestors(path: string, platform = nativeExecutionPlatform) {
+  const syntax = platform === "win32" ? win32 : posix;
   let current = path;
   for (;;) {
     yield current;
-    const parent = dirname(current);
+    const parent = syntax.dirname(current);
     if (parent === current) return;
     current = parent;
   }

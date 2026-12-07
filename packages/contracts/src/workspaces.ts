@@ -27,10 +27,11 @@ export const workspacePageSchema = pageSchema(workspaceSummarySchema);
 export const createWorkspaceSchema = z.strictObject({ name, description: description.default("") });
 export const editWorkspaceSchema = z.strictObject({ name, description, revision: revisionSchema });
 
-export const directoryInputSchema = z.strictObject({ path: directoryPathSchema });
+export const directoryInputSchema = z.strictObject({ path: directoryPathSchema, hostId: resourceIdSchema.optional() });
 export const directoryBindingSchema = z.object({
   id: resourceIdSchema,
   workspaceId: resourceIdSchema,
+  hostId: resourceIdSchema.optional(),
   path: directoryPathSchema,
   revision: revisionSchema,
   createdAt: utcTimestampSchema,

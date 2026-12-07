@@ -14,6 +14,7 @@ import type {
   CheckpointPageQuery,
   CreateArtifact,
   CreateCheckpoint,
+  CreateExecutionHost,
   CreateTemplate,
   CreateTrace,
   CreateWorkspace,
@@ -59,6 +60,8 @@ export interface RequestOptions {
   /** Session header for session-aware card operations. */
   sessionId?: string | undefined;
 }
+
+export type HostRequestOptions = RequestOptions & { hostId?: string | undefined };
 
 type MutableSession = { sessionId?: string | undefined };
 
@@ -149,9 +152,28 @@ export class WorkspacesApi {
     return this.client.setWorkspaceArchived(workspaceId, revision, false);
   }
 
-  resolve(path: string, options: RequestOptions = {}) {
-    void options;
-    return this.client.resolveWorkspace(path);
+  resolve(path: string, options: HostRequestOptions = {}) {
+    return this.client.resolveWorkspace(path, options.hostId, options.signal);
+  }
+}
+
+export class ExecutionHostsApi {
+  constructor(private readonly client: AgentTraceClient) {}
+
+  list(query: PageQuery = {}, options: RequestOptions = {}) {
+    return this.client.executionHosts(query, options.signal);
+  }
+
+  create(input: CreateExecutionHost, options: RequestOptions = {}) {
+    return this.client.createExecutionHost(input, options.key);
+  }
+
+  grants(hostId: string, query: PageQuery = {}, options: RequestOptions = {}) {
+    return this.client.executionHostGrants(hostId, query, options.signal);
+  }
+
+  setGrant(hostId: string, actorId: string, active: boolean) {
+    return this.client.setExecutionHostGrant(hostId, actorId, active);
   }
 }
 
@@ -170,8 +192,8 @@ export class BindingsApi {
     return this.client.binding(workspaceId, bindingId, options.signal);
   }
 
-  create(workspaceId: string, path: string, options: RequestOptions = {}) {
-    return this.client.createBinding(workspaceId, path, options.key);
+  create(workspaceId: string, path: string, options: HostRequestOptions = {}) {
+    return this.client.createBinding(workspaceId, path, options.key, options.hostId);
   }
 
   archive(workspaceId: string, bindingId: string, revision: number, options: RequestOptions = {}) {
@@ -200,8 +222,8 @@ export class SessionsApi {
     return this.client.session(workspaceId, sessionId, options.signal);
   }
 
-  start(workspaceId: string, options: RequestOptions = {}) {
-    return this.client.startSession(workspaceId, options.key);
+  start(workspaceId: string, options: HostRequestOptions = {}) {
+    return this.client.startSession(workspaceId, options.key, options.hostId);
   }
 
   end(workspaceId: string, sessionId: string, revision: number, options: RequestOptions = {}) {
@@ -1086,6 +1108,7 @@ export class AgentTrace {
   readonly client: AgentTraceClient;
   readonly actors: ActorsApi;
   readonly workspaces: WorkspacesApi;
+  readonly executionHosts: ExecutionHostsApi;
   readonly bindings: BindingsApi;
   readonly sessions: SessionsApi;
   readonly kanban: KanbanApi;
@@ -1108,6 +1131,7 @@ export class AgentTrace {
     this.client = new AgentTraceClient(options.baseUrl ?? "http://127.0.0.1:4310", options.token);
     this.actors = new ActorsApi(this.client);
     this.workspaces = new WorkspacesApi(this.client);
+    this.executionHosts = new ExecutionHostsApi(this.client);
     this.bindings = new BindingsApi(this.client);
     this.sessions = new SessionsApi(this.client);
     this.kanban = new KanbanApi(this.client);
