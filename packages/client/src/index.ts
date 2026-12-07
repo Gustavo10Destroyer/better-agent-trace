@@ -34,6 +34,9 @@ import {
   conversationSchema,
   coordinationRepositoryPageSchema,
   coordinationRepositorySchema,
+  gitContextConflictsSchema,
+  gitCoordinationContextPageSchema,
+  gitCoordinationContextSchema,
   reservationConflictsSchema,
   reservationAccessPageSchema,
   reservationAccessSchema,
@@ -91,6 +94,8 @@ import type {
   AcknowledgeMessage,
   ConversationQuery,
   CoordinationRepositoryInput,
+  GitContextQuery,
+  ReportGitContext,
   DecideReservationAccess,
   ReleaseReservation,
   RequestReservationAccess,
@@ -743,6 +748,28 @@ export class AgentTraceClient {
 
   task(workspaceId: string, cardId: string, signal?: AbortSignal) {
     return this.request(taskPath(workspaceId, cardId), taskDetailSchema, { signal });
+  }
+
+  gitContexts(workspaceId: string, query: GitContextQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/git-contexts`, gitCoordinationContextPageSchema, {
+      query,
+      signal,
+    });
+  }
+
+  reportGitContext(workspaceId: string, body: ReportGitContext) {
+    return this.request(`${workspacePath(workspaceId)}/git-contexts`, gitCoordinationContextSchema, {
+      method: "POST",
+      body,
+    });
+  }
+
+  gitContextConflicts(workspaceId: string, id: string, signal?: AbortSignal) {
+    return this.request(
+      `${workspacePath(workspaceId)}/git-contexts/${encodeURIComponent(id)}/conflicts`,
+      gitContextConflictsSchema,
+      { signal },
+    );
   }
 
   coordinationRepositories(workspaceId: string, query: PageQuery = {}, signal?: AbortSignal) {

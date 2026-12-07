@@ -139,6 +139,8 @@ Para renovar em segundo plano, crie `const keeper = sdk.resources.maintain({ onL
 
 Para negociar um conflito, envie `sdk.resources.requestAccess(workspaceId, reservationId, { reason })`. O titular consulta `sdk.resources.accessRequests` e decide com `sdk.resources.decideAccess`. Após a liberação, solicite sua própria reserva pelo fluxo normal de aquisição.
 
+Use `collectGitContext(cwd, { baseCommit, pullRequests })` do SDK para coletar metadados locais. Envie o resultado com `sdk.resources.reportGitContext`, informando a sessão, o repositório registrado e a revisão inicial zero. Atualize a partir da revisão retornada e consulte sobreposições com `sdk.resources.gitConflicts`. Os relatórios registram o nome da worktree e caminhos relativos ao repositório.
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

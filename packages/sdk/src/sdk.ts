@@ -4,6 +4,8 @@ import type {
   AcknowledgeMessage,
   ConversationQuery,
   CoordinationRepositoryInput,
+  GitContextQuery,
+  ReportGitContext,
   DecideReservationAccess,
   ReleaseReservation,
   RequestReservationAccess,
@@ -340,6 +342,18 @@ export class ResourcesApi {
 
   registerRepository(workspaceId: string, input: CoordinationRepositoryInput) {
     return this.client.registerCoordinationRepository(workspaceId, input);
+  }
+
+  gitContexts(workspaceId: string, query: GitContextQuery = {}, options: RequestOptions = {}) {
+    return this.client.gitContexts(workspaceId, query, options.signal);
+  }
+
+  reportGitContext(workspaceId: string, input: ReportGitContext) {
+    return this.client.reportGitContext(workspaceId, input);
+  }
+
+  gitConflicts(workspaceId: string, contextId: string, options: RequestOptions = {}) {
+    return this.client.gitContextConflicts(workspaceId, contextId, options.signal);
   }
 
   list(workspaceId: string, query: ReservationListQuery = {}, options: RequestOptions = {}) {

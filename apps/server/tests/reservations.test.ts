@@ -1,9 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AgentTrace } from "../../../packages/sdk/src/sdk.js";
+import { collectGitContext } from "../../../packages/sdk/src/git-context.js";
 import { createApp } from "../src/app.js";
 import { readHostToken } from "../src/infra/database.js";
 
@@ -202,4 +204,87 @@ it("persists scoped access requests and lets only the holder record the decision
   await expect(
     requester.sdk.resources.reserve(workspace.id, { ...input, sessionId: requesterSession.id }),
   ).resolves.toMatchObject({ actorId: requester.id });
+});
+
+it("reports local Git worktrees and compares their changes using the same repository scope as leases", async () => {
+  const checkout = join(dataDir, "checkout");
+  const alternate = join(dataDir, "project-worktree");
+  mkdirSync(checkout);
+  const git = (args: string[]) => execFileSync("git", args, { cwd: checkout, encoding: "utf8" }).trim();
+  git(["init", "--initial-branch=main"]);
+  mkdirSync(join(checkout, "src"));
+  writeFileSync(join(checkout, "src", "view.ts"), "export const value = 1;\n");
+  git(["add", "."]);
+  git([
+    "-c",
+    "user.name=Agent Trace tests",
+    "-c",
+    "user.email=tests@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-m",
+    "base",
+  ]);
+  const baseCommit = git(["rev-parse", "HEAD"]);
+  git(["remote", "add", "origin", "https://example.invalid/project.git"]);
+  git(["worktree", "add", "-b", "alternate", alternate]);
+  writeFileSync(join(checkout, "src", "view.ts"), "export const value = 2;\n");
+  writeFileSync(join(alternate, "src", "view.ts"), "export const value = 3;\n");
+  const pullRequests = ["https://example.invalid/project/pull/12"];
+  const [firstGit, secondGit] = await Promise.all([
+    collectGitContext(join(checkout, "src"), { baseCommit, pullRequests }),
+    collectGitContext(alternate, { baseCommit }),
+  ]);
+  expect(firstGit).toMatchObject({
+    branch: "main",
+    worktree: "checkout",
+    baseCommit,
+    pullRequests,
+    changedPaths: ["src/view.ts"],
+  });
+  expect(secondGit).toMatchObject({
+    branch: "alternate",
+    worktree: "project-worktree",
+    baseCommit,
+    changedPaths: ["src/view.ts"],
+  });
+  expect(JSON.stringify(firstGit)).not.toContain(dataDir);
+  expect(git(["status", "--porcelain"])).toBe("M src/view.ts");
+
+  const workspace = await host.workspaces.create({ name: "Git shared space" });
+  const outside = await host.workspaces.create({ name: "Outside project" });
+  const first = await participant(workspace.id, "First Git participant");
+  const second = await participant(workspace.id, "Second Git participant");
+  const outsider = await participant(outside.id, "Outside agent");
+  const firstSession = await first.sdk.sessions.start(workspace.id);
+  const secondSession = await second.sdk.sessions.start(workspace.id);
+  const repo = await host.resources.registerRepository(workspace.id, { key: "shared-repo", name: "Shared repo" });
+  const firstInput = { sessionId: firstSession.id, repositoryId: repo.id, revision: 0, git: firstGit };
+  const firstReport = await first.sdk.resources.reportGitContext(workspace.id, firstInput);
+  const secondReport = await second.sdk.resources.reportGitContext(workspace.id, {
+    sessionId: secondSession.id,
+    repositoryId: repo.id,
+    revision: 0,
+    git: secondGit,
+  });
+  await expect(first.sdk.resources.reportGitContext(workspace.id, firstInput)).rejects.toMatchObject({ status: 409 });
+  await expect(second.sdk.resources.reportGitContext(workspace.id, firstInput)).rejects.toMatchObject({ status: 403 });
+  expect((await host.resources.gitContexts(workspace.id, { repositoryId: repo.id })).items).toEqual(
+    expect.arrayContaining([firstReport, secondReport]),
+  );
+  const reservation = await second.sdk.resources.reserve(workspace.id, {
+    mode: "advisory",
+    sessionId: secondSession.id,
+    resources: [{ kind: "directory", key: "src", repositoryId: repo.id }],
+  });
+  expect((await first.sdk.resources.gitConflicts(workspace.id, firstReport.id)).items).toEqual([
+    { kind: "worktree", id: secondReport.id, actorId: second.id, paths: ["src/view.ts"] },
+    { kind: "reservation", id: reservation.id, actorId: second.id, mode: "advisory", paths: ["src/view.ts"] },
+  ]);
+  await expect(outsider.sdk.resources.gitConflicts(workspace.id, firstReport.id)).rejects.toMatchObject({
+    status: 404,
+  });
+  await second.sdk.sessions.end(workspace.id, secondSession.id, secondSession.revision);
+  expect((await first.sdk.resources.gitConflicts(workspace.id, firstReport.id)).items).toEqual([]);
 });

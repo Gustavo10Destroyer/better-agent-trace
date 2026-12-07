@@ -16,6 +16,7 @@ import { registerCardDetailRoutes } from "./http/card-detail-routes.js";
 import { registerCardResourceRoutes } from "./http/card-resource-routes.js";
 import { registerKnowledgeRoutes } from "./http/knowledge-routes.js";
 import { registerExecutionHostRoutes } from "./http/execution-host-routes.js";
+import { registerGitContextRoutes } from "./http/git-context-routes.js";
 import { registerKanbanRoutes } from "./http/kanban-routes.js";
 import { registerMessagingRoutes } from "./http/messaging-routes.js";
 import { protectLocalAccess } from "./http/local-access.js";
@@ -39,6 +40,7 @@ import { BulkCards } from "./modules/bulk-cards.js";
 import { CardDetailService } from "./modules/card-details.js";
 import { CardResources } from "./modules/card-resources.js";
 import { DomainError } from "./modules/errors.js";
+import { GitContexts } from "./modules/git-context.js";
 import { Knowledge } from "./modules/knowledge.js";
 import { KnowledgeReferences } from "./modules/knowledge-references.js";
 import { Kanban } from "./modules/kanban.js";
@@ -220,6 +222,7 @@ export async function createApp({
 
     registerAttachmentRoutes(app, new Attachments(store.db, attachmentFiles), access);
     registerReservationRoutes(app, reservations, new ReservationAccess(store.db), access);
+    registerGitContextRoutes(app, new GitContexts(store.db), access);
 
     if (webRoot) await app.register(fastifyStatic, { root: webRoot, wildcard: false });
 

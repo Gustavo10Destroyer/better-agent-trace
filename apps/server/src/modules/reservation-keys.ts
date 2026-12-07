@@ -15,7 +15,8 @@ function pathKey(value: string, kind: "file" | "directory") {
 }
 
 export function normalizeReservationKey(resource: ReservationResource, pathCase: "sensitive" | "insensitive") {
-  let key = resource.key.trim().normalize("NFC");
+  const path = resource.kind === "file" || resource.kind === "directory";
+  let key = (path ? resource.key : resource.key.trim()).normalize("NFC");
   if (!key || [...key].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
     throw new DomainError(422, "RESOURCE_KEY_INVALID", "Use a printable resource identifier.");
   }

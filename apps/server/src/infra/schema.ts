@@ -7,6 +7,7 @@ import type {
   DescriptionDocument,
   EventEnvelope,
   FieldValue,
+  GitCoordinationMetadata,
   Reference,
   ReservationResource,
   ReservationMode,
@@ -948,5 +949,34 @@ export const reservationAccessRequests = sqliteTable(
     uniqueIndex("reservation_pending_request")
       .on(t.reservationId, t.requesterId)
       .where(sql`${t.state} = 'pending'`),
+  ],
+);
+
+export const gitCoordinationContexts = sqliteTable(
+  "git_coordination_contexts",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    repositoryId: text()
+      .notNull()
+      .references(() => coordinationRepositories.id),
+    sessionId: text().notNull(),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    hostId: text().references(() => executionHosts.id),
+    cardId: text(),
+    revision: integer().notNull(),
+    git: text({ mode: "json" }).$type<GitCoordinationMetadata>().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.sessionId, t.workspaceId], foreignColumns: [sessions.id, sessions.workspaceId] }),
+    foreignKey({ columns: [t.cardId, t.workspaceId], foreignColumns: [cardTasks.cardId, cardTasks.workspaceId] }),
+    uniqueIndex("git_context_session_repo").on(t.sessionId, t.repositoryId),
+    index("git_context_workspace").on(t.workspaceId, t.id),
+    index("git_context_repository").on(t.repositoryId, t.id),
   ],
 );

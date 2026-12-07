@@ -26,7 +26,7 @@ export const reservationResourceSchema = z.union([
   z.strictObject({
     kind: z.enum(["file", "directory", "branch", "module"]),
     repositoryId: resourceIdSchema,
-    key,
+    key: z.string().min(1).max(512),
   }),
   z.strictObject({
     kind: z.enum(["service", "database", "custom"]),

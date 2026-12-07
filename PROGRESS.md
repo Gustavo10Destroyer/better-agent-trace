@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C4 · Contexto Git por sessão
+
+A migração 0019 guarda metadados versionados de cada sessão e repositório. O SDK coleta branch, nome da worktree, commits e caminhos modificados com operações de leitura do Git. A API cruza os caminhos com alterações de outras sessões ativas e reservas do mesmo repositório. [ADR 0026](docs/adr/0026-cooperative-resource-leases.md)
+
+O teste usa um repositório Git temporário com duas worktrees e branches distintos. Verifica a coleta de um subdiretório, o escopo do repositório, o isolamento entre workspaces, autoria da sessão e o desaparecimento dos conflitos após encerramento. Passaram 123 testes Vitest, build, tipos, lint e formatação. A próxima fatia é a interface C5, começando pelo fluxo entre o composer do navegador e o SDK.
+
 ## C4 · Renovação em segundo plano
 
 O SDK compartilha o mecanismo de manutenção entre tarefas e recursos. A API de reservas renova lotes em uma transação e devolve o horário do servidor. O SDK usa o relógio monotônico, tenta novamente após interrupções de transporte e isola reservas perdidas para preservar as outras renovações. Passaram 122 testes Vitest, tipos, lint e formatação. Os testes exercitam o rollback de uma renovação em lote e o agendamento em segundo plano.
@@ -87,7 +93,7 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 | C1 · Infraestrutura        | C1 entregue             |
 | C2 · Global Task Pool      | Entregue pela API e SDK |
 | C3 · Comunicação           | Entregue pela API e SDK |
-| C4 · Resource Reservations | API e SDK em andamento  |
+| C4 · Resource Reservations | Entregue pela API e SDK |
 | C5 · Coordination Hub      | Planejada               |
 | C6 · SDK e integrações     | Planejada               |
 | C7 · Validação distribuída | Planejada               |

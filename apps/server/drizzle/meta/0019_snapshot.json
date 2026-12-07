@@ -1,0 +1,4948 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "309c14e3-11ed-4cf9-a207-43aab9cfb6d0",
+  "prevId": "7a48ecf4-f373-4371-b430-d2b46b4c928f",
+  "tables": {
+    "actors": {
+      "name": "actors",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "avatar": {
+          "name": "avatar",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "isHost": {
+          "name": "isHost",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "limitedToWorkspaces": {
+          "name": "limitedToWorkspaces",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "identifier": {
+          "name": "identifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "integration": {
+          "name": "integration",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "ownerId": {
+          "name": "ownerId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deactivatedAt": {
+          "name": "deactivatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "lastConnectedAt": {
+          "name": "lastConnectedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "singleton_host": {
+          "name": "singleton_host",
+          "columns": [
+            "isHost"
+          ],
+          "isUnique": true,
+          "where": "\"actors\".\"isHost\" = 1"
+        }
+      },
+      "foreignKeys": {
+        "actors_ownerId_actors_id_fk": {
+          "name": "actors_ownerId_actors_id_fk",
+          "tableFrom": "actors",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "ownerId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "actor_type": {
+          "name": "actor_type",
+          "value": "\"actors\".\"type\" IN ('human', 'agent', 'system')"
+        }
+      }
+    },
+    "agent_credentials": {
+      "name": "agent_credentials",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tokenHash": {
+          "name": "tokenHash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revokedAt": {
+          "name": "revokedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revokedBy": {
+          "name": "revokedBy",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "agent_token_hash": {
+          "name": "agent_token_hash",
+          "columns": [
+            "tokenHash"
+          ],
+          "isUnique": true
+        },
+        "one_active_agent_token": {
+          "name": "one_active_agent_token",
+          "columns": [
+            "actorId"
+          ],
+          "isUnique": true,
+          "where": "\"agent_credentials\".\"revokedAt\" IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "agent_credentials_actorId_actors_id_fk": {
+          "name": "agent_credentials_actorId_actors_id_fk",
+          "tableFrom": "agent_credentials",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "agent_credentials_revokedBy_actors_id_fk": {
+          "name": "agent_credentials_revokedBy_actors_id_fk",
+          "tableFrom": "agent_credentials",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "revokedBy"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "artifacts": {
+      "name": "artifacts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "namespace": {
+          "name": "namespace",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "externalId": {
+          "name": "externalId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "metadataVersion": {
+          "name": "metadataVersion",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "metadata": {
+          "name": "metadata",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "artifact_external_identity": {
+          "name": "artifact_external_identity",
+          "columns": [
+            "workspaceId",
+            "namespace",
+            "type",
+            "externalId",
+            "metadataVersion"
+          ],
+          "isUnique": true
+        },
+        "artifact_workspace_identity": {
+          "name": "artifact_workspace_identity",
+          "columns": [
+            "id",
+            "workspaceId"
+          ],
+          "isUnique": true
+        },
+        "artifacts_workspace_order": {
+          "name": "artifacts_workspace_order",
+          "columns": [
+            "workspaceId",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "artifacts_workspaceId_workspaces_id_fk": {
+          "name": "artifacts_workspaceId_workspaces_id_fk",
+          "tableFrom": "artifacts",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "artifacts_actorId_actors_id_fk": {
+          "name": "artifacts_actorId_actors_id_fk",
+          "tableFrom": "artifacts",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "automation_rules": {
+      "name": "automation_rules",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "boardId": {
+          "name": "boardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "boardKind": {
+          "name": "boardKind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'board'"
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "definition": {
+          "name": "definition",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "afterSequence": {
+          "name": "afterSequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "automation_board_collection": {
+          "name": "automation_board_collection",
+          "columns": [
+            "boardId",
+            "archivedAt",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "automation_enabled": {
+          "name": "automation_enabled",
+          "columns": [
+            "enabled",
+            "archivedAt",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "automation_rules_workspaceId_workspaces_id_fk": {
+          "name": "automation_rules_workspaceId_workspaces_id_fk",
+          "tableFrom": "automation_rules",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "automation_rules_actorId_actors_id_fk": {
+          "name": "automation_rules_actorId_actors_id_fk",
+          "tableFrom": "automation_rules",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "automation_rules_boardId_workspaceId_boardKind_kanban_items_id_workspaceId_kind_fk": {
+          "name": "automation_rules_boardId_workspaceId_boardKind_kanban_items_id_workspaceId_kind_fk",
+          "tableFrom": "automation_rules",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "boardId",
+            "workspaceId",
+            "boardKind"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "automation_board_kind": {
+          "name": "automation_board_kind",
+          "value": "\"automation_rules\".\"boardKind\" = 'board'"
+        }
+      }
+    },
+    "automation_runs": {
+      "name": "automation_runs",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ruleId": {
+          "name": "ruleId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ruleTitle": {
+          "name": "ruleTitle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardTitle": {
+          "name": "cardTitle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "automation_run_source": {
+          "name": "automation_run_source",
+          "columns": [
+            "ruleId",
+            "cardId",
+            "source"
+          ],
+          "isUnique": true
+        },
+        "automation_run_order": {
+          "name": "automation_run_order",
+          "columns": [
+            "ruleId",
+            "sequence"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "automation_runs_ruleId_automation_rules_id_fk": {
+          "name": "automation_runs_ruleId_automation_rules_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "automation_rules",
+          "columnsFrom": [
+            "ruleId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "automation_runs_cardId_kanban_items_id_fk": {
+          "name": "automation_runs_cardId_kanban_items_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "directory_bindings": {
+      "name": "directory_bindings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hostId": {
+          "name": "hostId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "path": {
+          "name": "path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "active_binding_host_path": {
+          "name": "active_binding_host_path",
+          "columns": [
+            "hostId",
+            "path"
+          ],
+          "isUnique": true,
+          "where": "\"directory_bindings\".\"archivedAt\" IS NULL"
+        },
+        "bindings_workspace_order": {
+          "name": "bindings_workspace_order",
+          "columns": [
+            "workspaceId",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "directory_bindings_workspaceId_workspaces_id_fk": {
+          "name": "directory_bindings_workspaceId_workspaces_id_fk",
+          "tableFrom": "directory_bindings",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "directory_bindings_hostId_execution_hosts_id_fk": {
+          "name": "directory_bindings_hostId_execution_hosts_id_fk",
+          "tableFrom": "directory_bindings",
+          "tableTo": "execution_hosts",
+          "columnsFrom": [
+            "hostId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "board_catalog": {
+      "name": "board_catalog",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "boardId": {
+          "name": "boardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "definition": {
+          "name": "definition",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "board_catalog_order": {
+          "name": "board_catalog_order",
+          "columns": [
+            "boardId",
+            "createdAt",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "board_catalog_boardId_kanban_items_id_fk": {
+          "name": "board_catalog_boardId_kanban_items_id_fk",
+          "tableFrom": "board_catalog",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "boardId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "browser_sessions": {
+      "name": "browser_sessions",
+      "columns": {
+        "tokenHash": {
+          "name": "tokenHash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "credentialId": {
+          "name": "credentialId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "browser_sessions_credentialId_agent_credentials_id_fk": {
+          "name": "browser_sessions_credentialId_agent_credentials_id_fk",
+          "tableFrom": "browser_sessions",
+          "tableTo": "agent_credentials",
+          "columnsFrom": [
+            "credentialId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "card_artifacts": {
+      "name": "card_artifacts",
+      "columns": {
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardKind": {
+          "name": "cardKind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'card'"
+        },
+        "artifactId": {
+          "name": "artifactId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "card_artifacts_cardId_workspaceId_cardKind_kanban_items_id_workspaceId_kind_fk": {
+          "name": "card_artifacts_cardId_workspaceId_cardKind_kanban_items_id_workspaceId_kind_fk",
+          "tableFrom": "card_artifacts",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId",
+            "workspaceId",
+            "cardKind"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_artifacts_artifactId_workspaceId_artifacts_id_workspaceId_fk": {
+          "name": "card_artifacts_artifactId_workspaceId_artifacts_id_workspaceId_fk",
+          "tableFrom": "card_artifacts",
+          "tableTo": "artifacts",
+          "columnsFrom": [
+            "artifactId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "card_artifacts_cardId_artifactId_pk": {
+          "columns": [
+            "cardId",
+            "artifactId"
+          ],
+          "name": "card_artifacts_cardId_artifactId_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "card_artifact_kind": {
+          "name": "card_artifact_kind",
+          "value": "\"card_artifacts\".\"cardKind\" = 'card'"
+        }
+      }
+    },
+    "card_attachments": {
+      "name": "card_attachments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mime": {
+          "name": "mime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sourceAttachmentId": {
+          "name": "sourceAttachmentId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "preview": {
+          "name": "preview",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "card_attachment_order": {
+          "name": "card_attachment_order",
+          "columns": [
+            "cardId",
+            "createdAt",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "card_attachments_cardId_kanban_items_id_fk": {
+          "name": "card_attachments_cardId_kanban_items_id_fk",
+          "tableFrom": "card_attachments",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_attachments_sourceAttachmentId_card_attachments_id_fk": {
+          "name": "card_attachments_sourceAttachmentId_card_attachments_id_fk",
+          "tableFrom": "card_attachments",
+          "tableTo": "card_attachments",
+          "columnsFrom": [
+            "sourceAttachmentId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "card_checklists": {
+      "name": "card_checklists",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "card_checklist_order": {
+          "name": "card_checklist_order",
+          "columns": [
+            "cardId",
+            "createdAt",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "card_checklists_cardId_kanban_items_id_fk": {
+          "name": "card_checklists_cardId_kanban_items_id_fk",
+          "tableFrom": "card_checklists",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "card_comments": {
+      "name": "card_comments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "card_comment_order": {
+          "name": "card_comment_order",
+          "columns": [
+            "cardId",
+            "createdAt",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "card_comments_cardId_kanban_items_id_fk": {
+          "name": "card_comments_cardId_kanban_items_id_fk",
+          "tableFrom": "card_comments",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_comments_actorId_actors_id_fk": {
+          "name": "card_comments_actorId_actors_id_fk",
+          "tableFrom": "card_comments",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "card_dependencies": {
+      "name": "card_dependencies",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "targetId": {
+          "name": "targetId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "relationship": {
+          "name": "relationship",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "card_dependency_order": {
+          "name": "card_dependency_order",
+          "columns": [
+            "cardId",
+            "createdAt",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "dependency_target": {
+          "name": "dependency_target",
+          "columns": [
+            "targetId"
+          ],
+          "isUnique": false
+        },
+        "active_card_dependency": {
+          "name": "active_card_dependency",
+          "columns": [
+            "cardId",
+            "targetId",
+            "relationship"
+          ],
+          "isUnique": true,
+          "where": "\"card_dependencies\".\"archivedAt\" IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "card_dependencies_cardId_kanban_items_id_fk": {
+          "name": "card_dependencies_cardId_kanban_items_id_fk",
+          "tableFrom": "card_dependencies",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_dependencies_targetId_kanban_items_id_fk": {
+          "name": "card_dependencies_targetId_kanban_items_id_fk",
+          "tableFrom": "card_dependencies",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "targetId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "dependency_not_self": {
+          "name": "dependency_not_self",
+          "value": "\"card_dependencies\".\"cardId\" <> \"card_dependencies\".\"targetId\""
+        }
+      }
+    },
+    "card_fields": {
+      "name": "card_fields",
+      "columns": {
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fieldId": {
+          "name": "fieldId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "field_cards": {
+          "name": "field_cards",
+          "columns": [
+            "fieldId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "card_fields_cardId_kanban_items_id_fk": {
+          "name": "card_fields_cardId_kanban_items_id_fk",
+          "tableFrom": "card_fields",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_fields_fieldId_board_catalog_id_fk": {
+          "name": "card_fields_fieldId_board_catalog_id_fk",
+          "tableFrom": "card_fields",
+          "tableTo": "board_catalog",
+          "columnsFrom": [
+            "fieldId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "card_fields_cardId_fieldId_pk": {
+          "columns": [
+            "cardId",
+            "fieldId"
+          ],
+          "name": "card_fields_cardId_fieldId_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "card_labels": {
+      "name": "card_labels",
+      "columns": {
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "labelId": {
+          "name": "labelId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "label_cards": {
+          "name": "label_cards",
+          "columns": [
+            "labelId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "card_labels_cardId_kanban_items_id_fk": {
+          "name": "card_labels_cardId_kanban_items_id_fk",
+          "tableFrom": "card_labels",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_labels_labelId_board_catalog_id_fk": {
+          "name": "card_labels_labelId_board_catalog_id_fk",
+          "tableFrom": "card_labels",
+          "tableTo": "board_catalog",
+          "columnsFrom": [
+            "labelId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "card_labels_cardId_labelId_pk": {
+          "columns": [
+            "cardId",
+            "labelId"
+          ],
+          "name": "card_labels_cardId_labelId_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "card_profiles": {
+      "name": "card_profiles",
+      "columns": {
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "startDate": {
+          "name": "startDate",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "dueDate": {
+          "name": "dueDate",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cover": {
+          "name": "cover",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "card_profiles_cardId_kanban_items_id_fk": {
+          "name": "card_profiles_cardId_kanban_items_id_fk",
+          "tableFrom": "card_profiles",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "card_tasks": {
+      "name": "card_tasks",
+      "columns": {
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardKind": {
+          "name": "cardKind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'card'"
+        },
+        "parentCardId": {
+          "name": "parentCardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "published": {
+          "name": "published",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'available'"
+        },
+        "priority": {
+          "name": "priority",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'normal'"
+        },
+        "progress": {
+          "name": "progress",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "requirements": {
+          "name": "requirements",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "desiredCapabilities": {
+          "name": "desiredCapabilities",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "assignedActorId": {
+          "name": "assignedActorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "blocker": {
+          "name": "blocker",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "checkpointId": {
+          "name": "checkpointId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "result": {
+          "name": "result",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "delegation": {
+          "name": "delegation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "collaborators": {
+          "name": "collaborators",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'[]'"
+        },
+        "review": {
+          "name": "review",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "evidenceIds": {
+          "name": "evidenceIds",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "card_task_scope": {
+          "name": "card_task_scope",
+          "columns": [
+            "cardId",
+            "workspaceId"
+          ],
+          "isUnique": true
+        },
+        "card_task_pool": {
+          "name": "card_task_pool",
+          "columns": [
+            "workspaceId",
+            "published",
+            "cardId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "card_tasks_workspaceId_workspaces_id_fk": {
+          "name": "card_tasks_workspaceId_workspaces_id_fk",
+          "tableFrom": "card_tasks",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_tasks_assignedActorId_actors_id_fk": {
+          "name": "card_tasks_assignedActorId_actors_id_fk",
+          "tableFrom": "card_tasks",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "assignedActorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_tasks_checkpointId_checkpoints_id_fk": {
+          "name": "card_tasks_checkpointId_checkpoints_id_fk",
+          "tableFrom": "card_tasks",
+          "tableTo": "checkpoints",
+          "columnsFrom": [
+            "checkpointId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_tasks_cardId_workspaceId_cardKind_kanban_items_id_workspaceId_kind_fk": {
+          "name": "card_tasks_cardId_workspaceId_cardKind_kanban_items_id_workspaceId_kind_fk",
+          "tableFrom": "card_tasks",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId",
+            "workspaceId",
+            "cardKind"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "card_tasks_parentCardId_workspaceId_cardKind_kanban_items_id_workspaceId_kind_fk": {
+          "name": "card_tasks_parentCardId_workspaceId_cardKind_kanban_items_id_workspaceId_kind_fk",
+          "tableFrom": "card_tasks",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "parentCardId",
+            "workspaceId",
+            "cardKind"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "card_task_kind": {
+          "name": "card_task_kind",
+          "value": "\"card_tasks\".\"cardKind\" = 'card'"
+        },
+        "card_task_parent": {
+          "name": "card_task_parent",
+          "value": "\"card_tasks\".\"parentCardId\" IS NULL OR \"card_tasks\".\"parentCardId\" <> \"card_tasks\".\"cardId\""
+        },
+        "card_task_progress": {
+          "name": "card_task_progress",
+          "value": "\"card_tasks\".\"progress\" BETWEEN 0 AND 100"
+        }
+      }
+    },
+    "checklist_items": {
+      "name": "checklist_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "checklistId": {
+          "name": "checklistId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rank": {
+          "name": "rank",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "completed": {
+          "name": "completed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "checklist_item_order": {
+          "name": "checklist_item_order",
+          "columns": [
+            "checklistId",
+            "archivedAt",
+            "rank",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "checklist_items_checklistId_card_checklists_id_fk": {
+          "name": "checklist_items_checklistId_card_checklists_id_fk",
+          "tableFrom": "checklist_items",
+          "tableTo": "card_checklists",
+          "columnsFrom": [
+            "checklistId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "checklist_items_actorId_actors_id_fk": {
+          "name": "checklist_items_actorId_actors_id_fk",
+          "tableFrom": "checklist_items",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "checkpoints": {
+      "name": "checkpoints",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sessionId": {
+          "name": "sessionId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdSequence": {
+          "name": "createdSequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "objective": {
+          "name": "objective",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currentStatus": {
+          "name": "currentStatus",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nextSteps": {
+          "name": "nextSteps",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "blockers": {
+          "name": "blockers",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "references": {
+          "name": "references",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "checkpoint_workspace_sequence": {
+          "name": "checkpoint_workspace_sequence",
+          "columns": [
+            "workspaceId",
+            "createdSequence"
+          ],
+          "isUnique": true
+        },
+        "checkpoints_workspace_session": {
+          "name": "checkpoints_workspace_session",
+          "columns": [
+            "workspaceId",
+            "sessionId",
+            "createdSequence"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "checkpoints_workspaceId_workspaces_id_fk": {
+          "name": "checkpoints_workspaceId_workspaces_id_fk",
+          "tableFrom": "checkpoints",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "checkpoints_actorId_actors_id_fk": {
+          "name": "checkpoints_actorId_actors_id_fk",
+          "tableFrom": "checkpoints",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "checkpoints_sessionId_workspaceId_sessions_id_workspaceId_fk": {
+          "name": "checkpoints_sessionId_workspaceId_sessions_id_workspaceId_fk",
+          "tableFrom": "checkpoints",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "sessionId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "comment_mentions": {
+      "name": "comment_mentions",
+      "columns": {
+        "commentId": {
+          "name": "commentId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "comment_mentions_commentId_card_comments_id_fk": {
+          "name": "comment_mentions_commentId_card_comments_id_fk",
+          "tableFrom": "comment_mentions",
+          "tableTo": "card_comments",
+          "columnsFrom": [
+            "commentId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "comment_mentions_actorId_actors_id_fk": {
+          "name": "comment_mentions_actorId_actors_id_fk",
+          "tableFrom": "comment_mentions",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "comment_mentions_commentId_actorId_pk": {
+          "columns": [
+            "commentId",
+            "actorId"
+          ],
+          "name": "comment_mentions_commentId_actorId_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "conversation_members": {
+      "name": "conversation_members",
+      "columns": {
+        "conversationId": {
+          "name": "conversationId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "joinedAt": {
+          "name": "joinedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "leftAt": {
+          "name": "leftAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "actor_conversation_membership": {
+          "name": "actor_conversation_membership",
+          "columns": [
+            "actorId",
+            "conversationId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "conversation_members_conversationId_conversations_id_fk": {
+          "name": "conversation_members_conversationId_conversations_id_fk",
+          "tableFrom": "conversation_members",
+          "tableTo": "conversations",
+          "columnsFrom": [
+            "conversationId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "conversation_members_actorId_actors_id_fk": {
+          "name": "conversation_members_actorId_actors_id_fk",
+          "tableFrom": "conversation_members",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "conversation_members_conversationId_actorId_pk": {
+          "columns": [
+            "conversationId",
+            "actorId"
+          ],
+          "name": "conversation_members_conversationId_actorId_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "conversations": {
+      "name": "conversations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cardKind": {
+          "name": "cardKind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'card'"
+        },
+        "directKey": {
+          "name": "directKey",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdBy": {
+          "name": "createdBy",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "conversation_scope": {
+          "name": "conversation_scope",
+          "columns": [
+            "id",
+            "workspaceId"
+          ],
+          "isUnique": true
+        },
+        "conversation_workspace_order": {
+          "name": "conversation_workspace_order",
+          "columns": [
+            "workspaceId",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "workspace_direct_conversation": {
+          "name": "workspace_direct_conversation",
+          "columns": [
+            "workspaceId",
+            "directKey"
+          ],
+          "isUnique": true
+        },
+        "workspace_card_conversation": {
+          "name": "workspace_card_conversation",
+          "columns": [
+            "workspaceId",
+            "cardId"
+          ],
+          "isUnique": true
+        },
+        "workspace_broadcast_conversation": {
+          "name": "workspace_broadcast_conversation",
+          "columns": [
+            "workspaceId"
+          ],
+          "isUnique": true,
+          "where": "\"conversations\".\"kind\" = 'broadcast'"
+        }
+      },
+      "foreignKeys": {
+        "conversations_workspaceId_workspaces_id_fk": {
+          "name": "conversations_workspaceId_workspaces_id_fk",
+          "tableFrom": "conversations",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "conversations_createdBy_actors_id_fk": {
+          "name": "conversations_createdBy_actors_id_fk",
+          "tableFrom": "conversations",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "createdBy"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "conversations_cardId_workspaceId_cardKind_kanban_items_id_workspaceId_kind_fk": {
+          "name": "conversations_cardId_workspaceId_cardKind_kanban_items_id_workspaceId_kind_fk",
+          "tableFrom": "conversations",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "cardId",
+            "workspaceId",
+            "cardKind"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "conversation_scope_kind": {
+          "name": "conversation_scope_kind",
+          "value": "\"conversations\".\"cardKind\" = 'card' AND\n    (\"conversations\".\"kind\" = 'card') = (\"conversations\".\"cardId\" IS NOT NULL) AND\n    (\"conversations\".\"kind\" = 'direct') = (\"conversations\".\"directKey\" IS NOT NULL)"
+        }
+      }
+    },
+    "coordination_repositories": {
+      "name": "coordination_repositories",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pathCase": {
+          "name": "pathCase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "coordination_repository_key": {
+          "name": "coordination_repository_key",
+          "columns": [
+            "workspaceId",
+            "key"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "coordination_repositories_workspaceId_workspaces_id_fk": {
+          "name": "coordination_repositories_workspaceId_workspaces_id_fk",
+          "tableFrom": "coordination_repositories",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "creation_requests": {
+      "name": "creation_requests",
+      "columns": {
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "creation_requests_actorId_actors_id_fk": {
+          "name": "creation_requests_actorId_actors_id_fk",
+          "tableFrom": "creation_requests",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "creation_requests_actorId_scope_key_pk": {
+          "columns": [
+            "actorId",
+            "scope",
+            "key"
+          ],
+          "name": "creation_requests_actorId_scope_key_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "events": {
+      "name": "events",
+      "columns": {
+        "eventId": {
+          "name": "eventId",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sessionId": {
+          "name": "sessionId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "entityId": {
+          "name": "entityId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "occurredAt": {
+          "name": "occurredAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "event_entity_sequence": {
+          "name": "event_entity_sequence",
+          "columns": [
+            "workspaceId",
+            "entityId",
+            "sequence"
+          ],
+          "isUnique": false
+        },
+        "event_actor_activity": {
+          "name": "event_actor_activity",
+          "columns": [
+            "actorId",
+            "occurredAt"
+          ],
+          "isUnique": false
+        },
+        "event_history_order": {
+          "name": "event_history_order",
+          "columns": [
+            "occurredAt",
+            "workspaceId",
+            "sequence"
+          ],
+          "isUnique": false
+        },
+        "event_workspace_sequence": {
+          "name": "event_workspace_sequence",
+          "columns": [
+            "workspaceId",
+            "sequence"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "events_workspaceId_workspaces_id_fk": {
+          "name": "events_workspaceId_workspaces_id_fk",
+          "tableFrom": "events",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "events_actorId_actors_id_fk": {
+          "name": "events_actorId_actors_id_fk",
+          "tableFrom": "events",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "events_sessionId_workspaceId_sessions_id_workspaceId_fk": {
+          "name": "events_sessionId_workspaceId_sessions_id_workspaceId_fk",
+          "tableFrom": "events",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "sessionId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "execution_host_grants": {
+      "name": "execution_host_grants",
+      "columns": {
+        "hostId": {
+          "name": "hostId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "grantedAt": {
+          "name": "grantedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revokedAt": {
+          "name": "revokedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "execution_host_grants_actor": {
+          "name": "execution_host_grants_actor",
+          "columns": [
+            "actorId",
+            "hostId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "execution_host_grants_hostId_execution_hosts_id_fk": {
+          "name": "execution_host_grants_hostId_execution_hosts_id_fk",
+          "tableFrom": "execution_host_grants",
+          "tableTo": "execution_hosts",
+          "columnsFrom": [
+            "hostId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "execution_host_grants_actorId_actors_id_fk": {
+          "name": "execution_host_grants_actorId_actors_id_fk",
+          "tableFrom": "execution_host_grants",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "execution_host_grants_hostId_actorId_pk": {
+          "columns": [
+            "hostId",
+            "actorId"
+          ],
+          "name": "execution_host_grants_hostId_actorId_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "execution_hosts": {
+      "name": "execution_hosts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "platform": {
+          "name": "platform",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "local_execution_host": {
+          "name": "local_execution_host",
+          "columns": [
+            "platform"
+          ],
+          "isUnique": true,
+          "where": "\"execution_hosts\".\"platform\" = 'native'"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "execution_host_platform": {
+          "name": "execution_host_platform",
+          "value": "\"execution_hosts\".\"platform\" IN ('native', 'posix', 'win32')"
+        }
+      }
+    },
+    "git_coordination_contexts": {
+      "name": "git_coordination_contexts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "repositoryId": {
+          "name": "repositoryId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sessionId": {
+          "name": "sessionId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hostId": {
+          "name": "hostId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "git": {
+          "name": "git",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "git_context_session_repo": {
+          "name": "git_context_session_repo",
+          "columns": [
+            "sessionId",
+            "repositoryId"
+          ],
+          "isUnique": true
+        },
+        "git_context_workspace": {
+          "name": "git_context_workspace",
+          "columns": [
+            "workspaceId",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "git_context_repository": {
+          "name": "git_context_repository",
+          "columns": [
+            "repositoryId",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "git_coordination_contexts_workspaceId_workspaces_id_fk": {
+          "name": "git_coordination_contexts_workspaceId_workspaces_id_fk",
+          "tableFrom": "git_coordination_contexts",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "git_coordination_contexts_repositoryId_coordination_repositories_id_fk": {
+          "name": "git_coordination_contexts_repositoryId_coordination_repositories_id_fk",
+          "tableFrom": "git_coordination_contexts",
+          "tableTo": "coordination_repositories",
+          "columnsFrom": [
+            "repositoryId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "git_coordination_contexts_actorId_actors_id_fk": {
+          "name": "git_coordination_contexts_actorId_actors_id_fk",
+          "tableFrom": "git_coordination_contexts",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "git_coordination_contexts_hostId_execution_hosts_id_fk": {
+          "name": "git_coordination_contexts_hostId_execution_hosts_id_fk",
+          "tableFrom": "git_coordination_contexts",
+          "tableTo": "execution_hosts",
+          "columnsFrom": [
+            "hostId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "git_coordination_contexts_sessionId_workspaceId_sessions_id_workspaceId_fk": {
+          "name": "git_coordination_contexts_sessionId_workspaceId_sessions_id_workspaceId_fk",
+          "tableFrom": "git_coordination_contexts",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "sessionId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "git_coordination_contexts_cardId_workspaceId_card_tasks_cardId_workspaceId_fk": {
+          "name": "git_coordination_contexts_cardId_workspaceId_card_tasks_cardId_workspaceId_fk",
+          "tableFrom": "git_coordination_contexts",
+          "tableTo": "card_tasks",
+          "columnsFrom": [
+            "cardId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "cardId",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "kanban_items": {
+      "name": "kanban_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "parentId": {
+          "name": "parentId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "parentKind": {
+          "name": "parentKind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rank": {
+          "name": "rank",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "completed": {
+          "name": "completed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "kanban_parent_identity": {
+          "name": "kanban_parent_identity",
+          "columns": [
+            "id",
+            "workspaceId",
+            "kind"
+          ],
+          "isUnique": true
+        },
+        "kanban_collection_order": {
+          "name": "kanban_collection_order",
+          "columns": [
+            "workspaceId",
+            "kind",
+            "parentId",
+            "archivedAt",
+            "rank",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "kanban_items_workspaceId_workspaces_id_fk": {
+          "name": "kanban_items_workspaceId_workspaces_id_fk",
+          "tableFrom": "kanban_items",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "kanban_items_parentId_workspaceId_parentKind_kanban_items_id_workspaceId_kind_fk": {
+          "name": "kanban_items_parentId_workspaceId_parentKind_kanban_items_id_workspaceId_kind_fk",
+          "tableFrom": "kanban_items",
+          "tableTo": "kanban_items",
+          "columnsFrom": [
+            "parentId",
+            "workspaceId",
+            "parentKind"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "kanban_parent_kind": {
+          "name": "kanban_parent_kind",
+          "value": "\n      (\"kanban_items\".\"kind\" = 'board' AND \"kanban_items\".\"parentId\" IS NULL AND \"kanban_items\".\"parentKind\" IS NULL)\n      OR (\"kanban_items\".\"kind\" = 'list' AND \"kanban_items\".\"parentId\" IS NOT NULL AND \"kanban_items\".\"parentKind\" IS 'board')\n      OR (\"kanban_items\".\"kind\" = 'card' AND \"kanban_items\".\"parentId\" IS NOT NULL AND \"kanban_items\".\"parentKind\" IS 'list')\n    "
+        },
+        "kanban_completion": {
+          "name": "kanban_completion",
+          "value": "\"kanban_items\".\"completed\" = 0 OR (\"kanban_items\".\"kind\" = 'card' AND \"kanban_items\".\"completed\" = 1)"
+        },
+        "kanban_positive_rank": {
+          "name": "kanban_positive_rank",
+          "value": "\"kanban_items\".\"rank\" > 0"
+        }
+      }
+    },
+    "message_attachments": {
+      "name": "message_attachments",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "messageId": {
+          "name": "messageId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mime": {
+          "name": "mime",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "size": {
+          "name": "size",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "preview": {
+          "name": "preview",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "message_attachment_order": {
+          "name": "message_attachment_order",
+          "columns": [
+            "messageId",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "message_attachments_messageId_messages_id_fk": {
+          "name": "message_attachments_messageId_messages_id_fk",
+          "tableFrom": "message_attachments",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "messageId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "message_inbox": {
+      "name": "message_inbox",
+      "columns": {
+        "messageId": {
+          "name": "messageId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mentioned": {
+          "name": "mentioned",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "adapterReceivedAt": {
+          "name": "adapterReceivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "contextAvailableAt": {
+          "name": "contextAvailableAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "acknowledgedAt": {
+          "name": "acknowledgedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "readAt": {
+          "name": "readAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "message_inbox_messageId_messages_id_fk": {
+          "name": "message_inbox_messageId_messages_id_fk",
+          "tableFrom": "message_inbox",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "messageId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "message_inbox_actorId_actors_id_fk": {
+          "name": "message_inbox_actorId_actors_id_fk",
+          "tableFrom": "message_inbox",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "message_inbox_actorId_messageId_pk": {
+          "columns": [
+            "actorId",
+            "messageId"
+          ],
+          "name": "message_inbox_actorId_messageId_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "messages": {
+      "name": "messages",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "conversationId": {
+          "name": "conversationId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "authorId": {
+          "name": "authorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "threadId": {
+          "name": "threadId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "automatedResponseTo": {
+          "name": "automatedResponseTo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "automationDepth": {
+          "name": "automationDepth",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "persistedAt": {
+          "name": "persistedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "priority": {
+          "name": "priority",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "preview": {
+          "name": "preview",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mentionIds": {
+          "name": "mentionIds",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mentionAll": {
+          "name": "mentionAll",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "references": {
+          "name": "references",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "message_conversation_order": {
+          "name": "message_conversation_order",
+          "columns": [
+            "conversationId",
+            "sequence"
+          ],
+          "isUnique": true
+        },
+        "message_conversation_scope": {
+          "name": "message_conversation_scope",
+          "columns": [
+            "id",
+            "conversationId"
+          ],
+          "isUnique": true
+        },
+        "message_thread_order": {
+          "name": "message_thread_order",
+          "columns": [
+            "conversationId",
+            "threadId",
+            "sequence"
+          ],
+          "isUnique": false
+        },
+        "message_rate_order": {
+          "name": "message_rate_order",
+          "columns": [
+            "workspaceId",
+            "authorId",
+            "persistedAt"
+          ],
+          "isUnique": false
+        },
+        "message_automated_response_deduplication": {
+          "name": "message_automated_response_deduplication",
+          "columns": [
+            "authorId",
+            "automatedResponseTo"
+          ],
+          "isUnique": true,
+          "where": "\"messages\".\"automatedResponseTo\" IS NOT NULL"
+        }
+      },
+      "foreignKeys": {
+        "messages_authorId_actors_id_fk": {
+          "name": "messages_authorId_actors_id_fk",
+          "tableFrom": "messages",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "authorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "messages_conversationId_workspaceId_conversations_id_workspaceId_fk": {
+          "name": "messages_conversationId_workspaceId_conversations_id_workspaceId_fk",
+          "tableFrom": "messages",
+          "tableTo": "conversations",
+          "columnsFrom": [
+            "conversationId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "messages_threadId_conversationId_messages_id_conversationId_fk": {
+          "name": "messages_threadId_conversationId_messages_id_conversationId_fk",
+          "tableFrom": "messages",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "threadId",
+            "conversationId"
+          ],
+          "columnsTo": [
+            "id",
+            "conversationId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "messages_automatedResponseTo_messages_id_fk": {
+          "name": "messages_automatedResponseTo_messages_id_fk",
+          "tableFrom": "messages",
+          "tableTo": "messages",
+          "columnsFrom": [
+            "automatedResponseTo"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "private_workspace_events": {
+      "name": "private_workspace_events",
+      "columns": {
+        "eventId": {
+          "name": "eventId",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "recipientId": {
+          "name": "recipientId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sessionId": {
+          "name": "sessionId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "entityId": {
+          "name": "entityId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "occurredAt": {
+          "name": "occurredAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payload": {
+          "name": "payload",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "private_workspace_event_sequence": {
+          "name": "private_workspace_event_sequence",
+          "columns": [
+            "workspaceId",
+            "recipientId",
+            "sequence"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "private_workspace_events_workspaceId_workspaces_id_fk": {
+          "name": "private_workspace_events_workspaceId_workspaces_id_fk",
+          "tableFrom": "private_workspace_events",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "private_workspace_events_recipientId_actors_id_fk": {
+          "name": "private_workspace_events_recipientId_actors_id_fk",
+          "tableFrom": "private_workspace_events",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "recipientId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "private_workspace_events_actorId_actors_id_fk": {
+          "name": "private_workspace_events_actorId_actors_id_fk",
+          "tableFrom": "private_workspace_events",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "private_workspace_events_sessionId_workspaceId_sessions_id_workspaceId_fk": {
+          "name": "private_workspace_events_sessionId_workspaceId_sessions_id_workspaceId_fk",
+          "tableFrom": "private_workspace_events",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "sessionId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "reservation_access_requests": {
+      "name": "reservation_access_requests",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reservationId": {
+          "name": "reservationId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "holderId": {
+          "name": "holderId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "requesterId": {
+          "name": "requesterId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "requestedAt": {
+          "name": "requestedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "decidedAt": {
+          "name": "decidedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "reservation_access_holder": {
+          "name": "reservation_access_holder",
+          "columns": [
+            "workspaceId",
+            "holderId",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "reservation_access_requester": {
+          "name": "reservation_access_requester",
+          "columns": [
+            "workspaceId",
+            "requesterId",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "reservation_pending_request": {
+          "name": "reservation_pending_request",
+          "columns": [
+            "reservationId",
+            "requesterId"
+          ],
+          "isUnique": true,
+          "where": "\"reservation_access_requests\".\"state\" = 'pending'"
+        }
+      },
+      "foreignKeys": {
+        "reservation_access_requests_workspaceId_workspaces_id_fk": {
+          "name": "reservation_access_requests_workspaceId_workspaces_id_fk",
+          "tableFrom": "reservation_access_requests",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "reservation_access_requests_reservationId_resource_reservations_id_fk": {
+          "name": "reservation_access_requests_reservationId_resource_reservations_id_fk",
+          "tableFrom": "reservation_access_requests",
+          "tableTo": "resource_reservations",
+          "columnsFrom": [
+            "reservationId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "reservation_access_requests_holderId_actors_id_fk": {
+          "name": "reservation_access_requests_holderId_actors_id_fk",
+          "tableFrom": "reservation_access_requests",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "holderId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "reservation_access_requests_requesterId_actors_id_fk": {
+          "name": "reservation_access_requests_requesterId_actors_id_fk",
+          "tableFrom": "reservation_access_requests",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "requesterId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "resource_reservations": {
+      "name": "resource_reservations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sessionId": {
+          "name": "sessionId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resources": {
+          "name": "resources",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "acquiredAt": {
+          "name": "acquiredAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "endedAt": {
+          "name": "endedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "endReason": {
+          "name": "endReason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "detail": {
+          "name": "detail",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "reservation_workspace_order": {
+          "name": "reservation_workspace_order",
+          "columns": [
+            "workspaceId",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "reservation_live_expiry": {
+          "name": "reservation_live_expiry",
+          "columns": [
+            "workspaceId",
+            "expiresAt"
+          ],
+          "isUnique": false,
+          "where": "\"resource_reservations\".\"endedAt\" IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "resource_reservations_workspaceId_workspaces_id_fk": {
+          "name": "resource_reservations_workspaceId_workspaces_id_fk",
+          "tableFrom": "resource_reservations",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "resource_reservations_actorId_actors_id_fk": {
+          "name": "resource_reservations_actorId_actors_id_fk",
+          "tableFrom": "resource_reservations",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "resource_reservations_cardId_workspaceId_card_tasks_cardId_workspaceId_fk": {
+          "name": "resource_reservations_cardId_workspaceId_card_tasks_cardId_workspaceId_fk",
+          "tableFrom": "resource_reservations",
+          "tableTo": "card_tasks",
+          "columnsFrom": [
+            "cardId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "cardId",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "resource_reservations_sessionId_workspaceId_sessions_id_workspaceId_fk": {
+          "name": "resource_reservations_sessionId_workspaceId_sessions_id_workspaceId_fk",
+          "tableFrom": "resource_reservations",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "sessionId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "reservation_mode": {
+          "name": "reservation_mode",
+          "value": "\"resource_reservations\".\"mode\" IN ('shared', 'exclusive', 'advisory')"
+        },
+        "reservation_end": {
+          "name": "reservation_end",
+          "value": "(\"resource_reservations\".\"endedAt\" IS NULL) = (\"resource_reservations\".\"endReason\" IS NULL)"
+        }
+      }
+    },
+    "sessions": {
+      "name": "sessions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hostId": {
+          "name": "hostId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "startedAt": {
+          "name": "startedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "endedAt": {
+          "name": "endedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'active'"
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "session_identity_scope": {
+          "name": "session_identity_scope",
+          "columns": [
+            "id",
+            "workspaceId"
+          ],
+          "isUnique": true
+        },
+        "sessions_workspace_order": {
+          "name": "sessions_workspace_order",
+          "columns": [
+            "workspaceId",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "sessions_workspace_state_order": {
+          "name": "sessions_workspace_state_order",
+          "columns": [
+            "workspaceId",
+            "state",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "sessions_actor": {
+          "name": "sessions_actor",
+          "columns": [
+            "actorId"
+          ],
+          "isUnique": false
+        },
+        "sessions_host_actor_state": {
+          "name": "sessions_host_actor_state",
+          "columns": [
+            "hostId",
+            "actorId",
+            "state"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "sessions_workspaceId_workspaces_id_fk": {
+          "name": "sessions_workspaceId_workspaces_id_fk",
+          "tableFrom": "sessions",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sessions_actorId_actors_id_fk": {
+          "name": "sessions_actorId_actors_id_fk",
+          "tableFrom": "sessions",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sessions_hostId_execution_hosts_id_fk": {
+          "name": "sessions_hostId_execution_hosts_id_fk",
+          "tableFrom": "sessions",
+          "tableTo": "execution_hosts",
+          "columnsFrom": [
+            "hostId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "session_state": {
+          "name": "session_state",
+          "value": "(\"sessions\".\"state\" = 'active' AND \"sessions\".\"endedAt\" IS NULL) OR (\"sessions\".\"state\" = 'ended' AND \"sessions\".\"endedAt\" IS NOT NULL)"
+        }
+      }
+    },
+    "task_leases": {
+      "name": "task_leases",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cardId": {
+          "name": "cardId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sessionId": {
+          "name": "sessionId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "acquiredAt": {
+          "name": "acquiredAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "endedAt": {
+          "name": "endedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "endReason": {
+          "name": "endReason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "task_active_lease": {
+          "name": "task_active_lease",
+          "columns": [
+            "cardId"
+          ],
+          "isUnique": true,
+          "where": "\"task_leases\".\"endedAt\" IS NULL"
+        },
+        "task_lease_history": {
+          "name": "task_lease_history",
+          "columns": [
+            "cardId",
+            "id"
+          ],
+          "isUnique": false
+        },
+        "task_lease_expiry": {
+          "name": "task_lease_expiry",
+          "columns": [
+            "expiresAt",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"task_leases\".\"endedAt\" IS NULL"
+        },
+        "actor_task_leases": {
+          "name": "actor_task_leases",
+          "columns": [
+            "actorId",
+            "expiresAt"
+          ],
+          "isUnique": false,
+          "where": "\"task_leases\".\"endedAt\" IS NULL"
+        }
+      },
+      "foreignKeys": {
+        "task_leases_actorId_actors_id_fk": {
+          "name": "task_leases_actorId_actors_id_fk",
+          "tableFrom": "task_leases",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "task_leases_cardId_workspaceId_card_tasks_cardId_workspaceId_fk": {
+          "name": "task_leases_cardId_workspaceId_card_tasks_cardId_workspaceId_fk",
+          "tableFrom": "task_leases",
+          "tableTo": "card_tasks",
+          "columnsFrom": [
+            "cardId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "cardId",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "task_leases_sessionId_workspaceId_sessions_id_workspaceId_fk": {
+          "name": "task_leases_sessionId_workspaceId_sessions_id_workspaceId_fk",
+          "tableFrom": "task_leases",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "sessionId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "task_lease_end": {
+          "name": "task_lease_end",
+          "value": "(\"task_leases\".\"endedAt\" IS NULL) = (\"task_leases\".\"endReason\" IS NULL)"
+        }
+      }
+    },
+    "templates": {
+      "name": "templates",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "snapshot": {
+          "name": "snapshot",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "templates_workspace_order": {
+          "name": "templates_workspace_order",
+          "columns": [
+            "workspaceId",
+            "archivedAt",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "templates_workspaceId_workspaces_id_fk": {
+          "name": "templates_workspaceId_workspaces_id_fk",
+          "tableFrom": "templates",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "templates_actorId_actors_id_fk": {
+          "name": "templates_actorId_actors_id_fk",
+          "tableFrom": "templates",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "trace_entries": {
+      "name": "trace_entries",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sessionId": {
+          "name": "sessionId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdSequence": {
+          "name": "createdSequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "references": {
+          "name": "references",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "trace_workspace_sequence": {
+          "name": "trace_workspace_sequence",
+          "columns": [
+            "workspaceId",
+            "createdSequence"
+          ],
+          "isUnique": true
+        },
+        "trace_workspace_archive": {
+          "name": "trace_workspace_archive",
+          "columns": [
+            "workspaceId",
+            "archivedAt",
+            "createdSequence"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "trace_entries_workspaceId_workspaces_id_fk": {
+          "name": "trace_entries_workspaceId_workspaces_id_fk",
+          "tableFrom": "trace_entries",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "trace_entries_actorId_actors_id_fk": {
+          "name": "trace_entries_actorId_actors_id_fk",
+          "tableFrom": "trace_entries",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "trace_entries_sessionId_workspaceId_sessions_id_workspaceId_fk": {
+          "name": "trace_entries_sessionId_workspaceId_sessions_id_workspaceId_fk",
+          "tableFrom": "trace_entries",
+          "tableTo": "sessions",
+          "columnsFrom": [
+            "sessionId",
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id",
+            "workspaceId"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "trace_revisions": {
+      "name": "trace_revisions",
+      "columns": {
+        "traceId": {
+          "name": "traceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "editorId": {
+          "name": "editorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "references": {
+          "name": "references",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "recordedAt": {
+          "name": "recordedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "trace_revisions_traceId_trace_entries_id_fk": {
+          "name": "trace_revisions_traceId_trace_entries_id_fk",
+          "tableFrom": "trace_revisions",
+          "tableTo": "trace_entries",
+          "columnsFrom": [
+            "traceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "trace_revisions_editorId_actors_id_fk": {
+          "name": "trace_revisions_editorId_actors_id_fk",
+          "tableFrom": "trace_revisions",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "editorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "trace_revisions_traceId_revision_pk": {
+          "columns": [
+            "traceId",
+            "revision"
+          ],
+          "name": "trace_revisions_traceId_revision_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "workspace_members": {
+      "name": "workspace_members",
+      "columns": {
+        "actorId": {
+          "name": "actorId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "workspaceId": {
+          "name": "workspaceId",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "workspace_members_by_workspace": {
+          "name": "workspace_members_by_workspace",
+          "columns": [
+            "workspaceId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "workspace_members_actorId_actors_id_fk": {
+          "name": "workspace_members_actorId_actors_id_fk",
+          "tableFrom": "workspace_members",
+          "tableTo": "actors",
+          "columnsFrom": [
+            "actorId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "workspace_members_workspaceId_workspaces_id_fk": {
+          "name": "workspace_members_workspaceId_workspaces_id_fk",
+          "tableFrom": "workspace_members",
+          "tableTo": "workspaces",
+          "columnsFrom": [
+            "workspaceId"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "workspace_members_actorId_workspaceId_pk": {
+          "columns": [
+            "actorId",
+            "workspaceId"
+          ],
+          "name": "workspace_members_actorId_workspaceId_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "workspace_member_role": {
+          "name": "workspace_member_role",
+          "value": "\"workspace_members\".\"role\" IN ('viewer', 'editor')"
+        }
+      }
+    },
+    "workspaces": {
+      "name": "workspaces",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "''"
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archivedAt": {
+          "name": "archivedAt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "workspaces_status_order": {
+          "name": "workspaces_status_order",
+          "columns": [
+            "archivedAt",
+            "id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}
