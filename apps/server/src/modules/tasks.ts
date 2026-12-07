@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, getTableColumns, gt, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { resourceIdSchema, taskDetailSchema } from "@agent-trace/contracts";
 import type {
@@ -129,6 +129,21 @@ export function taskCounts(tx: DbTransaction, workspaceId: string, at: string) {
 }
 
 type TaskView = ReturnType<ReturnType<typeof taskRows>["all"]>[number];
+
+export function currentTask(tx: DbTransaction, workspaceId: string, actorId: string, at: string, sessionId?: string) {
+  return taskRows(tx, at)
+    .where(
+      and(
+        activeCard,
+        eq(cardTasks.workspaceId, workspaceId),
+        isNotNull(taskLeases.id),
+        eq(taskLeases.actorId, actorId),
+        sessionId ? eq(taskLeases.sessionId, sessionId) : undefined,
+      ),
+    )
+    .orderBy(desc(cardTasks.updatedAt), asc(cardTasks.cardId))
+    .get();
+}
 
 function lookupTask(db: Store, { workspaceId, cardId }: TaskAddress, at: string) {
   const row = taskRows(db, at)

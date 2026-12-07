@@ -8,7 +8,7 @@ const run = promisify(execFile);
 const pathLimit = gitCoordinationMetadataSchema.shape.changedPaths;
 
 interface GitCollectionOptions {
-  baseCommit?: string;
+  baseCommit?: string | undefined;
   pullRequests?: string[];
 }
 

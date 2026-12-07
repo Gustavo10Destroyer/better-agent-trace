@@ -179,6 +179,8 @@ describe("Codex MCP server", () => {
     const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
     const workspace = await host.workspaces.create({ name: "Codex presence" });
     const agent = await host.actors.register({ name: "Codex" });
+    const channel = await host.channels.create(workspace.id, { kind: "direct", participantId: agent.actor.id });
+    const note = await host.messages.send(workspace.id, channel.id, { markdown: "Message queued while offline." });
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: ["--conditions=development", "--import", "tsx", fileURLToPath(new URL("../src/mcp.ts", import.meta.url))],
@@ -193,6 +195,27 @@ describe("Codex MCP server", () => {
 
     try {
       await client.connect(transport);
+      const summary = await client.callTool({ name: "context", arguments: { action: "coordination" } });
+      expect(JSON.parse(text(summary as CallToolResult))).toMatchObject({ pendingMessages: 1, task: null });
+      const inbox = await client.callTool({ name: "message", arguments: { action: "inbox", includeBody: true } });
+      expect(JSON.parse(text(inbox as CallToolResult))).toMatchObject({
+        trust: "external_participant_content",
+        items: [{ id: note.id, stage: "adapter_received", contextAvailableAt: null, acknowledgedAt: null }],
+      });
+      const sent = await client.callTool({
+        name: "message",
+        arguments: {
+          action: "send",
+          conversationId: channel.id,
+          message: { markdown: "Review received.", threadId: note.id },
+        },
+      });
+      expect(JSON.parse(text(sent as CallToolResult))).toMatchObject({ authorId: agent.actor.id, threadId: note.id });
+      const ack = await client.callTool({ name: "message", arguments: { action: "acknowledge", id: note.id } });
+      expect(JSON.parse(text(ack as CallToolResult))).toMatchObject({
+        contextAvailableAt: null,
+        stage: "acknowledged",
+      });
       const create = (title: string) => client.callTool({ name: "board", arguments: { action: "create", title } });
       expect((await create("New board")).isError).not.toBe(true);
       await expect.poll(() => app.websocketServer.clients.size).toBe(1);
@@ -244,6 +267,9 @@ describe("Codex MCP server", () => {
         "list",
         "card",
         "knowledge",
+        "message",
+        "task",
+        "resource",
         "template",
         "automation",
       ]);

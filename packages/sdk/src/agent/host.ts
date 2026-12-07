@@ -132,6 +132,7 @@ export class AgentTraceHostRuntime {
     this.#presence.release(sessionKey);
     session.closing = (async () => {
       await Promise.allSettled(session.calls);
+      for (const runtime of this.#runtimes.values()) runtime.closeLeaseMaintenance(sessionKey);
       if (endSession) await this.#runtimeFor(this.options.locationPath).closeSessions(sessionKey);
     })();
     try {

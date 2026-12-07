@@ -50,7 +50,7 @@ export const referencesField = z.array(referenceField).max(50).optional();
 
 export const cardListIdField = z.uuidv4().optional().describe("List id. Omit it to read the card's current list.");
 
-export function page(query: { cursor?: string; limit?: number } = {}) {
+export function page(query: { cursor?: string | undefined; limit?: number | undefined } = {}) {
   return {
     ...(query.cursor ? { cursor: query.cursor } : {}),
     ...(query.limit ? { limit: query.limit } : {}),

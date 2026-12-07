@@ -3,7 +3,9 @@ import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { AgentTrace } from "../sdk.js";
 import type { RequestOptions, WorkspaceScope } from "../sdk.js";
-import type { Capabilities, Session } from "@agent-trace/contracts";
+import type { Capabilities, ResourceLease, Session, TaskLease } from "@agent-trace/contracts";
+import type { TaskLeaseMaintenance } from "../task-leases.js";
+import type { ResourceLeaseMaintenance } from "../resource-leases.js";
 import { describeError, toolFailure } from "./errors.js";
 import type { AgentOptions } from "./options.js";
 import type { AgentPresence } from "./presence.js";
@@ -45,6 +47,14 @@ export interface TraceScope {
 }
 
 const workspaceTtlMs = 30_000;
+type Maintenance = {
+  key: string;
+  workspaceId: string;
+  sessionId: string;
+  tasks: TaskLeaseMaintenance;
+  resources: ResourceLeaseMaintenance;
+  trackedTasks: Map<string, TaskLease>;
+};
 
 /**
  * Host-neutral Agent Trace tool runtime. Agent hosts provide a stable session
@@ -54,6 +64,7 @@ export class AgentTraceRuntime {
   #sdk: Promise<AgentTrace> | undefined;
   readonly #workspaces = new Map<string, { id: string; expiresAt: number }>();
   readonly #sessionStarts = new Map<string, Promise<string>>();
+  readonly #leaseMaintenance = new Map<string, Maintenance>();
 
   constructor(
     readonly options: AgentOptions,
@@ -157,6 +168,93 @@ export class AgentTraceRuntime {
     return this.#readBinding(sessionKey, workspaceId);
   }
 
+  async #maintenance(sessionKey: string, workspaceId: string, sessionId: string) {
+    const sdk = await this.sdk();
+    const index = this.#key(sessionKey, workspaceId);
+    const existing = this.#leaseMaintenance.get(index);
+    if (existing?.sessionId === sessionId) return existing;
+    this.closeLeaseMaintenance(sessionKey, workspaceId);
+    const trackedTasks = new Map<string, TaskLease>();
+    const maintainers = {
+      key: sessionKey,
+      workspaceId,
+      sessionId,
+      trackedTasks,
+      tasks: sdk.tasks.maintain({
+        onLost: ({ cardId, lease }) => {
+          if (trackedTasks.get(cardId)?.id === lease.id) trackedTasks.delete(cardId);
+        },
+      }),
+      resources: sdk.resources.maintain(),
+    };
+    this.#leaseMaintenance.set(index, maintainers);
+    return maintainers;
+  }
+
+  async trackTaskLease(sessionKey: string, workspaceId: string, cardId: string, lease: TaskLease) {
+    if ((await this.currentSession(sessionKey, workspaceId))?.sessionId !== lease.sessionId) return;
+    const maintenance = await this.#maintenance(sessionKey, workspaceId, lease.sessionId);
+    maintenance.trackedTasks.set(cardId, lease);
+    maintenance.tasks.track({ workspaceId, cardId, lease });
+  }
+
+  forgetTaskLease(sessionKey: string, workspaceId: string, cardId: string, leaseId: string) {
+    const maintenance = this.#leaseMaintenance.get(this.#key(sessionKey, workspaceId));
+    const lease = maintenance?.trackedTasks.get(cardId);
+    if (!maintenance || lease?.id !== leaseId) return;
+    maintenance.tasks.forget({ workspaceId, cardId, lease });
+    maintenance.trackedTasks.delete(cardId);
+  }
+
+  async trackResourceLease(
+    sessionKey: string,
+    workspaceId: string,
+    lease: ResourceLease & { sessionId: string | null },
+  ) {
+    if (!lease.sessionId || (await this.currentSession(sessionKey, workspaceId))?.sessionId !== lease.sessionId) return;
+    const maintenance = await this.#maintenance(sessionKey, workspaceId, lease.sessionId);
+    maintenance.resources.track({ workspaceId, lease });
+  }
+
+  forgetResourceLease(sessionKey: string, workspaceId: string, lease: ResourceLease) {
+    this.#leaseMaintenance.get(this.#key(sessionKey, workspaceId))?.resources.forget({ workspaceId, lease });
+  }
+
+  closeLeaseMaintenance(sessionKey: string, workspaceId?: string) {
+    for (const [index, maintenance] of this.#leaseMaintenance) {
+      if (maintenance.key !== sessionKey || (workspaceId && maintenance.workspaceId !== workspaceId)) continue;
+      maintenance.tasks.close();
+      maintenance.resources.close();
+      this.#leaseMaintenance.delete(index);
+    }
+  }
+
+  async restoreCoordinationLeases(sessionKey: string, workspaceId: string, sessionId: string, signal?: AbortSignal) {
+    const sdk = await this.sdk();
+    const actorId = (await sdk.ready()).actor.id;
+    await Promise.all([
+      (async () => {
+        let cursor: string | undefined;
+        do {
+          const page = await sdk.tasks.list(workspaceId, { actorId, cursor, limit: 50 }, { signal });
+          for (const task of page.items) {
+            if (task.lease?.sessionId === sessionId)
+              await this.trackTaskLease(sessionKey, workspaceId, task.cardId, task.lease);
+          }
+          cursor = page.nextCursor ?? undefined;
+        } while (cursor);
+      })(),
+      (async () => {
+        let cursor: string | undefined;
+        do {
+          const page = await sdk.resources.list(workspaceId, { actorId, sessionId, cursor, limit: 50 }, { signal });
+          for (const lease of page.items) await this.trackResourceLease(sessionKey, workspaceId, lease);
+          cursor = page.nextCursor ?? undefined;
+        } while (cursor);
+      })(),
+    ]);
+  }
+
   async attachSession(sessionKey: string, workspaceId: string, sessionId: string): Promise<Session> {
     const sdk = await this.sdk();
     const session = await sdk.sessions.get(workspaceId, sessionId);
@@ -187,6 +285,7 @@ export class AgentTraceRuntime {
     const current = await sdk.sessions.get(workspaceId, target);
     const ended = current.endedAt ? current : await sdk.sessions.end(workspaceId, target, current.revision);
     if (binding?.sessionId === target) {
+      this.closeLeaseMaintenance(sessionKey, workspaceId);
       this.presence?.leave(workspaceId, sessionKey);
       await this.#clearBinding(sessionKey, workspaceId);
     }
@@ -213,6 +312,7 @@ export class AgentTraceRuntime {
   }
 
   async forgetSessions(sessionKey: string, workspaceId?: string): Promise<void> {
+    this.closeLeaseMaintenance(sessionKey, workspaceId);
     const prefix = this.#storagePrefix();
     let cursor: string | undefined;
     do {

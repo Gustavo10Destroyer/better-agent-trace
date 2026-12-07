@@ -35,6 +35,7 @@ import {
   coordinationRepositoryPageSchema,
   coordinationRepositorySchema,
   coordinationOverviewSchema,
+  coordinationContextSchema,
   coordinationParticipantPageSchema,
   gitContextConflictsSchema,
   gitCoordinationContextPageSchema,
@@ -666,6 +667,13 @@ export class AgentTraceClient {
 
   coordinationOverview(workspaceId: string, signal?: AbortSignal) {
     return this.request(`${workspacePath(workspaceId)}/coordination/overview`, coordinationOverviewSchema, { signal });
+  }
+
+  coordinationContext(workspaceId: string, sessionId?: string, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/coordination/context`, coordinationContextSchema, {
+      query: { sessionId },
+      signal,
+    });
   }
 
   coordinationParticipants(workspaceId: string, query: CoordinationParticipantQuery = {}, signal?: AbortSignal) {

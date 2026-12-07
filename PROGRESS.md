@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C6 · Recuperação compacta e ferramentas compartilhadas
+
+`coordination.getContext` recupera a identidade, a sessão, a responsabilidade vigente, um checkpoint, as contagens da inbox e os cursores. As ferramentas compartilhadas oferecem comunicação, Task Pool e reservas aos adaptadores. O runtime revalida e retoma a manutenção das leases registradas para a sessão. Buscar o corpo da inbox pode confirmar o recebimento pelo adaptador. O reconhecimento continua explícito.
+
+Passaram build, tipos, lint, formatação e 123 testes Vitest. O teste de recuperação confirmou a retenção de progresso e checkpoint após expiração e reinício. O teste MCP por stdio confirmou consulta de mensagem, confirmação do adaptador e resposta. No Codex CLI 0.174.0, o teste chegou ao provedor local com a ferramenta de mensagens ausente na requisição. O OpenCode CLI 2.4.3 foi instalado temporariamente e a execução nativa permanece pendente. A próxima verificação é corrigir a descoberta de ferramentas no teste nativo, executar o fluxo no OpenCode e validar compaction nas duas plataformas. A C7 ainda inclui a validação distribuída em máquinas independentes.
+
 ## C5 · Ações em cartões, participantes e reservas
 
 O cartão completo oferece publicação no Task Pool, atribuição, assunção, progresso, delegação, bloqueio, retomada, conclusão e revisão. A inspeção do participante mostra suas tarefas em curso e permite atribuir trabalho disponível. O painel de reservas oferece consulta de conflitos, reserva em lote, renovação, liberação e negociação de acesso. Conversas de cartões e referências a registros e artefatos usam os recursos já existentes.

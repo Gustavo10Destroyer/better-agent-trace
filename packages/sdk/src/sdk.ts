@@ -201,6 +201,10 @@ export class CoordinationApi {
     return this.client.coordinationOverview(workspaceId, options.signal);
   }
 
+  getContext(workspaceId: string, options: RequestOptions = {}) {
+    return this.client.coordinationContext(workspaceId, options.sessionId, options.signal);
+  }
+
   participants(workspaceId: string, query: CoordinationParticipantQuery = {}, options: RequestOptions = {}) {
     return this.client.coordinationParticipants(workspaceId, query, options.signal);
   }

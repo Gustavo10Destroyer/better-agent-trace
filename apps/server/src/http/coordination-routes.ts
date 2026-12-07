@@ -1,5 +1,7 @@
 import {
   apiErrorSchema,
+  coordinationContextQuerySchema,
+  coordinationContextSchema,
   coordinationOverviewSchema,
   coordinationParticipantPageSchema,
   coordinationParticipantQuerySchema,
@@ -12,6 +14,20 @@ const root = "/api/v1/workspaces/:workspaceId/coordination";
 const params = coordinationWorkspaceParamsSchema;
 
 export function registerCoordinationRoutes(app: LocalApp, overview: CoordinationOverview, { auth }: LocalAccess) {
+  app.get(
+    `${root}/context`,
+    {
+      schema: {
+        params,
+        querystring: coordinationContextQuerySchema,
+        response: { 200: coordinationContextSchema, default: apiErrorSchema },
+      },
+    },
+    async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      return overview.context(auth(req), req.params.workspaceId, req.query.sessionId);
+    },
+  );
   app.get(
     `${root}/overview`,
     {

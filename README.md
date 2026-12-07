@@ -69,6 +69,8 @@ Use `sdk.workspaces.presence(workspaceId)` para o snapshot e `participantPresenc
 
 No WebSocket, passe `privateAfter` para receber também as notificações privadas. No iterador do SDK, `private.event` traz a notificação e `private.reset` indica que o consumidor precisa reler o estado autoritativo. [Decisão de audiência](docs/adr/0023-coordination-event-audiences.md)
 
+Use `sdk.coordination.getContext(workspaceId, { sessionId })` para retomar com a responsabilidade vigente, um resumo de checkpoint e os cursores. As ferramentas compartilhadas expõem essa operação como `context.coordination`. O corpo das mensagens pode ser solicitado pela inbox quando precisar dele.
+
 ## Task Pool pela API e pelo SDK
 
 `sdk.tasks.list(workspaceId)` lista o pool de um workspace. Sem ID, agrega workspaces autorizados. Use `sdk.tasks.available` para filtrar tarefas livres, com dependências satisfeitas e compatíveis com a atribuição. `sdk.tasks.publish` disponibiliza um cartão existente, e `sdk.tasks.create` cria e publica um cartão pela mesma transação do Kanban.

@@ -71,6 +71,7 @@ export const renewReservationBatchResultSchema = z.object({
 export const resourceReservationQuerySchema = pageQuerySchema.extend({
   state: z.enum(["active", "history"]).default("active"),
   actorId: resourceIdSchema.optional(),
+  sessionId: resourceIdSchema.optional(),
   conflicts: z.literal("true").optional(),
 });
 export const releaseReservationSchema = z.strictObject({

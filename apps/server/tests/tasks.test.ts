@@ -146,6 +146,20 @@ it("recovers expired work after restart with the checkpoint, progress, and previ
     checkpointId: checkpoint.id,
     ...authority(claimed.lease),
   });
+  const channel = await beta.sdk.channels.create(workspaceId, { kind: "direct", participantId: alpha.actor.id });
+  await beta.sdk.messages.send(workspaceId, channel.id, { markdown: "Private handoff", mentionIds: [alpha.actor.id] });
+  const context = await alpha.sdk.coordination.getContext(workspaceId, { sessionId: sessions[0].id });
+  expect(context).toMatchObject({
+    actor: { id: alpha.actor.id },
+    task: { cardId: task.cardId, progress: 53, lease: { id: progress.lease!.id } },
+    checkpoint: { id: checkpoint.id, objective: "Preserve work" },
+    unreadMentions: 1,
+    pendingMessages: 1,
+  });
+  expect(JSON.stringify(context)).not.toContain("Private handoff");
+  await expect(alpha.sdk.coordination.getContext(workspaceId, { sessionId: sessions[1].id })).rejects.toMatchObject({
+    status: 403,
+  });
 
   vi.setSystemTime(new Date("2026-12-08T12:00:02Z"));
   const renewal = await alpha.sdk.tasks.renew(workspaceId, {
@@ -153,6 +167,7 @@ it("recovers expired work after restart with the checkpoint, progress, and previ
   });
   expect(renewal.items[0]).toMatchObject({ expiresAt: "2026-12-08T12:00:07.000Z" });
   vi.setSystemTime(new Date("2026-12-08T12:00:08Z"));
+  expect((await alpha.sdk.coordination.getContext(workspaceId, { sessionId: sessions[0].id })).task).toBeNull();
   expect((await beta.sdk.tasks.available(workspaceId)).items).toContainEqual(
     expect.objectContaining({
       cardId: task.cardId,
@@ -172,6 +187,8 @@ it("recovers expired work after restart with the checkpoint, progress, and previ
     revision: progress.revision,
     sessionId: sessions[1].id,
   });
+  const recovered = await resumed.coordination.getContext(workspaceId, { sessionId: sessions[1].id });
+  expect(recovered).toMatchObject({ checkpoint: { id: checkpoint.id }, task: { lease: { id: pickedUp.lease!.id } } });
   expect(pickedUp).toMatchObject({ progress: 53, checkpointId: checkpoint.id, lease: { actorId: beta.actor.id } });
   expect(pickedUp.lease!.id).not.toBe(progress.lease!.id);
   expect((await resumed.tasks.leases(workspaceId, task.cardId)).items).toEqual(
