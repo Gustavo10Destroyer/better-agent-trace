@@ -20,8 +20,10 @@ import { registerKanbanRoutes } from "./http/kanban-routes.js";
 import { protectLocalAccess } from "./http/local-access.js";
 import { registerParticipantRoutes } from "./http/participant-routes.js";
 import { registerSearchRoutes } from "./http/search-routes.js";
+import { registerTaskRoutes } from "./http/task-routes.js";
 import { registerTemplateRoutes } from "./http/template-routes.js";
 import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
+import { taskPolicy } from "./infra/local-config.js";
 import { openDatabase } from "./infra/database.js";
 import { Attachments, maxUploadBytes } from "./modules/attachments.js";
 import { Actors } from "./modules/actors.js";
@@ -40,6 +42,8 @@ import { ExecutionHosts } from "./modules/execution-hosts.js";
 import { SessionStatus } from "./modules/session-status.js";
 import { Sessions } from "./modules/sessions.js";
 import { Participants } from "./modules/participants.js";
+import { reapTaskLeases } from "./modules/task-leases.js";
+import { Tasks } from "./modules/tasks.js";
 import { Templates } from "./modules/templates.js";
 import { Workspaces } from "./modules/workspaces.js";
 
@@ -52,9 +56,18 @@ interface AppOptions {
   webRoot?: string;
   publicOrigin?: URL;
   logger?: boolean;
+  taskExecution?: ReturnType<typeof taskPolicy>;
 }
 
-export async function createApp({ dataDir, port, devWebPort, webRoot, publicOrigin, logger = false }: AppOptions) {
+export async function createApp({
+  dataDir,
+  port,
+  devWebPort,
+  webRoot,
+  publicOrigin,
+  logger = false,
+  taskExecution = taskPolicy(),
+}: AppOptions) {
   const store = openDatabase(dataDir);
   const app = Fastify({
     logger,
@@ -143,6 +156,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, publicOrig
 
     const kanban = new Kanban(store.db);
     registerKanbanRoutes(app, kanban, access);
+    registerTaskRoutes(app, new Tasks(store.db, kanban, taskExecution), access);
     registerWorkspaceStream(app, store.db, access);
     registerKnowledgeRoutes(app, store.db, new Knowledge(store.db), new KnowledgeReferences(store.db), access);
     registerTemplateRoutes(app, new Templates(store.db), access);
@@ -164,6 +178,20 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, publicOrig
       }, 500).unref();
     });
     app.addHook("preClose", async () => clearInterval(timer));
+
+    let leaseTimer: ReturnType<typeof setInterval> | undefined;
+    const expireLeases = () => {
+      try {
+        reapTaskLeases(store.db);
+      } catch {
+        app.log.warn("Task lease expiration will retry");
+      }
+    };
+    app.addHook("onReady", async () => {
+      expireLeases();
+      leaseTimer = setInterval(expireLeases, 2_000).unref();
+    });
+    app.addHook("preClose", async () => clearInterval(leaseTimer));
 
     registerAttachmentRoutes(app, new Attachments(store.db, dataDir, uploadLimit), access);
 

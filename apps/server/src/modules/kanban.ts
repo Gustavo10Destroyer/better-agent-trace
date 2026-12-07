@@ -13,6 +13,7 @@ import { appendEvent, latestSequence } from "./events.js";
 import { createOnce } from "./idempotency.js";
 import { planInsertion, rankBetween } from "./ranks.js";
 import { assertSessionOwner } from "./sessions.js";
+import { archiveTaskLeases } from "./task-leases.js";
 import { getWorkspace } from "./workspaces.js";
 
 type Connection = AgentTraceDb | DbTransaction;
@@ -350,6 +351,7 @@ export class Kanban {
       archived ? "archived" : "restored",
       (item, tx, collection, at) => {
         if (Boolean(item.archivedAt) === archived) return null;
+        if (archived) archiveTaskLeases(tx, scope.workspaceId, actorId, at, item);
         return archived ? { archivedAt: at } : { archivedAt: null, rank: reserveRank(tx, collection, null) };
       },
       sessionId,

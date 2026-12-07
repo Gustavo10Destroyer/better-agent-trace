@@ -60,6 +60,10 @@ import {
   tracePageSchema,
   traceRevisionPageSchema,
   traceSchema,
+  taskDetailSchema,
+  taskLeaseHistoryPageSchema,
+  taskPageSchema,
+  renewTaskLeasesResultSchema,
   workspaceCursorSchema,
   workspaceHistoryPageSchema,
   workspacePageSchema,
@@ -76,6 +80,12 @@ import type {
   BulkCardsInput,
   CardAddress,
   CardCommand,
+  ClaimTask,
+  CreateTask,
+  RenewTaskLeases,
+  TaskCommand,
+  TaskPageQuery,
+  TaskPublication,
   CardProjectionQuery,
   CardResourcesQuery,
   CatalogInput,
@@ -689,6 +699,57 @@ export class AgentTraceClient {
     });
   }
 
+  tasks(workspaceId: string | undefined, query: TaskPageQuery = {}, signal?: AbortSignal) {
+    return this.request(workspaceId ? `${workspacePath(workspaceId)}/tasks` : "/tasks", taskPageSchema, {
+      query,
+      signal,
+    });
+  }
+
+  task(workspaceId: string, cardId: string, signal?: AbortSignal) {
+    return this.request(taskPath(workspaceId, cardId), taskDetailSchema, { signal });
+  }
+
+  createTask(workspaceId: string, input: CreateTask, key?: string, sessionId?: string) {
+    return this.request(`${workspacePath(workspaceId)}/tasks`, taskDetailSchema, {
+      method: "POST",
+      body: input,
+      key,
+      sessionId,
+    });
+  }
+
+  publishTask(workspaceId: string, cardId: string, input: TaskPublication) {
+    return this.request(`${taskPath(workspaceId, cardId)}/publication`, taskDetailSchema, {
+      method: "POST",
+      body: input,
+    });
+  }
+
+  claimTask(workspaceId: string, cardId: string, input: ClaimTask, key?: string) {
+    return this.request(`${taskPath(workspaceId, cardId)}/claim`, taskDetailSchema, {
+      method: "POST",
+      body: input,
+      key,
+    });
+  }
+
+  renewTaskLeases(workspaceId: string, input: RenewTaskLeases, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/tasks/leases/renew`, renewTaskLeasesResultSchema, {
+      method: "POST",
+      body: input,
+      signal,
+    });
+  }
+
+  taskCommand(workspaceId: string, cardId: string, input: TaskCommand) {
+    return this.request(`${taskPath(workspaceId, cardId)}/command`, taskDetailSchema, { method: "POST", body: input });
+  }
+
+  taskLeases(workspaceId: string, cardId: string, query: PageQuery = {}, signal?: AbortSignal) {
+    return this.request(`${taskPath(workspaceId, cardId)}/leases`, taskLeaseHistoryPageSchema, { query, signal });
+  }
+
   executionHosts(query: PageQuery = {}, signal?: AbortSignal) {
     return this.request("/execution-hosts", executionHostPageSchema, { query, signal });
   }
@@ -815,4 +876,8 @@ function sessionPath(workspaceId: string, sessionId: string) {
 
 export function getHealth(baseUrl = "", signal?: AbortSignal) {
   return new AgentTraceClient(baseUrl).health(signal);
+}
+
+function taskPath(workspaceId: string, cardId: string) {
+  return `${workspacePath(workspaceId)}/tasks/${encodeURIComponent(cardId)}`;
 }

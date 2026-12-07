@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C1.4 e C2 · Primeira fatia do Task Pool
+
+A migração 0012 acrescenta metadados operacionais aos cartões e mantém o histórico de leases por geração. API e SDK oferecem criação no Kanban, publicação, filtros e visão global autorizada, subtarefas, atribuição, claim, progresso, bloqueio, retomada, conclusão e liberação. Leases usam revisão, ator, sessão e prazos validados pelo servidor. O SDK renova lotes em segundo plano quando o consumidor registra as leases. [ADR 0024](docs/adr/0024-task-lease-authority.md)
+
+Os testes verificam disputa pelo mesmo cartão, limites simultâneos, paginação, dependências, perda de sessão, arquivamento, recuperação após reinício e retenção de progresso e checkpoint. Um teste com dois processos Fastify independentes sobre o mesmo SQLite confirmou que apenas um claim persiste. Passaram 110 testes Vitest, os 26 cenários Chromium, build, tipos, lint e formatação. Em seguida, completar convites de delegação, colaboração e revisão opcional na C2.
+
 ## C1.3 · Sincronização por audiência
 
 A migração 0011 acrescenta notificações duráveis por workspace e destinatário. REST lê os dois cursores no mesmo snapshot e oferece replay incremental paginado. O WebSocket pode acompanhar os dois fluxos na mesma conexão e revalida a autorização. A revogação de host é a primeira mudança que publica uma notificação privada no mesmo commit do evento público de encerramento. [ADR 0023](docs/adr/0023-coordination-event-audiences.md)
@@ -35,15 +41,15 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 - **Regressão corrigida:** o tooltip do controle Fechar visualização podia consumir Escape na prévia de vídeo do cartão. O mesmo Escape fecha a prévia enquanto o tooltip está aberto, com cobertura explícita no E2E de mídia.
 - **Ambiente:** a revisão do protótipo roda só em Vite, porta 15437. A regressão da aplicação usa banco temporário e servidor compilado isolado na porta 14310. A instância pessoal pode ficar parada para a aprovação visual.
 
-| Fase                       | Situação                     |
-| -------------------------- | ---------------------------- |
-| C0 · Análise e protótipo   | Concluída                    |
-| C1 · Infraestrutura        | C1.3 entregue, C1.4 a seguir |
-| C2 · Global Task Pool      | Planejada                    |
-| C3 · Comunicação           | Planejada                    |
-| C4 · Resource Reservations | Planejada                    |
-| C5 · Coordination Hub      | Planejada                    |
-| C6 · SDK e integrações     | Planejada                    |
-| C7 · Validação distribuída | Planejada                    |
+| Fase                       | Situação         |
+| -------------------------- | ---------------- |
+| C0 · Análise e protótipo   | Concluída        |
+| C1 · Infraestrutura        | C1 entregue      |
+| C2 · Global Task Pool      | Em implementação |
+| C3 · Comunicação           | Planejada        |
+| C4 · Resource Reservations | Planejada        |
+| C5 · Coordination Hub      | Planejada        |
+| C6 · SDK e integrações     | Planejada        |
+| C7 · Validação distribuída | Planejada        |
 
 Consulte o [plano consolidado](COORDINATION_PLAN.md) para os critérios de aceitação por fatia. A revisão visual da aplicação integrada está prevista para a C5.

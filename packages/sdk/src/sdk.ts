@@ -8,6 +8,12 @@ import type {
   BulkCardsInput,
   CardAddress,
   CardCommand,
+  ClaimTask,
+  CreateTask,
+  RenewTaskLeases,
+  TaskCommand,
+  TaskPageQuery,
+  TaskPublication,
   CardProjectionQuery,
   CardResourcesQuery,
   CatalogInput,
@@ -45,6 +51,8 @@ import type { Capabilities } from "@agent-trace/contracts";
 
 import { PermissionDeniedError } from "./errors.js";
 import { paginate } from "./pagination.js";
+import { TaskLeaseMaintenance } from "./task-leases.js";
+import type { TaskLeaseMaintenanceOptions } from "./task-leases.js";
 import { watchWorkspace } from "./watch.js";
 import type { WatchOptions, WorkspaceWatchEvent } from "./watch.js";
 
@@ -218,6 +226,50 @@ export class BindingsApi {
   restore(workspaceId: string, bindingId: string, revision: number, options: RequestOptions = {}) {
     void options;
     return this.client.setBindingArchived(workspaceId, bindingId, revision, false);
+  }
+}
+
+export class TasksApi {
+  constructor(private readonly client: AgentTraceClient) {}
+
+  list(workspaceId?: string, query: TaskPageQuery = {}, options: RequestOptions = {}) {
+    return this.client.tasks(workspaceId, query, options.signal);
+  }
+
+  available(workspaceId?: string, query: Omit<TaskPageQuery, "available"> = {}, options: RequestOptions = {}) {
+    return this.list(workspaceId, { ...query, available: true }, options);
+  }
+
+  get(workspaceId: string, cardId: string, options: RequestOptions = {}) {
+    return this.client.task(workspaceId, cardId, options.signal);
+  }
+
+  create(workspaceId: string, input: CreateTask, options: RequestOptions = {}) {
+    return this.client.createTask(workspaceId, input, options.key, options.sessionId);
+  }
+
+  publish(workspaceId: string, cardId: string, input: TaskPublication) {
+    return this.client.publishTask(workspaceId, cardId, input);
+  }
+
+  claim(workspaceId: string, cardId: string, input: ClaimTask, options: RequestOptions = {}) {
+    return this.client.claimTask(workspaceId, cardId, input, options.key);
+  }
+
+  renew(workspaceId: string, input: RenewTaskLeases, options: RequestOptions = {}) {
+    return this.client.renewTaskLeases(workspaceId, input, options.signal);
+  }
+
+  maintain(options: TaskLeaseMaintenanceOptions = {}) {
+    return new TaskLeaseMaintenance(this.client, options);
+  }
+
+  command(workspaceId: string, cardId: string, input: TaskCommand) {
+    return this.client.taskCommand(workspaceId, cardId, input);
+  }
+
+  leases(workspaceId: string, cardId: string, query: PageQuery = {}, options: RequestOptions = {}) {
+    return this.client.taskLeases(workspaceId, cardId, query, options.signal);
   }
 }
 
@@ -1134,6 +1186,7 @@ export class AgentTrace {
   readonly coordination: CoordinationApi;
   readonly bindings: BindingsApi;
   readonly sessions: SessionsApi;
+  readonly tasks: TasksApi;
   readonly kanban: KanbanApi;
   readonly boards: BoardsApi;
   readonly lists: ListsApi;
@@ -1158,6 +1211,7 @@ export class AgentTrace {
     this.coordination = new CoordinationApi(this.client);
     this.bindings = new BindingsApi(this.client);
     this.sessions = new SessionsApi(this.client);
+    this.tasks = new TasksApi(this.client);
     this.kanban = new KanbanApi(this.client);
     this.boards = new BoardsApi(this.client);
     this.lists = new ListsApi(this.client);

@@ -3,7 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Actor, CardAddress, CardCommand } from "@agent-trace/contracts";
 import type { DbTransaction } from "../infra/database.js";
 import { actors, cardComments, cardDependencies, commentMentions } from "../infra/schema.js";
-import { requireCard } from "./card-scope.js";
+import { requireWorkspaceCard } from "./card-scope.js";
 import { DomainError } from "./errors.js";
 import { can } from "./permissions.js";
 
@@ -53,7 +53,7 @@ export function applyComment(tx: DbTransaction, cardId: string, actor: Actor, cm
 
 function validateTarget(tx: DbTransaction, address: CardAddress, targetId: string, relationship: "blocks" | "relates") {
   if (targetId === address.cardId) throw new DomainError(400, "DEPENDENCY_SELF", "A card cannot depend on itself.");
-  requireCard(tx, { ...address, cardId: targetId }, true);
+  requireWorkspaceCard(tx, address.workspaceId, targetId, true);
   const duplicate = tx
     .select({ id: cardDependencies.id })
     .from(cardDependencies)

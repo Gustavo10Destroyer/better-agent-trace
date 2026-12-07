@@ -50,6 +50,17 @@ export function requireCard(db: CardConnection, address: CardAddress, active = f
   return cardSchema.parse(result.card);
 }
 
+export function requireWorkspaceCard(db: CardConnection, workspaceId: string, cardId: string, active = false) {
+  const location = db
+    .select({ boardId: list.parentId })
+    .from(kanbanItems)
+    .innerJoin(list, and(eq(kanbanItems.parentId, list.id), eq(list.kind, "list")))
+    .where(and(eq(kanbanItems.id, cardId), eq(kanbanItems.workspaceId, workspaceId), eq(kanbanItems.kind, "card")))
+    .get();
+  if (!location?.boardId) throw new DomainError(404, "KANBAN_ITEM_NOT_FOUND", "Card not found in this workspace.");
+  return requireCard(db, { workspaceId, cardId, boardId: location.boardId }, active);
+}
+
 export function reviseCard(
   tx: DbTransaction,
   address: CardAddress,

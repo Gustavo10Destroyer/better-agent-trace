@@ -19,6 +19,7 @@ import { appendEvent } from "./events.js";
 import { executionHostScope, localExecutionHost, requireExecutionHost } from "./execution-hosts.js";
 import { createOnce } from "./idempotency.js";
 import { cursorPage } from "./pages.js";
+import { archiveTaskLeases } from "./task-leases.js";
 import { workspaceRole, workspaceScope } from "./workspace-access.js";
 
 const workspaceSummaryColumns = {
@@ -165,6 +166,7 @@ export class Workspaces {
 
         const now = new Date().toISOString();
         if (archive) {
+          archiveTaskLeases(tx, id, actorId, now);
           const ended = tx
             .update(sessions)
             .set({ state: "ended", endedAt: now, revision: sql`${sessions.revision} + 1` })

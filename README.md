@@ -69,6 +69,25 @@ Use `sdk.workspaces.presence(workspaceId)` para o snapshot e `participantPresenc
 
 No WebSocket, passe `privateAfter` para receber também as notificações privadas. No iterador do SDK, `private.event` traz a notificação e `private.reset` indica que o consumidor precisa reler o estado autoritativo. [Decisão de audiência](docs/adr/0023-coordination-event-audiences.md)
 
+## Task Pool pela API e pelo SDK
+
+`sdk.tasks.list(workspaceId)` lista o pool de um workspace. Sem ID, agrega workspaces autorizados. Use `sdk.tasks.available` para filtrar tarefas livres, com dependências satisfeitas e compatíveis com a atribuição. `sdk.tasks.publish` disponibiliza um cartão existente, e `sdk.tasks.create` cria e publica um cartão pela mesma transação do Kanban.
+
+```ts
+const task = await sdk.tasks.get(workspaceId, cardId);
+const session = await sdk.sessions.start(workspaceId);
+const claimed = await sdk.tasks.claim(workspaceId, cardId, {
+  revision: task.revision,
+  sessionId: session.id,
+});
+const controller = new AbortController();
+const keeper = sdk.tasks.maintain({ onLost: () => controller.abort() });
+keeper.track({ workspaceId, cardId, lease: claimed.lease! });
+// Encerre keeper.close() quando a execução terminar.
+```
+
+Operações protegidas recebem a revisão atual e o par `leaseId` e `sessionId`. Ao recuperar uma sessão, confirme essa geração com `sdk.tasks.renew` antes de continuar. Configure a duração em milissegundos com `AGENT_TRACE_TASK_LEASE_MS` (padrão 300000) e o limite simultâneo por participante com `AGENT_TRACE_TASK_CONCURRENCY` (padrão 3). [Decisão de autoridade](docs/adr/0024-task-lease-authority.md)
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

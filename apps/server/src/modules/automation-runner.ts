@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, getTableColumns, gt, inArray, isNull, lte, ne, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import { actorSchema } from "@agent-trace/contracts";
 import type {
   Actor,
   AutomationAction,
@@ -27,6 +26,7 @@ import { requireCard } from "./card-scope.js";
 import { DomainError } from "./errors.js";
 import { appendEvent, latestSequence } from "./events.js";
 import type { Kanban } from "./kanban.js";
+import { systemActor } from "./system-actors.js";
 
 type Rule = typeof automationRules.$inferSelect;
 type Trigger = Exclude<AutomationTrigger, { type: "due" }>;
@@ -35,28 +35,6 @@ type Outcome = { status: "applied" | "skipped" | "failed"; reason: string | null
 const lane = alias(kanbanItems, "automation_lane");
 const batchSize = 25;
 const jobName = "Automação";
-
-function systemActor(tx: DbTransaction, at: string) {
-  const current = tx
-    .select()
-    .from(actors)
-    .where(and(eq(actors.type, "system"), eq(actors.name, jobName)))
-    .get();
-  return actorSchema.parse(
-    current ??
-      tx
-        .insert(actors)
-        .values({
-          id: randomUUID(),
-          type: "system",
-          name: jobName,
-          createdAt: at,
-          updatedAt: at,
-        })
-        .returning()
-        .get(),
-  );
-}
 
 function sourceEvents(tx: DbTransaction, rule: Rule, trigger: Trigger) {
   const types: Record<Trigger["type"], string> = {
@@ -231,7 +209,7 @@ export class AutomationRunner {
 
   private process(tx: DbTransaction, rule: Rule, sources: Source[], at: string) {
     if (!sources.length) return;
-    const actor = systemActor(tx, at);
+    const actor = systemActor(tx, jobName, at);
     const { workspaceId, boardId } = rule;
     for (const source of sources) {
       const duplicate = tx

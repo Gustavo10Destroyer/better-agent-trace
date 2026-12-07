@@ -9,6 +9,8 @@ import type {
   FieldValue,
   Reference,
   TraceKind,
+  TaskPriority,
+  TaskState,
 } from "@agent-trace/contracts";
 
 export const actors = sqliteTable(
@@ -550,6 +552,88 @@ export const checkpoints = sqliteTable(
     uniqueIndex("checkpoint_workspace_sequence").on(t.workspaceId, t.createdSequence),
     index("checkpoints_workspace_session").on(t.workspaceId, t.sessionId, t.createdSequence),
     foreignKey({ columns: [t.sessionId, t.workspaceId], foreignColumns: [sessions.id, sessions.workspaceId] }),
+  ],
+);
+
+export const cardTasks = sqliteTable(
+  "card_tasks",
+  {
+    cardId: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    cardKind: text().$type<"card">().notNull().default("card"),
+    parentCardId: text(),
+    published: integer({ mode: "boolean" }).notNull().default(true),
+    revision: integer().notNull().default(1),
+    state: text().$type<TaskState>().notNull().default("available"),
+    priority: text().$type<TaskPriority>().notNull().default("normal"),
+    progress: integer().notNull().default(0),
+    requirements: text({ mode: "json" }).$type<string[]>().notNull(),
+    assignedActorId: text().references(() => actors.id),
+    blocker: text(),
+    checkpointId: text().references(() => checkpoints.id),
+    result: text(),
+    evidenceIds: text({ mode: "json" }).$type<string[]>().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [
+    check("card_task_kind", sql`${t.cardKind} = 'card'`),
+    check("card_task_parent", sql`${t.parentCardId} IS NULL OR ${t.parentCardId} <> ${t.cardId}`),
+    check("card_task_progress", sql`${t.progress} BETWEEN 0 AND 100`),
+    foreignKey({
+      columns: [t.cardId, t.workspaceId, t.cardKind],
+      foreignColumns: [kanbanItems.id, kanbanItems.workspaceId, kanbanItems.kind],
+    }),
+    foreignKey({
+      columns: [t.parentCardId, t.workspaceId, t.cardKind],
+      foreignColumns: [kanbanItems.id, kanbanItems.workspaceId, kanbanItems.kind],
+    }),
+    uniqueIndex("card_task_scope").on(t.cardId, t.workspaceId),
+    index("card_task_pool").on(t.workspaceId, t.published, t.cardId),
+  ],
+);
+
+export const taskLeases = sqliteTable(
+  "task_leases",
+  {
+    id: text().primaryKey(),
+    cardId: text().notNull(),
+    workspaceId: text().notNull(),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    sessionId: text().notNull(),
+    acquiredAt: text().notNull(),
+    expiresAt: text().notNull(),
+    endedAt: text(),
+    endReason: text({
+      enum: [
+        "expired",
+        "session_ended",
+        "archived",
+        "released",
+        "review_requested",
+        "completed",
+        "cancelled",
+        "transferred",
+      ],
+    }),
+  },
+  (t) => [
+    foreignKey({ columns: [t.cardId, t.workspaceId], foreignColumns: [cardTasks.cardId, cardTasks.workspaceId] }),
+    foreignKey({ columns: [t.sessionId, t.workspaceId], foreignColumns: [sessions.id, sessions.workspaceId] }),
+    uniqueIndex("task_active_lease")
+      .on(t.cardId)
+      .where(sql`${t.endedAt} IS NULL`),
+    index("task_lease_history").on(t.cardId, t.id),
+    index("task_lease_expiry")
+      .on(t.expiresAt, t.id)
+      .where(sql`${t.endedAt} IS NULL`),
+    index("actor_task_leases")
+      .on(t.actorId, t.expiresAt)
+      .where(sql`${t.endedAt} IS NULL`),
+    check("task_lease_end", sql`(${t.endedAt} IS NULL) = (${t.endReason} IS NULL)`),
   ],
 );
 
