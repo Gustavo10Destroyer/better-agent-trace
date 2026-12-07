@@ -308,3 +308,143 @@ it("renews a batch atomically and honors blocking dependencies across boards of 
     endReason: "session_ended",
   });
 });
+
+it("transfers authority only after acceptance, supports explicit contributors, and records human review", async () => {
+  const { input } = await board();
+  const { workspaceId, boardId, listId } = input;
+  const alice = await agent("Alice", workspaceId);
+  const bob = await agent("Bob", workspaceId);
+  const person = await host.client.createParticipant({
+    type: "human",
+    name: "Reviewer",
+    memberships: [{ workspaceId, role: "editor" }],
+  });
+  const credential = await host.client.issueParticipantCredential(person.id, person.revision);
+  const reviewer = new AgentTrace({ baseUrl, token: credential.token });
+  const [aliceSession, bobSession] = await Promise.all([
+    alice.sdk.sessions.start(workspaceId),
+    bob.sdk.sessions.start(workspaceId),
+  ]);
+  const task = await host.tasks.create(workspaceId, {
+    boardId,
+    listId,
+    title: "Shared task",
+    requirements: ["Keep the API compatible"],
+    desiredCapabilities: ["typescript"],
+  });
+  expect((await bob.sdk.tasks.available(workspaceId, { capability: "typescript" })).items).toContainEqual(
+    expect.objectContaining({ cardId: task.cardId, desiredCapabilities: ["typescript"] }),
+  );
+  expect((await bob.sdk.tasks.list(workspaceId, { capability: "python" })).items).toEqual([]);
+  const assigned = await host.tasks.command(workspaceId, task.cardId, {
+    action: "assign",
+    actorId: alice.actor.id,
+    revision: task.revision,
+  });
+  await expect(
+    bob.sdk.tasks.claim(workspaceId, task.cardId, { revision: assigned.revision, sessionId: bobSession.id }),
+  ).rejects.toMatchObject({ response: { error: { code: "TASK_UNAVAILABLE" } } });
+  const claimed = await alice.sdk.tasks.claim(workspaceId, task.cardId, {
+    revision: assigned.revision,
+    sessionId: aliceSession.id,
+  });
+  const aliceLease = authority(claimed.lease);
+  const contribution = {
+    action: "contribute" as const,
+    progress: 64,
+    sessionId: bobSession.id,
+    leaseId: aliceLease.leaseId,
+  };
+  await expect(
+    bob.sdk.tasks.command(workspaceId, task.cardId, { ...contribution, revision: claimed.revision }),
+  ).rejects.toMatchObject({ status: 403 });
+  const added = await alice.sdk.tasks.command(workspaceId, task.cardId, {
+    action: "set_collaborator",
+    actorId: bob.actor.id,
+    role: "contributor",
+    revision: claimed.revision,
+    ...aliceLease,
+  });
+  const contributed = await bob.sdk.tasks.command(workspaceId, task.cardId, {
+    ...contribution,
+    revision: added.revision,
+  });
+  expect(contributed).toMatchObject({ progress: 64, lease: { actorId: alice.actor.id } });
+  const offered = await alice.sdk.tasks.command(workspaceId, task.cardId, {
+    action: "delegate",
+    actorId: bob.actor.id,
+    revision: contributed.revision,
+    ...aliceLease,
+  });
+  expect(offered).toMatchObject({
+    delegation: { fromActorId: alice.actor.id, toActorId: bob.actor.id },
+    lease: { actorId: alice.actor.id },
+  });
+  expect((await bob.sdk.coordination.sync(workspaceId, { privateAfter: 0 })).private.items).toContainEqual(
+    expect.objectContaining({ type: "task.delegate", entityId: task.cardId }),
+  );
+  expect((await reviewer.coordination.sync(workspaceId, { privateAfter: 0 })).private.items).toEqual([]);
+  const transferred = await bob.sdk.tasks.command(workspaceId, task.cardId, {
+    action: "accept_delegation",
+    delegationId: offered.delegation!.id,
+    revision: offered.revision,
+    sessionId: bobSession.id,
+  });
+  expect(transferred).toMatchObject({ progress: 64, delegation: null, lease: { actorId: bob.actor.id } });
+  expect(transferred.lease?.id).not.toBe(aliceLease.leaseId);
+  await expect(
+    alice.sdk.tasks.command(workspaceId, task.cardId, {
+      action: "release",
+      revision: transferred.revision,
+      ...aliceLease,
+    }),
+  ).rejects.toMatchObject({ response: { error: { code: "LEASE_UNAVAILABLE" } } });
+
+  const pending = await bob.sdk.tasks.command(workspaceId, task.cardId, {
+    action: "request_review",
+    reviewerId: person.id,
+    result: "Ready for inspection",
+    revision: transferred.revision,
+    ...authority(transferred.lease),
+  });
+  expect(pending).toMatchObject({ state: "ready_for_review", review: { reviewerId: person.id }, lease: null });
+  await expect(
+    bob.sdk.tasks.command(workspaceId, task.cardId, {
+      action: "review",
+      decision: "approve",
+      reason: "Self review",
+      revision: pending.revision,
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  const returned = await reviewer.tasks.command(workspaceId, task.cardId, {
+    action: "review",
+    decision: "return",
+    reason: "Add follow-up evidence",
+    revision: pending.revision,
+  });
+  expect(returned).toMatchObject({ state: "available", assignedActorId: bob.actor.id, review: null });
+  const retried = await bob.sdk.tasks.claim(workspaceId, task.cardId, {
+    revision: returned.revision,
+    sessionId: bobSession.id,
+  });
+  const pendingAgain = await bob.sdk.tasks.command(workspaceId, task.cardId, {
+    action: "request_review",
+    reviewerId: person.id,
+    result: "Updated",
+    revision: retried.revision,
+    ...authority(retried.lease),
+  });
+  const approved = await reviewer.tasks.command(workspaceId, task.cardId, {
+    action: "review",
+    decision: "approve",
+    reason: "Verified",
+    revision: pendingAgain.revision,
+  });
+  expect(approved).toMatchObject({ state: "completed", result: "Updated", review: null });
+  expect((await host.tasks.leases(workspaceId, task.cardId)).items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ actorId: alice.actor.id, endReason: "transferred" }),
+      expect.objectContaining({ actorId: bob.actor.id, endReason: "review_requested" }),
+    ]),
+  );
+});

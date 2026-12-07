@@ -88,6 +88,8 @@ keeper.track({ workspaceId, cardId, lease: claimed.lease! });
 
 Operações protegidas recebem a revisão atual e o par `leaseId` e `sessionId`. Ao recuperar uma sessão, confirme essa geração com `sdk.tasks.renew` antes de continuar. Configure a duração em milissegundos com `AGENT_TRACE_TASK_LEASE_MS` (padrão 300000) e o limite simultâneo por participante com `AGENT_TRACE_TASK_CONCURRENCY` (padrão 3). [Decisão de autoridade](docs/adr/0024-task-lease-authority.md)
 
+Use `sdk.tasks.command` para oferecer uma delegação, aceitar com a sessão do destinatário e cadastrar colaboradores. Contribuições registram progresso ou evidências sob a geração vigente. A revisão opcional recebe resultado e evidências e permite aprovar ou devolver o cartão ao responsável. As capacidades desejadas ficam disponíveis como metadados e podem ser filtradas no pool.
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

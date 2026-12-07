@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C2 · Delegação, colaboração e revisão
+
+A migração 0013 mantém ofertas de delegação, colaboradores, requisitos de capacidade e revisão no cartão. O destinatário aceita com sessão própria e recebe uma nova geração. Colaboradores registram progresso e evidências na geração vigente. A revisão pode voltar ao responsável ou concluir o trabalho. Os eventos registram o fluxo e os destinatários explícitos recebem notificações privadas.
+
+O cenário integrado cobre atribuição, filtro de capacidade, contribuição, troca de titular, recusa da geração antiga e revisão por um participante humano. Passaram 111 testes Vitest, os 26 cenários Chromium, build, tipos, lint e formatação. A próxima fase é C3, com comunicação persistente e inbox.
+
 ## C1.4 e C2 · Primeira fatia do Task Pool
 
 A migração 0012 acrescenta metadados operacionais aos cartões e mantém o histórico de leases por geração. API e SDK oferecem criação no Kanban, publicação, filtros e visão global autorizada, subtarefas, atribuição, claim, progresso, bloqueio, retomada, conclusão e liberação. Leases usam revisão, ator, sessão e prazos validados pelo servidor. O SDK renova lotes em segundo plano quando o consumidor registra as leases. [ADR 0024](docs/adr/0024-task-lease-authority.md)
@@ -41,15 +47,15 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 - **Regressão corrigida:** o tooltip do controle Fechar visualização podia consumir Escape na prévia de vídeo do cartão. O mesmo Escape fecha a prévia enquanto o tooltip está aberto, com cobertura explícita no E2E de mídia.
 - **Ambiente:** a revisão do protótipo roda só em Vite, porta 15437. A regressão da aplicação usa banco temporário e servidor compilado isolado na porta 14310. A instância pessoal pode ficar parada para a aprovação visual.
 
-| Fase                       | Situação         |
-| -------------------------- | ---------------- |
-| C0 · Análise e protótipo   | Concluída        |
-| C1 · Infraestrutura        | C1 entregue      |
-| C2 · Global Task Pool      | Em implementação |
-| C3 · Comunicação           | Planejada        |
-| C4 · Resource Reservations | Planejada        |
-| C5 · Coordination Hub      | Planejada        |
-| C6 · SDK e integrações     | Planejada        |
-| C7 · Validação distribuída | Planejada        |
+| Fase                       | Situação                |
+| -------------------------- | ----------------------- |
+| C0 · Análise e protótipo   | Concluída               |
+| C1 · Infraestrutura        | C1 entregue             |
+| C2 · Global Task Pool      | Entregue pela API e SDK |
+| C3 · Comunicação           | Planejada               |
+| C4 · Resource Reservations | Planejada               |
+| C5 · Coordination Hub      | Planejada               |
+| C6 · SDK e integrações     | Planejada               |
+| C7 · Validação distribuída | Planejada               |
 
 Consulte o [plano consolidado](COORDINATION_PLAN.md) para os critérios de aceitação por fatia. A revisão visual da aplicação integrada está prevista para a C5.

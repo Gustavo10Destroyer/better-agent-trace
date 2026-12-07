@@ -9,3 +9,5 @@ Claim validates the operational revision, assignment, dependencies, and particip
 An expired claimed or in-progress task projects as available and preserves its progress and checkpoint. A reported block or wait needs an explicit reopening when its holder no longer has a valid lease. Board position and Kanban completion remain independent. A card marked as blocking another requires operational completion if the prerequisite has task metadata, or Kanban completion otherwise.
 
 SDK clients can track claimed leases for batched renewal using server-relative deadlines and bounded retry. An offline or resumed agent verifies authority through the server before it continues.
+
+Delegation leaves the current lease active until the named recipient accepts. Acceptance ends the previous generation and creates the recipient's generation in one transaction. A contributor can attach evidence or report progress against that generation while the lease holder retains exclusive authority. Review ends the execution lease. A designated reviewer can approve the result or return the task to the requesting participant when they still have edit access.

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, getTableColumns, gt, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { resourceIdSchema, taskDetailSchema } from "@agent-trace/contracts";
@@ -25,15 +26,15 @@ import {
 } from "../infra/schema.js";
 import { requireWorkspaceCard } from "./card-scope.js";
 import { checkRevision, DomainError } from "./errors.js";
-import { appendEvent } from "./events.js";
+import { appendEvent, appendPrivateEvent } from "./events.js";
 import { createOnce } from "./idempotency.js";
 import type { Kanban } from "./kanban.js";
 import { resolveReferences } from "./knowledge-references.js";
-import { issueLease, leaseDeadline } from "./leases.js";
+import { issueLease, leaseDeadline, leaseUnavailable } from "./leases.js";
 import { cursorPage } from "./pages.js";
 import { assertSessionOwner } from "./sessions.js";
 import { endTaskLease, expireTaskLeases, requireTaskLease, validTaskLease } from "./task-leases.js";
-import { requireWorkspaceAccess, workspaceScope } from "./workspace-access.js";
+import { requireWorkspaceAccess, workspaceRole, workspaceScope } from "./workspace-access.js";
 import { getWorkspace } from "./workspaces.js";
 
 type Store = AgentTraceDb | DbTransaction;
@@ -104,9 +105,11 @@ function taskRows(db: Store, at: string) {
 type TaskView = ReturnType<ReturnType<typeof taskRows>["all"]>[number];
 
 function lookupTask(db: Store, { workspaceId, cardId }: TaskAddress, at: string) {
-  return taskRows(db, at)
+  const row = taskRows(db, at)
     .where(and(eq(cardTasks.workspaceId, workspaceId), eq(cardTasks.cardId, cardId)))
     .get();
+  if (!row?.delegation || row.lease?.id === row.delegation.leaseId) return row;
+  return { ...row, delegation: null };
 }
 
 function requireTask(db: Store, address: TaskAddress, at: string) {
@@ -162,8 +165,71 @@ function validateCheckpoint(tx: DbTransaction, workspaceId: string, checkpointId
   if (!row) throw new DomainError(404, "CHECKPOINT_NOT_FOUND", "Checkpoint not found in this workspace.");
 }
 
+function participant(tx: DbTransaction, actorId: string) {
+  const actor = tx
+    .select()
+    .from(actors)
+    .where(and(eq(actors.id, actorId), isNull(actors.deactivatedAt)))
+    .get();
+  return actor && actor.type !== "system" ? actor : undefined;
+}
+
+function requireTaskParticipant(tx: DbTransaction, workspaceId: string, actorId: string) {
+  const actor = participant(tx, actorId);
+  if (!actor) throw new DomainError(404, "PARTICIPANT_NOT_FOUND", "Participant not found.");
+  requireWorkspaceAccess(tx, actor, workspaceId, true);
+}
+
+function assertTaskCapacity(tx: DbTransaction, actorId: string, at: string, limit: number) {
+  const live = tx
+    .select({ total: count() })
+    .from(taskLeases)
+    .where(and(eq(taskLeases.actorId, actorId), validTaskLease(at)))
+    .get()!.total;
+  if (live >= limit) throw new DomainError(409, "TASK_CONCURRENCY_LIMIT", "Release a task before assuming another.");
+}
+
+function taskEvidence(
+  tx: DbTransaction,
+  task: TaskView,
+  input: { evidenceIds: string[]; checkpointId?: string | undefined },
+) {
+  validateCheckpoint(tx, task.workspaceId, input.checkpointId);
+  resolveReferences(
+    tx,
+    task.workspaceId,
+    input.evidenceIds.map((id) => ({ kind: "artifact", id })),
+  );
+  const evidenceIds = [...new Set([...task.evidenceIds, ...input.evidenceIds])];
+  if (evidenceIds.length > 50)
+    throw new DomainError(409, "TASK_EVIDENCE_LIMIT", "The task has too many evidence references.");
+  return { checkpointId: input.checkpointId ?? task.checkpointId, evidenceIds };
+}
+
+function invalidTransition() {
+  return new DomainError(409, "TASK_TRANSITION_INVALID", "This action is unavailable in the current state.");
+}
+
 type Changes = Partial<
-  Pick<TaskRow, "assignedActorId" | "state" | "blocker" | "checkpointId" | "progress" | "result" | "evidenceIds">
+  Pick<
+    TaskRow,
+    | "assignedActorId"
+    | "state"
+    | "blocker"
+    | "checkpointId"
+    | "progress"
+    | "result"
+    | "evidenceIds"
+    | "delegation"
+    | "review"
+    | "collaborators"
+  >
+>;
+type HolderCommand = Exclude<
+  ParsedTaskCommand,
+  {
+    action: "assign" | "reopen" | "review" | "accept_delegation" | "decline_delegation" | "contribute";
+  }
 >;
 
 export class Tasks {
@@ -191,6 +257,10 @@ export class Tasks {
             workspaceScope(actor),
             query.state ? eq(state, query.state) : undefined,
             query.priority ? eq(cardTasks.priority, query.priority) : undefined,
+            query.capability
+              ? sql`EXISTS (SELECT 1 FROM json_each(${cardTasks.desiredCapabilities})
+            WHERE value = ${query.capability})`
+              : undefined,
             query.available
               ? and(
                   eq(state, "available"),
@@ -234,17 +304,20 @@ export class Tasks {
         if (previous && !input.published) requireUnclaimed(previous);
         const priority = input.priority ?? previous?.priority ?? "normal";
         const requirements = input.requirements ?? previous?.requirements ?? [];
+        const desiredCapabilities = input.desiredCapabilities ?? previous?.desiredCapabilities ?? [];
         if (
           previous &&
           previous.published === input.published &&
           previous.priority === priority &&
-          JSON.stringify(previous.requirements) === JSON.stringify(requirements)
+          JSON.stringify(previous.requirements) === JSON.stringify(requirements) &&
+          JSON.stringify(previous.desiredCapabilities) === JSON.stringify(desiredCapabilities)
         )
           return previous;
         const values = {
           published: input.published,
           priority,
           requirements,
+          desiredCapabilities,
           revision: input.revision + 1,
           updatedAt: at,
         };
@@ -292,6 +365,7 @@ export class Tasks {
                 priority: input.priority,
                 parentCardId: input.parentCardId,
                 requirements: input.requirements ?? [],
+                desiredCapabilities: input.desiredCapabilities ?? [],
                 evidenceIds: [],
                 updatedAt: at,
               })
@@ -329,20 +403,13 @@ export class Tasks {
               throw new DomainError(409, "TASK_UNAVAILABLE", "This task is not available to you.");
             }
             requireDependencies(task);
-            const live = tx
-              .select({ total: count() })
-              .from(taskLeases)
-              .where(and(eq(taskLeases.actorId, actor.id), validTaskLease(at)))
-              .get()!.total;
-            if (live >= this.policy.concurrency) {
-              throw new DomainError(409, "TASK_CONCURRENCY_LIMIT", "Release a task before assuming another.");
-            }
+            assertTaskCapacity(tx, actor.id, at, this.policy.concurrency);
             expireTaskLeases(tx, at, address.cardId);
             const lease = issueLease(actor.id, now, this.policy.leaseMs);
             tx.insert(taskLeases)
               .values({ ...lease, ...address, sessionId: input.sessionId })
               .run();
-            this.#update(tx, task, { state: "claimed", assignedActorId: null }, at);
+            this.#update(tx, task, { state: "claimed", assignedActorId: null, delegation: null }, at);
             taskEvent(
               tx,
               actor,
@@ -393,97 +460,226 @@ export class Tasks {
   command(actor: Actor, address: TaskAddress, input: ParsedTaskCommand) {
     return this.db.transaction(
       (tx) => {
-        const at = new Date().toISOString();
+        const now = new Date();
+        const at = now.toISOString();
         requireWorkspaceEditor(tx, actor, address.workspaceId);
         requireTaskCard(tx, address);
         const task = requireTask(tx, address, at);
         checkRevision(task, input.revision);
-        const detail: EventEnvelope["payload"] = { revision: input.revision + 1 };
-        let changes: Changes;
-        if (input.action === "assign") {
-          requireUnclaimed(task);
-          if (task.state !== "available")
-            throw new DomainError(409, "TASK_TRANSITION_INVALID", "Reopen the task before assigning it.");
-          if (input.actorId) {
-            const assignee = tx
-              .select()
-              .from(actors)
-              .where(and(eq(actors.id, input.actorId), isNull(actors.deactivatedAt)))
-              .get();
-            if (!assignee || assignee.type === "system")
-              throw new DomainError(404, "PARTICIPANT_NOT_FOUND", "Participant not found.");
-            requireWorkspaceAccess(tx, assignee, address.workspaceId, true);
-          }
-          if (input.actorId === task.assignedActorId) return task;
-          changes = { assignedActorId: input.actorId };
-        } else if (input.action === "reopen") {
-          requireUnclaimed(task);
-          if (task.state === "available") return task;
-          changes = { state: "available", blocker: null };
-        } else {
-          const lease = requireTaskLease(tx, address.workspaceId, address.cardId, actor.id, input, at);
-          const invalid = () =>
-            new DomainError(409, "TASK_TRANSITION_INVALID", "This action is unavailable in the current state.");
-          switch (input.action) {
-            case "start":
-              if (task.state !== "claimed") throw invalid();
-              requireDependencies(task);
-              changes = { state: "in_progress" };
-              break;
-            case "block":
-            case "wait":
-              changes = { state: input.action === "block" ? "blocked" : "waiting", blocker: input.reason };
-              break;
-            case "resume":
-              if (task.state !== "blocked" && task.state !== "waiting") throw invalid();
-              requireDependencies(task);
-              changes = { state: "in_progress", blocker: null };
-              break;
-            case "release":
-              endTaskLease(tx, lease, at, "released", actor.id);
-              changes = { state: task.state === "blocked" || task.state === "waiting" ? task.state : "available" };
-              break;
-            case "progress":
-              validateCheckpoint(tx, address.workspaceId, input.checkpointId);
-              changes = { progress: input.progress, checkpointId: input.checkpointId ?? task.checkpointId };
-              break;
-            case "complete":
-              requireDependencies(task);
-              validateCheckpoint(tx, address.workspaceId, input.checkpointId);
-              resolveReferences(
-                tx,
-                address.workspaceId,
-                input.evidenceIds.map((id) => ({ kind: "artifact", id })),
-              );
-              changes = {
-                state: "completed",
-                progress: 100,
-                blocker: null,
-                result: input.result,
-                checkpointId: input.checkpointId ?? task.checkpointId,
-                evidenceIds: [...new Set(input.evidenceIds)],
-              };
-              endTaskLease(tx, lease, at, "completed", actor.id);
-              break;
-            case "cancel":
-              changes = { state: "cancelled", blocker: input.reason };
-              endTaskLease(tx, lease, at, "cancelled", actor.id);
-              break;
-          }
-          if ("reason" in input && input.reason) detail.reason = input.reason;
-        }
+        const changes = this.#changes(tx, actor, task, input, now);
+        if (!changes) return task;
         this.#update(tx, task, changes, at);
-        if (changes.state) detail.state = changes.state;
-        if ("assignedActorId" in changes) detail.assignedActorId = changes.assignedActorId ?? null;
-        if (changes.progress !== undefined) detail.progress = changes.progress;
-        if (changes.checkpointId) detail.checkpointId = changes.checkpointId;
-        if (changes.result) detail.result = changes.result;
-        if (changes.evidenceIds) detail.evidenceIds = changes.evidenceIds;
-        taskEvent(tx, actor, address, at, input.action, detail, "sessionId" in input ? input.sessionId : undefined);
+
+        const details: EventEnvelope["payload"] = { ...changes, revision: input.revision + 1 };
+        if ("reason" in input && input.reason) details.reason = input.reason;
+        if (input.action === "review") details.decision = input.decision;
+        if ("delegationId" in input) details.delegationId = input.delegationId;
+        const sessionId = "sessionId" in input ? input.sessionId : undefined;
+        taskEvent(tx, actor, address, at, input.action, details, sessionId);
+
+        const recipientId =
+          changes.delegation?.toActorId ??
+          changes.review?.reviewerId ??
+          (input.action === "accept_delegation" ? task.delegation?.fromActorId : undefined);
+        if (recipientId) {
+          appendPrivateEvent(tx, {
+            recipientId,
+            actorId: actor.id,
+            workspaceId: address.workspaceId,
+            entityId: address.cardId,
+            type: `task.${input.action}`,
+            occurredAt: at,
+            sessionId: sessionId ?? null,
+            payload: { revision: input.revision + 1 },
+          });
+        }
         return requireTask(tx, address, at);
       },
       { behavior: "immediate" },
     );
+  }
+
+  #changes(tx: DbTransaction, actor: Actor, task: TaskView, input: ParsedTaskCommand, now: Date): Changes | undefined {
+    const { workspaceId, cardId } = task;
+    const at = now.toISOString();
+    switch (input.action) {
+      case "assign":
+        requireUnclaimed(task);
+        if (task.state !== "available") throw invalidTransition();
+        if (input.actorId) requireTaskParticipant(tx, workspaceId, input.actorId);
+        return input.actorId === task.assignedActorId ? undefined : { assignedActorId: input.actorId };
+      case "reopen":
+        requireUnclaimed(task);
+        return task.state === "available" ? undefined : { state: "available", blocker: null, review: null };
+      case "review":
+        return this.#review(tx, actor, task, input);
+      case "decline_delegation":
+      case "accept_delegation": {
+        const offer = task.delegation;
+        if (!offer || offer.id !== input.delegationId) {
+          throw new DomainError(409, "TASK_DELEGATION_UNAVAILABLE", "The delegation offer is no longer active.");
+        }
+        if (offer.toActorId !== actor.id) {
+          throw new DomainError(
+            403,
+            "TASK_DELEGATION_RECIPIENT_REQUIRED",
+            "Only the recipient may answer the delegation.",
+          );
+        }
+        if (input.action === "decline_delegation") return { delegation: null };
+        assertSessionOwner(tx, workspaceId, actor.id, input.sessionId, true);
+        assertTaskCapacity(tx, actor.id, at, this.policy.concurrency);
+        const previous = requireTaskLease(
+          tx,
+          workspaceId,
+          cardId,
+          offer.fromActorId,
+          {
+            leaseId: offer.leaseId,
+            sessionId: task.lease!.sessionId,
+          },
+          at,
+        );
+        endTaskLease(tx, previous, at, "transferred", actor.id);
+        tx.insert(taskLeases)
+          .values({
+            ...issueLease(actor.id, now, this.policy.leaseMs),
+            workspaceId,
+            cardId,
+            sessionId: input.sessionId,
+          })
+          .run();
+        return { delegation: null };
+      }
+      case "contribute":
+        if (!task.collaborators.some((entry) => entry.actorId === actor.id && entry.role === "contributor")) {
+          throw new DomainError(403, "TASK_CONTRIBUTOR_REQUIRED", "Only assigned contributors can submit progress.");
+        }
+        assertSessionOwner(tx, workspaceId, actor.id, input.sessionId, true);
+        if (!task.lease || task.lease.id !== input.leaseId) throw leaseUnavailable();
+        return { ...taskEvidence(tx, task, input), progress: input.progress };
+      default:
+        return this.#holderChanges(tx, actor, task, input, at);
+    }
+  }
+
+  #holderChanges(
+    tx: DbTransaction,
+    actor: Actor,
+    task: TaskView,
+    input: HolderCommand,
+    at: string,
+  ): Changes | undefined {
+    const { workspaceId, cardId } = task;
+    const lease = requireTaskLease(tx, workspaceId, cardId, actor.id, input, at);
+    switch (input.action) {
+      case "start":
+        if (task.state !== "claimed") throw invalidTransition();
+        requireDependencies(task);
+        return { state: "in_progress" };
+      case "block":
+      case "wait":
+        return { state: input.action === "block" ? "blocked" : "waiting", blocker: input.reason };
+      case "resume":
+        if (task.state !== "blocked" && task.state !== "waiting") throw invalidTransition();
+        requireDependencies(task);
+        return { state: "in_progress", blocker: null };
+      case "release":
+        endTaskLease(tx, lease, at, "released", actor.id);
+        return {
+          state: task.state === "blocked" || task.state === "waiting" ? task.state : "available",
+          delegation: null,
+        };
+      case "progress":
+        validateCheckpoint(tx, workspaceId, input.checkpointId);
+        return { progress: input.progress, checkpointId: input.checkpointId ?? task.checkpointId };
+      case "complete":
+      case "request_review": {
+        requireDependencies(task);
+        const evidence = taskEvidence(tx, task, input);
+        let review: TaskRow["review"] = null;
+        if (input.action === "request_review") {
+          if (input.reviewerId) {
+            requireTaskParticipant(tx, workspaceId, input.reviewerId);
+            if (input.reviewerId === actor.id)
+              throw new DomainError(400, "TASK_SELF_REVIEW", "Choose a different reviewer.");
+          }
+          review = { reviewerId: input.reviewerId ?? null, requestedBy: actor.id, requestedAt: at };
+        }
+        endTaskLease(tx, lease, at, review ? "review_requested" : "completed", actor.id);
+        return {
+          ...evidence,
+          state: review ? "ready_for_review" : "completed",
+          progress: 100,
+          blocker: null,
+          result: input.result,
+          review,
+          delegation: null,
+        };
+      }
+      case "cancel":
+        endTaskLease(tx, lease, at, "cancelled", actor.id);
+        return { state: "cancelled", blocker: input.reason, delegation: null };
+      case "delegate":
+        requireTaskParticipant(tx, workspaceId, input.actorId);
+        if (input.actorId === actor.id)
+          throw new DomainError(400, "TASK_SELF_DELEGATION", "Choose another participant.");
+        if (task.delegation?.toActorId === input.actorId) return;
+        return {
+          delegation: {
+            id: randomUUID(),
+            fromActorId: actor.id,
+            toActorId: input.actorId,
+            leaseId: lease.id,
+            offeredAt: at,
+          },
+        };
+      case "set_collaborator": {
+        const existing = task.collaborators.find(({ actorId }) => actorId === input.actorId);
+        if (input.role) {
+          requireTaskParticipant(tx, workspaceId, input.actorId);
+          if (input.actorId === actor.id)
+            throw new DomainError(400, "TASK_SELF_COLLABORATION", "Choose another participant.");
+        }
+        if ((existing?.role ?? null) === input.role) return;
+        const collaborators = task.collaborators.filter(({ actorId }) => actorId !== input.actorId);
+        if (input.role) {
+          if (collaborators.length >= 50)
+            throw new DomainError(409, "TASK_COLLABORATOR_LIMIT", "The task has too many collaborators.");
+          collaborators.push({ actorId: input.actorId, role: input.role });
+        }
+        return { collaborators };
+      }
+    }
+  }
+
+  #review(
+    tx: DbTransaction,
+    actor: Actor,
+    task: TaskView,
+    input: Extract<ParsedTaskCommand, { action: "review" }>,
+  ): Changes {
+    const { review } = task;
+    if (task.state !== "ready_for_review" || !review) throw invalidTransition();
+    const reviewers = task.collaborators.filter(({ role }) => role === "reviewer");
+    if (
+      review.requestedBy === actor.id ||
+      (review.reviewerId
+        ? review.reviewerId !== actor.id
+        : reviewers.length > 0 && !reviewers.some(({ actorId }) => actorId === actor.id))
+    ) {
+      throw new DomainError(403, "TASK_REVIEWER_REQUIRED", "This decision requires an authorized reviewer.");
+    }
+    if (input.decision === "approve") {
+      requireDependencies(task);
+      return { state: "completed", blocker: null, review: null };
+    }
+    const requester = participant(tx, review.requestedBy);
+    return {
+      state: "available",
+      review: null,
+      assignedActorId: requester && workspaceRole(tx, requester, task.workspaceId) === "editor" ? requester.id : null,
+    };
   }
 
   history(actor: Actor, address: TaskAddress, { cursor, limit = 50 }: PageQuery) {
