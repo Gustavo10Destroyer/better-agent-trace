@@ -378,3 +378,86 @@ it("records operational status only when an agent reports it for its active sess
     status: 409,
   });
 });
+
+it("uses separate cursor positions and sends private replay only to the authenticated recipient", async () => {
+  const baseUrl = `http://${host}`;
+  const admin = new AgentTraceClient(baseUrl, token);
+  const workspace = await admin.createWorkspace({ name: "Independent cursors" });
+  const another = await admin.createWorkspace({ name: "Separate workspace" });
+  const owner = await admin.registerAgent({ name: "Remote participant" });
+  const peer = await admin.registerAgent({ name: "Workspace peer" });
+  const recipient = new AgentTraceClient(baseUrl, owner.token);
+  const other = new AgentTraceClient(baseUrl, peer.token);
+  const machine = await admin.createExecutionHost({ name: "Remote host", platform: "posix" });
+  await admin.setExecutionHostGrant(machine.id, owner.actor.id, true);
+  await recipient.startSession(workspace.id, undefined, machine.id);
+  await recipient.startSession(workspace.id, undefined, machine.id);
+  const before = await recipient.coordinationSync(workspace.id);
+  expect(before.private).toEqual({ sequence: 0, items: [], nextAfter: null });
+
+  const path = `/workspaces/${workspace.id}`;
+  const peerSocket = await ws(path);
+  const peerFrames = receive(peerSocket, (frame) => frame.type === "ready");
+  peerSocket.send(
+    JSON.stringify({ type: "subscribe", token: peer.token, after: before.public.sequence, privateAfter: 0 }),
+  );
+  expect(await peerFrames).toEqual([
+    { type: "private.ready", sequence: 0 },
+    { type: "ready", sequence: before.public.sequence },
+  ]);
+  const peerUpdates = receive(peerSocket, (frame) => frame.type === "events");
+  await admin.setExecutionHostGrant(machine.id, owner.actor.id, false);
+  expect(await peerUpdates).toMatchObject([{ type: "events" }]);
+
+  const scoped = await recipient.coordinationSync(workspace.id, {
+    after: before.public.sequence,
+    privateAfter: 0,
+    limit: 1,
+  });
+  const first = scoped.private.items[0]!;
+  expect(scoped.private).toMatchObject({
+    sequence: 2,
+    nextAfter: 1,
+    items: [{ sequence: 1, type: "execution_host.access_revoked", entityId: machine.id }],
+  });
+  expect(scoped.public).toMatchObject({
+    sequence: before.public.sequence + 2,
+    nextAfter: before.public.sequence + 1,
+    items: [{ sequence: before.public.sequence + 1, type: "session.ended" }],
+  });
+
+  const otherView = await other.coordinationSync(workspace.id, { privateAfter: 0 });
+  expect(otherView.private).toEqual({ sequence: 0, items: [], nextAfter: null });
+  expect((await recipient.coordinationSync(another.id)).private.sequence).toBe(0);
+  await expect(other.coordinationSync(workspace.id, { privateAfter: 1 })).rejects.toMatchObject({ status: 409 });
+  await expect(recipient.workspaceEvent(workspace.id, first.eventId)).rejects.toMatchObject({ status: 404 });
+
+  const replayed: string[] = [];
+  let stop = () => {};
+  try {
+    await new Promise<void>((resolve, reject) => {
+      stop = recipient.watchWorkspace(workspace.id, {
+        after: scoped.public.sequence,
+        onEvents() {},
+        onReset: async () => (await recipient.coordinationSync(workspace.id)).public.sequence,
+        private: {
+          after: first.sequence,
+          onEvents: (events) => replayed.push(...events.map(({ eventId }) => eventId)),
+          onReset: async () => (await recipient.coordinationSync(workspace.id)).private.sequence,
+        },
+        onState(state) {
+          if (state === "live") resolve();
+          if (state === "unauthorized") reject(new Error("Recipient was denied its own stream."));
+        },
+      });
+    });
+  } finally {
+    stop();
+  }
+
+  const second = await recipient.coordinationSync(workspace.id, { privateAfter: first.sequence });
+  expect(second.private).toMatchObject({ sequence: 2, nextAfter: null, items: [{ sequence: 2 }] });
+  expect(replayed).toEqual(second.private.items.map(({ eventId }) => eventId));
+  await admin.setExecutionHostGrant(machine.id, owner.actor.id, false);
+  expect((await recipient.coordinationSync(workspace.id)).private.sequence).toBe(2);
+});

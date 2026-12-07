@@ -28,6 +28,7 @@ import {
   catalogEntrySchema,
   catalogPageSchema,
   catalogSchema,
+  coordinationSyncSchema,
   checkpointPageSchema,
   checkpointSchema,
   checklistItemSchema,
@@ -78,6 +79,7 @@ import type {
   CardProjectionQuery,
   CardResourcesQuery,
   CatalogInput,
+  CoordinationSyncQuery,
   CheckpointPageQuery,
   CreateArtifact,
   CreateCheckpoint,
@@ -603,6 +605,10 @@ export class AgentTraceClient {
 
   references(workspaceId: string, query: ReferencePageQuery, signal?: AbortSignal) {
     return this.request(`${workspacePath(workspaceId)}/references`, referencePageSchema, { query, signal });
+  }
+
+  coordinationSync(workspaceId: string, query: CoordinationSyncQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/coordination/sync`, coordinationSyncSchema, { query, signal });
   }
 
   workspacePresence(workspaceId: string, signal?: AbortSignal) {

@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C1.3 · Sincronização por audiência
+
+A migração 0011 acrescenta notificações duráveis por workspace e destinatário. REST lê os dois cursores no mesmo snapshot e oferece replay incremental paginado. O WebSocket pode acompanhar os dois fluxos na mesma conexão e revalida a autorização. A revogação de host é a primeira mudança que publica uma notificação privada no mesmo commit do evento público de encerramento. [ADR 0023](docs/adr/0023-coordination-event-audiences.md)
+
+Os testes exercitam paginação, recebimento ao reconectar, isolamento por destinatário e workspace, ausência de notificações privadas no histórico público e repetição idempotente da revogação. Passaram 105 testes Vitest, 26 cenários Chromium, build, tipos, lint e formatação. A C1.4 segue com prazos, renovação, expiração e revalidação das leases.
+
 ## C1.2 · Transporte remoto e presença
 
 A origem HTTPS opcional encaminha REST e WebSocket por um proxy reverso local, com loopback mantido no Fastify. O servidor valida Host, Origin, endereço do proxy e protocolo. A migração 0010 preserva sessões de navegador e permite emitir uma sessão revogável de Host para o acesso HTTPS. [ADR 0021](docs/adr/0021-remote-origin-and-browser-sessions.md)
@@ -32,7 +38,7 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 | Fase                       | Situação                     |
 | -------------------------- | ---------------------------- |
 | C0 · Análise e protótipo   | Concluída                    |
-| C1 · Infraestrutura        | C1.2 entregue, C1.3 a seguir |
+| C1 · Infraestrutura        | C1.3 entregue, C1.4 a seguir |
 | C2 · Global Task Pool      | Planejada                    |
 | C3 · Comunicação           | Planejada                    |
 | C4 · Resource Reservations | Planejada                    |

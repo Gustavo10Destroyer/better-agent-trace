@@ -6,7 +6,7 @@ import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
 import { actors, executionHostGrants, executionHosts, sessions } from "../infra/schema.js";
 import { nativeExecutionPlatform } from "./directory.js";
 import { DomainError } from "./errors.js";
-import { appendEvent } from "./events.js";
+import { appendEvent, appendPrivateEvent } from "./events.js";
 import { createOnce } from "./idempotency.js";
 import { cursorPage } from "./pages.js";
 import { requireHost } from "./permissions.js";
@@ -135,6 +135,16 @@ export class ExecutionHosts {
             sessionId: session.id,
             occurredAt: now,
             payload: { reason: "execution_host_revoked", revision: session.revision },
+          });
+          appendPrivateEvent(tx, {
+            type: "execution_host.access_revoked",
+            recipientId: actorId,
+            actorId: actor.id,
+            workspaceId: session.workspaceId,
+            entityId: hostId,
+            sessionId: session.id,
+            occurredAt: now,
+            payload: { sessionRevision: session.revision },
           });
         }
         return revoked;

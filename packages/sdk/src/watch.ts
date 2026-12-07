@@ -3,12 +3,15 @@ import type { EventActor, EventEnvelope, WorkspacePresenceSnapshot } from "@agen
 
 export type WorkspaceWatchEvent =
   | { type: "event"; event: EventEnvelope }
+  | { type: "private.event"; event: EventEnvelope }
+  | { type: "private.reset"; sequence: number }
   | { type: "presence"; agents: EventActor[] }
   | ({ type: "participants.presence" } & WorkspacePresenceSnapshot);
 
 export interface WatchOptions {
   /** Sequence to resume after. Use the workspace cursor endpoint for a safe start. */
   after?: number;
+  privateAfter?: number;
   /** Ask the server for presence updates in addition to durable events. */
   presence?: boolean;
   participantPresence?: boolean;
@@ -93,6 +96,20 @@ export async function* watchWorkspace(
 
   if (options.participantPresence) {
     watcherOptions.onParticipantPresence = (snapshot) => queue.push({ type: "participants.presence", ...snapshot });
+  }
+
+  if (options.privateAfter !== undefined) {
+    watcherOptions.private = {
+      after: options.privateAfter,
+      onEvents(events) {
+        for (const event of events) queue.push({ type: "private.event", event });
+      },
+      async onReset() {
+        const { private: page } = await client.coordinationSync(workspaceId);
+        queue.push({ type: "private.reset", sequence: page.sequence });
+        return page.sequence;
+      },
+    };
   }
 
   const stop = client.watchWorkspace(workspaceId, watcherOptions);

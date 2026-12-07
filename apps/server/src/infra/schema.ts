@@ -213,6 +213,33 @@ export const events = sqliteTable(
   ],
 );
 
+export const privateEvents = sqliteTable(
+  "private_workspace_events",
+  {
+    eventId: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    recipientId: text()
+      .notNull()
+      .references(() => actors.id),
+    sequence: integer().notNull(),
+    type: text().notNull(),
+    version: integer().notNull(),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    sessionId: text(),
+    entityId: text().notNull(),
+    occurredAt: text().notNull(),
+    payload: text({ mode: "json" }).$type<EventEnvelope["payload"]>().notNull(),
+  },
+  (t) => [
+    uniqueIndex("private_workspace_event_sequence").on(t.workspaceId, t.recipientId, t.sequence),
+    foreignKey({ columns: [t.sessionId, t.workspaceId], foreignColumns: [sessions.id, sessions.workspaceId] }),
+  ],
+);
+
 export const creationRequests = sqliteTable(
   "creation_requests",
   {

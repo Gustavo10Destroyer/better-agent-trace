@@ -1,17 +1,20 @@
 import {
   apiErrorSchema,
+  coordinationSyncQuerySchema,
+  coordinationSyncSchema,
   resourceIdSchema,
   workspacePresenceSchema,
   workspaceSubscriptionSchema,
 } from "@agent-trace/contracts";
-import type { WorkspacePresenceSnapshot, WorkspaceStreamMessage } from "@agent-trace/contracts";
+import type { EventEnvelope, WorkspacePresenceSnapshot, WorkspaceStreamMessage } from "@agent-trace/contracts";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import type { LocalAccess, LocalApp } from "../http/local-access.js";
 import type { AgentTraceDb } from "../infra/database.js";
 import { actors } from "../infra/schema.js";
+import { coordinationSync } from "../modules/coordination-sync.js";
 import { DomainError } from "../modules/errors.js";
-import { eventsAfter, latestSequence } from "../modules/events.js";
+import { eventsAfter, latestPrivateSequence, latestSequence, privateEventsAfter } from "../modules/events.js";
 import { authenticatePresence, WorkspacePresence } from "../modules/presence.js";
 import type { PresencePeer } from "../modules/presence.js";
 import { getWorkspace } from "../modules/workspaces.js";
@@ -36,6 +39,18 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
       getWorkspace(db, request.params.workspaceId);
       return connected.snapshot(request.params.workspaceId);
     },
+  );
+
+  app.get(
+    "/api/v1/workspaces/:workspaceId/coordination/sync",
+    {
+      schema: {
+        params,
+        querystring: coordinationSyncQuerySchema,
+        response: { 200: coordinationSyncSchema, default: apiErrorSchema },
+      },
+    },
+    async (request) => coordinationSync(db, access.auth(request), request.params.workspaceId, request.query),
   );
 
   app.get(
@@ -68,8 +83,8 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
         socket.send(JSON.stringify(message));
       }
 
-      function reset() {
-        send({ type: "reset", sequence: latestSequence(db, workspaceId) });
+      function reset(sequence: number, restricted = false) {
+        send({ type: restricted ? "private.reset" : "reset", sequence });
         socket.close(4409, "Snapshot required");
       }
 
@@ -79,7 +94,7 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
           if (binary) throw new SyntaxError("Text subscription required");
           const subscription = workspaceSubscriptionSchema.safeParse(JSON.parse(raw.toString()));
           if (!subscription.success) throw new SyntaxError("Invalid subscription");
-          const { token, after, presence, presenceVersion, hostId, sessionId } = subscription.data;
+          const { token, after, privateAfter, presence, presenceVersion, hostId, sessionId } = subscription.data;
           function authenticate() {
             const current = access.authSocket(request, token);
             requireWorkspaceAccess(db, current, workspaceId);
@@ -91,12 +106,22 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
             connection,
           } = authenticate();
           getWorkspace(db, workspaceId);
-          let sequence = after;
-          let ready = false;
+          const publicCursor = { sequence: after, ready: false };
+          const privateCursor = privateAfter !== undefined ? { sequence: privateAfter, ready: false } : undefined;
+          const publicLatest = () => latestSequence(db, workspaceId);
+          const privateLatest = () => latestPrivateSequence(db, workspaceId, id);
 
-          if (sequence > latestSequence(db, workspaceId)) {
-            reset();
+          const sequence = publicLatest();
+          if (after > sequence) {
+            reset(sequence);
             return;
+          }
+          if (privateCursor) {
+            const privateSequence = privateLatest();
+            if (privateCursor.sequence > privateSequence) {
+              reset(privateSequence, true);
+              return;
+            }
           }
 
           const connectedAt = new Date().toISOString();
@@ -120,37 +145,52 @@ export function registerWorkspaceStream(app: LocalApp, db: AgentTraceDb, access:
             pendingPresence = undefined;
           }
 
+          function publishFeed(
+            cursor: { sequence: number; ready: boolean },
+            latest: () => number,
+            load: (sequence: number) => EventEnvelope[],
+            restricted = false,
+          ) {
+            const deadline = Date.now() + publishBudgetMs;
+            for (let batch = 0; batch < maxBatchesPerPublish && Date.now() <= deadline; batch += 1) {
+              const events = load(cursor.sequence);
+              if (events.some((event, index) => event.sequence !== cursor.sequence + index + 1)) {
+                reset(latest(), restricted);
+                return;
+              }
+              const last = events.at(-1);
+              if (last) {
+                send({ type: restricted ? "private.events" : "events", events });
+                cursor.sequence = last.sequence;
+              }
+              if (events.length < batchSize) {
+                if (!cursor.ready) {
+                  cursor.ready = true;
+                  send({ type: restricted ? "private.ready" : "ready", sequence: cursor.sequence });
+                }
+                return;
+              }
+              if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 256 * 1024) return;
+            }
+          }
+
           function publish() {
             if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 256 * 1024) return;
             try {
               authenticate();
               flushPresence();
-              const deadline = Date.now() + publishBudgetMs;
-              let caughtUp = false;
-              let batches = 0;
-              while (batches < maxBatchesPerPublish && Date.now() <= deadline) {
-                const events = eventsAfter(db, workspaceId, sequence, batchSize);
-                if (events.some((event, index) => event.sequence !== sequence + index + 1)) {
-                  reset();
-                  return;
-                }
-                const last = events.at(-1);
-                if (!last) {
-                  caughtUp = true;
-                  break;
-                }
-                send({ type: "events", events });
-                sequence = last.sequence;
-                batches += 1;
-                if (events.length < batchSize) {
-                  caughtUp = true;
-                  break;
-                }
-                if (socket.readyState !== socket.OPEN || socket.bufferedAmount > 256 * 1024) break;
+              if (privateCursor) {
+                publishFeed(
+                  privateCursor,
+                  privateLatest,
+                  (sequence) => privateEventsAfter(db, workspaceId, id, sequence, batchSize),
+                  true,
+                );
               }
-              if (!ready && caughtUp) {
-                ready = true;
-                send({ type: "ready", sequence });
+              if (socket.readyState === socket.OPEN && socket.bufferedAmount <= 256 * 1024) {
+                publishFeed(publicCursor, publicLatest, (sequence) =>
+                  eventsAfter(db, workspaceId, sequence, batchSize),
+                );
               }
             } catch (error) {
               if (error instanceof DomainError) socket.close(accessCloseCode(error), "Access unavailable");

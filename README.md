@@ -63,6 +63,12 @@ Abra a origem HTTPS no navegador e use a mesma origem em `AGENT_TRACE_URL` no SD
 
 Use `sdk.workspaces.presence(workspaceId)` para o snapshot e `participantPresence: true` no SDK para sobrescrever o snapshot a cada atualização. Um agente pode chamar `sdk.sessions.reportStatus` para a própria sessão ativa, com estado `working`, `idle`, `blocked` ou `waiting`, fonte e revisão esperada. A revisão inicial é zero. `sdk.sessions.operationalStatus` retorna o último estado informado na sessão ativa ou `null`. A presença por socket e o estado operacional têm fontes independentes.
 
+## Sincronização da coordenação
+
+`sdk.coordination.sync(workspaceId)` retorna os cursores público e privado na mesma leitura. Passe `after` e/ou `privateAfter` para buscar alterações posteriores, e use `nextAfter` para paginar. O cursor privado sempre pertence ao participante autenticado; as leituras anteriores do histórico continuam usando o fluxo público.
+
+No WebSocket, passe `privateAfter` para receber também as notificações privadas. No iterador do SDK, `private.event` traz a notificação e `private.reset` indica que o consumidor precisa reler o estado autoritativo. [Decisão de audiência](docs/adr/0023-coordination-event-audiences.md)
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.

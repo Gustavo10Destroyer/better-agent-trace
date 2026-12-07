@@ -3,10 +3,14 @@ import type { EventActor, EventEnvelope, WorkspacePresenceSnapshot } from "@agen
 
 export type WorkspaceConnection = "connecting" | "live" | "reconnecting" | "resetting" | "unauthorized";
 
-export interface WatchWorkspaceOptions {
+interface WatchEventFeed {
   after: number;
   onEvents: (events: EventEnvelope[]) => void;
   onReset: () => Promise<number>;
+}
+
+export interface WatchWorkspaceOptions extends WatchEventFeed {
+  private?: WatchEventFeed;
   onPresence?: (agents: EventActor[]) => void;
   onParticipantPresence?: (snapshot: WorkspacePresenceSnapshot) => void;
   hostId?: string | undefined;
@@ -23,12 +27,18 @@ export function watchWorkspaceEvents(
   const url = new URL(`${apiRoot}/workspaces/${encodeURIComponent(workspaceId)}/events`, globalThis.location?.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 
-  let sequence = options.after;
+  const createFeed = (feed: WatchEventFeed) => ({
+    options: feed,
+    sequence: feed.after,
+    seen: new Set<string>(),
+    ready: false,
+  });
+  const shared = createFeed(options);
+  const restricted = options.private && createFeed(options.private);
   let attempt = 0;
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
-  const seen = new Set<string>();
 
   function schedule() {
     if (stopped || retry !== undefined) return;
@@ -46,12 +56,15 @@ export function watchWorkspaceEvents(
     socket = undefined;
     connection.close();
     options.onState?.("resetting");
-    void options
-      .onReset()
-      .then((freshSequence) => {
+    void Promise.all([shared.options.onReset(), restricted?.options.onReset()])
+      .then(([freshSequence, privateSequence]) => {
         if (stopped) return;
-        sequence = freshSequence;
-        seen.clear();
+        shared.sequence = freshSequence;
+        shared.seen.clear();
+        if (restricted && privateSequence !== undefined) {
+          restricted.sequence = privateSequence;
+          restricted.seen.clear();
+        }
         connect();
       })
       .catch(schedule);
@@ -60,13 +73,16 @@ export function watchWorkspaceEvents(
   function connect() {
     const connection = new WebSocket(url);
     socket = connection;
+    shared.ready = false;
+    if (restricted) restricted.ready = false;
 
     connection.addEventListener("open", () => {
       if (stopped || socket !== connection) return;
       connection.send(
         JSON.stringify({
           type: "subscribe",
-          after: sequence,
+          after: shared.sequence,
+          privateAfter: restricted?.sequence,
           ...(token ? { token } : {}),
           ...(options.onPresence ? { presence: true } : {}),
           ...(options.onParticipantPresence ? { presenceVersion: 2 } : {}),
@@ -85,13 +101,21 @@ export function watchWorkspaceEvents(
         reset(connection);
         return;
       }
-      if (frame.type === "reset" || (frame.type === "ready" && frame.sequence !== sequence)) {
+      if (frame.type === "reset" || frame.type === "private.reset") {
         reset(connection);
         return;
       }
-      if (frame.type === "ready") {
-        attempt = 0;
-        options.onState?.("live");
+      if (frame.type === "ready" || frame.type === "private.ready") {
+        const feed = frame.type === "ready" ? shared : restricted;
+        if (!feed || frame.sequence !== feed.sequence) {
+          reset(connection);
+          return;
+        }
+        feed.ready = true;
+        if (shared.ready && (!restricted || restricted.ready)) {
+          attempt = 0;
+          options.onState?.("live");
+        }
         return;
       }
 
@@ -103,6 +127,12 @@ export function watchWorkspaceEvents(
         options.onParticipantPresence?.({ version: frame.version, participants: frame.participants });
         return;
       }
+      const feed = frame.type === "events" ? shared : restricted;
+      if (!feed) {
+        reset(connection);
+        return;
+      }
+      const { sequence, seen } = feed;
       const next = frame.events.filter((event) => event.sequence > sequence);
       const batchIds = new Set<string>();
       for (const [index, event] of next.entries()) {
@@ -120,7 +150,7 @@ export function watchWorkspaceEvents(
       const last = next.at(-1);
       if (last) {
         try {
-          options.onEvents(next);
+          feed.options.onEvents(next);
         } catch {
           reset(connection);
           return;
@@ -131,7 +161,7 @@ export function watchWorkspaceEvents(
           if (first === undefined) break;
           seen.delete(first);
         }
-        sequence = last.sequence;
+        feed.sequence = last.sequence;
       }
     });
 

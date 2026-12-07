@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export * from "./common.js";
+export * from "./coordination-sync.js";
 export * from "./actors.js";
 export * from "./participants.js";
 export * from "./workspaces.js";

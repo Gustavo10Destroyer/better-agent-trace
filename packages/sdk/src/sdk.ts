@@ -11,6 +11,7 @@ import type {
   CardProjectionQuery,
   CardResourcesQuery,
   CatalogInput,
+  CoordinationSyncQuery,
   CheckpointPageQuery,
   CreateArtifact,
   CreateCheckpoint,
@@ -159,6 +160,14 @@ export class WorkspacesApi {
 
   resolve(path: string, options: HostRequestOptions = {}) {
     return this.client.resolveWorkspace(path, options.hostId, options.signal);
+  }
+}
+
+export class CoordinationApi {
+  constructor(private readonly client: AgentTraceClient) {}
+
+  sync(workspaceId: string, query: CoordinationSyncQuery = {}, options: RequestOptions = {}) {
+    return this.client.coordinationSync(workspaceId, query, options.signal);
   }
 }
 
@@ -1122,6 +1131,7 @@ export class AgentTrace {
   readonly actors: ActorsApi;
   readonly workspaces: WorkspacesApi;
   readonly executionHosts: ExecutionHostsApi;
+  readonly coordination: CoordinationApi;
   readonly bindings: BindingsApi;
   readonly sessions: SessionsApi;
   readonly kanban: KanbanApi;
@@ -1145,6 +1155,7 @@ export class AgentTrace {
     this.actors = new ActorsApi(this.client);
     this.workspaces = new WorkspacesApi(this.client);
     this.executionHosts = new ExecutionHostsApi(this.client);
+    this.coordination = new CoordinationApi(this.client);
     this.bindings = new BindingsApi(this.client);
     this.sessions = new SessionsApi(this.client);
     this.kanban = new KanbanApi(this.client);

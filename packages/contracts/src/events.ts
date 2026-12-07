@@ -52,6 +52,7 @@ export const agentHistoryPageSchema = z.object({
 export const workspaceSubscriptionSchema = z.strictObject({
   type: z.literal("subscribe"),
   after: eventCursorSchema,
+  privateAfter: eventCursorSchema.optional(),
   presence: z.literal(true).optional(),
   presenceVersion: z.literal(2).optional(),
   hostId: resourceIdSchema.optional(),
@@ -61,6 +62,9 @@ export const workspaceSubscriptionSchema = z.strictObject({
 
 export const workspaceStreamMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("events"), events: z.array(eventEnvelopeSchema).min(1).max(128) }),
+  z.object({ type: z.literal("private.events"), events: z.array(eventEnvelopeSchema).min(1).max(128) }),
+  z.object({ type: z.literal("private.ready"), sequence: eventCursorSchema }),
+  z.object({ type: z.literal("private.reset"), sequence: eventCursorSchema }),
   z.object({ type: z.literal("presence"), agents: z.array(eventActorSchema) }),
   workspacePresenceSchema.extend({ type: z.literal("participants.presence") }),
   z.object({ type: z.literal("ready"), sequence: eventCursorSchema }),

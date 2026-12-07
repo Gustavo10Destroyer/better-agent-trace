@@ -9,6 +9,7 @@ import {
   checkpoints,
   events,
   kanbanItems,
+  privateEvents,
   templates,
   traceEntries,
   workspaces,
@@ -42,7 +43,7 @@ export function latestSequence(db: AgentTraceDb | DbTransaction, workspaceId: st
   return last?.sequence ?? 0;
 }
 
-export function eventsAfter(db: AgentTraceDb, workspaceId: string, sequence: number, limit: number) {
+export function eventsAfter(db: AgentTraceDb | DbTransaction, workspaceId: string, sequence: number, limit: number) {
   return db
     .select({ ...eventHeader, payload: events.payload })
     .from(events)
@@ -149,6 +150,58 @@ export function appendEvent(tx: DbTransaction, event: EventInput) {
       version: 1,
       sessionId: null,
       ...event,
+    })
+    .run();
+}
+
+type Store = AgentTraceDb | DbTransaction;
+
+function audience(workspaceId: string, actorId: string) {
+  return and(eq(privateEvents.workspaceId, workspaceId), eq(privateEvents.recipientId, actorId));
+}
+
+export function latestPrivateSequence(db: Store, workspaceId: string, actorId: string) {
+  return (
+    db
+      .select({ sequence: privateEvents.sequence })
+      .from(privateEvents)
+      .where(audience(workspaceId, actorId))
+      .orderBy(desc(privateEvents.sequence))
+      .get()?.sequence ?? 0
+  );
+}
+
+export function privateEventsAfter(db: Store, workspaceId: string, actorId: string, after: number, limit: number) {
+  return db
+    .select({
+      eventId: privateEvents.eventId,
+      workspaceId: privateEvents.workspaceId,
+      sequence: privateEvents.sequence,
+      type: privateEvents.type,
+      version: privateEvents.version,
+      actorId: privateEvents.actorId,
+      sessionId: privateEvents.sessionId,
+      entityId: privateEvents.entityId,
+      occurredAt: privateEvents.occurredAt,
+      payload: privateEvents.payload,
+    })
+    .from(privateEvents)
+    .where(and(audience(workspaceId, actorId), gt(privateEvents.sequence, after)))
+    .orderBy(asc(privateEvents.sequence))
+    .limit(limit)
+    .all();
+}
+
+export function appendPrivateEvent(
+  tx: DbTransaction,
+  event: Omit<EventEnvelope, "eventId" | "sequence" | "version" | "actor"> & { recipientId: string },
+) {
+  tx.insert(privateEvents)
+    .values({
+      ...event,
+      eventId: randomUUID(),
+      version: 1,
+      sequence: latestPrivateSequence(tx, event.workspaceId, event.recipientId) + 1,
     })
     .run();
 }
