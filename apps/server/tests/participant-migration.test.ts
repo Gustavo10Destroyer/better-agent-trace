@@ -20,6 +20,8 @@ it("repairs the preliminary participant migration and preserves the original Hos
   const workspaceId = randomUUID();
   const bindingId = randomUUID();
   const sessionId = randomUUID();
+  const credentialId = randomUUID();
+  const browserCookie = randomBytes(32).toString("base64url");
   const token = `at_host_${randomBytes(32).toString("base64url")}`;
   const at = new Date().toISOString();
   const migrations = readMigrationFiles({ migrationsFolder });
@@ -56,6 +58,17 @@ it("repairs the preliminary participant migration and preserves the original Hos
         .replace(/^UPDATE .*isHost.*\n/m, "")
         .trimEnd();
       db.exec(pending);
+      db.prepare("INSERT INTO agent_credentials (id, actorId, tokenHash, createdAt) VALUES (?, ?, ?, ?)").run(
+        credentialId,
+        hostId,
+        randomBytes(32).toString("hex"),
+        at,
+      );
+      db.prepare("INSERT INTO browser_sessions (tokenHash, credentialId, expiresAt) VALUES (?, ?, ?)").run(
+        createHash("sha256").update(browserCookie).digest("hex"),
+        credentialId,
+        "2099-01-01T00:00:00.000Z",
+      );
       record.run(7, createHash("sha256").update(pending).digest("hex"));
     } finally {
       db.close();
@@ -71,7 +84,9 @@ it("repairs the preliminary participant migration and preserves the original Hos
     for (let attempt = 0; attempt < 2; attempt++) {
       const store = openDatabase(dataDir);
       try {
-        const host = new Actors(store.db, store.hostToken).authenticate(token);
+        const actors = new Actors(store.db, store.hostToken);
+        const host = actors.authenticate(token);
+        expect(actors.authenticateBrowser(browserCookie)).toMatchObject({ id: hostId });
         expect(host).toMatchObject({ id: hostId, isHost: true });
         const workspaces = new Workspaces(store.db);
         expect(workspaces.get(workspaceId).name).toBe("Existing workspace");

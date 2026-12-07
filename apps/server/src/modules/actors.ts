@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, asc, eq, gt, isNull, lte } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { agentTokenSchema, hostTokenSchema, humanTokenSchema } from "@agent-trace/contracts";
 import type { Actor, EditActor, PageQuery, RegisterAgent } from "@agent-trace/contracts";
 import type { AgentTraceDb, DbTransaction } from "../infra/database.js";
@@ -61,34 +61,45 @@ export class Actors {
     return createHmac("sha256", this.#hostHash).update("agent-trace/browser/v1").digest("base64url");
   }
 
-  authenticateBrowser(token: string | undefined) {
-    const expected = this.browserCredential();
+  #hostSessionHash(token: string) {
+    return createHmac("sha256", this.#hostHash).update("agent-trace/host-session/v1").update(token).digest("hex");
+  }
+
+  authenticateBrowser(token: string | undefined, publicRequest = false) {
     if (token && /^[\w-]{43}$/.test(token)) {
-      if (timingSafeEqual(Buffer.from(token), Buffer.from(expected))) return this.host();
+      if (!publicRequest && timingSafeEqual(Buffer.from(token), Buffer.from(this.browserCredential())))
+        return this.host();
       const login = this.db
         .select({ actor: actors })
         .from(browserSessions)
-        .innerJoin(agentCredentials, eq(browserSessions.credentialId, agentCredentials.id))
-        .innerJoin(actors, eq(agentCredentials.actorId, actors.id))
+        .leftJoin(agentCredentials, eq(browserSessions.credentialId, agentCredentials.id))
+        .leftJoin(actors, eq(agentCredentials.actorId, actors.id))
         .where(
           and(
-            eq(browserSessions.tokenHash, digest(token).toString("hex")),
             gt(browserSessions.expiresAt, new Date().toISOString()),
-            isNull(agentCredentials.revokedAt),
-            isNull(actors.deactivatedAt),
+            or(
+              publicRequest
+                ? and(isNull(browserSessions.credentialId), eq(browserSessions.tokenHash, this.#hostSessionHash(token)))
+                : undefined,
+              and(
+                eq(browserSessions.tokenHash, digest(token).toString("hex")),
+                isNull(agentCredentials.revokedAt),
+                isNotNull(actors.id),
+                isNull(actors.deactivatedAt),
+              ),
+            ),
           ),
         )
         .get();
-      if (login) return login.actor;
+      if (login) return login.actor ?? this.host();
     }
     throw new DomainError(401, "UNAUTHORIZED", "Connect the browser with a valid local credential.");
   }
 
-  signIn(token: string) {
-    if (token.startsWith("at_host_")) {
-      return { actor: this.authenticateHost(token), cookie: this.browserCredential() };
-    }
-    const credential = this.#credential(token, "human");
+  signIn(token: string, publicRequest = false) {
+    const host = token.startsWith("at_host_") ? this.authenticateHost(token) : undefined;
+    if (host && !publicRequest) return { actor: host, cookie: this.browserCredential() };
+    const credential = host ? { actor: host, id: null } : this.#credential(token, "human");
     const cookie = randomBytes(32).toString("base64url");
     const now = new Date();
     const maxAge = 7 * 24 * 60 * 60;
@@ -96,7 +107,7 @@ export class Actors {
       tx.delete(browserSessions).where(lte(browserSessions.expiresAt, now.toISOString())).run();
       tx.insert(browserSessions)
         .values({
-          tokenHash: digest(cookie).toString("hex"),
+          tokenHash: host ? this.#hostSessionHash(cookie) : digest(cookie).toString("hex"),
           credentialId: credential.id,
           expiresAt: new Date(now.getTime() + maxAge * 1_000).toISOString(),
         })
@@ -110,7 +121,12 @@ export class Actors {
     if (cookie)
       this.db
         .delete(browserSessions)
-        .where(eq(browserSessions.tokenHash, digest(cookie).toString("hex")))
+        .where(
+          or(
+            eq(browserSessions.tokenHash, digest(cookie).toString("hex")),
+            eq(browserSessions.tokenHash, this.#hostSessionHash(cookie)),
+          ),
+        )
         .run();
   }
 

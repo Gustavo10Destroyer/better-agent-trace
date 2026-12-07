@@ -93,9 +93,7 @@ export const workspaceMembers = sqliteTable(
 
 export const browserSessions = sqliteTable("browser_sessions", {
   tokenHash: text().primaryKey(),
-  credentialId: text()
-    .notNull()
-    .references(() => agentCredentials.id),
+  credentialId: text().references(() => agentCredentials.id),
   expiresAt: text().notNull(),
 });
 

@@ -45,7 +45,17 @@ const session = await agent.sessions.start(result.workspace.id, { hostId: machin
 
 As mesmas operações estão em `GET/POST /api/v1/execution-hosts`, `POST /api/v1/execution-hosts/:hostId/grants/:actorId` com `{ "active": true }` e nas rotas existentes de vínculo, resolução e sessão, que aceitam `hostId` no corpo. Use `AGENT_TRACE_EXECUTION_HOST_ID` no Codex ou a opção `executionHostId` no OpenCode. O OpenCode também aceita a variável de ambiente.
 
-Essa fase prepara a resolução por máquina. A implantação remota por TLS/WSS está prevista na C1.2. [Decisão de escopo](docs/adr/0020-execution-host-directory-scope.md)
+Para conectar outra máquina, configure o acesso remoto por HTTPS. [Decisão de escopo](docs/adr/0020-execution-host-directory-scope.md)
+
+## Acesso remoto por HTTPS
+
+Configure um proxy reverso com TLS na mesma máquina do Agent Trace. Mantenha o upstream em `http://127.0.0.1:4310`, preserve o cabeçalho `Host` da origem pública, sobrescreva `X-Forwarded-Proto` com `https` após a terminação TLS e encaminhe upgrades de WebSocket.
+
+```sh
+AGENT_TRACE_PUBLIC_ORIGIN=https://trace.example.com pnpm start
+```
+
+Abra a origem HTTPS no navegador e use a mesma origem em `AGENT_TRACE_URL` no SDK ou adaptador. O servidor continua escutando em loopback e valida a origem do navegador e o endereço do proxy. As sessões do Host pela origem pública expiram e são revogadas ao sair. [Decisão de transporte](docs/adr/0021-remote-origin-and-browser-sessions.md)
 
 ## Backup e restauração
 

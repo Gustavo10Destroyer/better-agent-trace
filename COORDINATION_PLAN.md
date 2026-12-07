@@ -2,7 +2,7 @@
 
 ## Ponto de retomada
 
-**C1 em andamento.** O protótipo navegável e as capturas estão na [revisão visual](docs/ui/coordination-prototype.md). A [auditoria](docs/coordination/audit.md) relaciona o código existente aos contratos e às lacunas das integrações. O [ADR 0019](docs/adr/0019-coordination-data-and-stream-boundaries.md) registra as decisões propostas. O usuário liberou a continuidade após a revisão visual. A C1.1 implementa hosts e vínculos por máquina. A seguir, a C1.2 trata presença e transporte. Acompanhar entregas e testes no [PROGRESS.md](PROGRESS.md).
+**C1 em andamento.** O protótipo navegável e as capturas estão na [revisão visual](docs/ui/coordination-prototype.md). A [auditoria](docs/coordination/audit.md) relaciona o código existente aos contratos e às lacunas das integrações. O [ADR 0019](docs/adr/0019-coordination-data-and-stream-boundaries.md) registra as decisões propostas. O usuário liberou a continuidade após a revisão visual. A C1.1 implementa hosts e vínculos por máquina. A C1.2 entregou a opção HTTPS/WSS via proxy local e segue com presença. Acompanhar entregas e testes no [PROGRESS.md](PROGRESS.md).
 
 Objetivo da expansão: conectar humanos e agentes de diferentes máquinas e provedores pelo mesmo workspace. A aplicação persiste e distribui trabalho, comunicação e sinais de coordenação. A execução e a inferência ocorrem nas plataformas de origem, sob autorização dos respectivos usuários. Cada participante pode operar diretamente com os demais.
 

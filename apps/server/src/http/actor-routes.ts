@@ -26,9 +26,14 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
       schema: { security: [], body: browserLoginSchema, response: { 200: actorSchema, default: apiErrorSchema } },
     },
     async (req, reply) => {
-      const { actor, cookie, maxAge } = actors.signIn(req.body.token);
+      const secure = access.publicRequest(req);
+      const { actor, cookie, maxAge } = actors.signIn(req.body.token, secure);
       reply.header("Cache-Control", "no-store");
-      reply.setCookie(access.cookie, cookie, { ...cookieSettings, ...(maxAge ? { maxAge } : {}) });
+      reply.setCookie(access.cookie, cookie, {
+        ...cookieSettings,
+        secure,
+        ...(maxAge ? { maxAge } : {}),
+      });
       return actor;
     },
   );
@@ -49,10 +54,10 @@ export function registerActorRoutes(app: LocalApp, actors: Actors, access: Local
     },
     async (req, reply) => {
       if (req.cookies[access.cookie] && !req.headers.origin) {
-        throw new DomainError(403, "ORIGIN_REQUIRED", "Browser mutations require a local origin.");
+        throw new DomainError(403, "ORIGIN_REQUIRED", "Browser mutations require an allowed origin.");
       }
       actors.signOut(req.cookies[access.cookie]);
-      reply.clearCookie(access.cookie, cookieSettings);
+      reply.clearCookie(access.cookie, { ...cookieSettings, secure: access.publicRequest(req) });
       return { ok: true as const };
     },
   );

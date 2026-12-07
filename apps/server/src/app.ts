@@ -49,10 +49,11 @@ interface AppOptions {
   port: number;
   devWebPort?: number;
   webRoot?: string;
+  publicOrigin?: URL;
   logger?: boolean;
 }
 
-export async function createApp({ dataDir, port, devWebPort, webRoot, logger = false }: AppOptions) {
+export async function createApp({ dataDir, port, devWebPort, webRoot, publicOrigin, logger = false }: AppOptions) {
   const store = openDatabase(dataDir);
   const app = Fastify({
     logger,
@@ -79,7 +80,7 @@ export async function createApp({ dataDir, port, devWebPort, webRoot, logger = f
         headerPairs: 32,
       },
     });
-    const access = protectLocalAccess(app, actors, store.db, port, devWebPort);
+    const access = protectLocalAccess(app, actors, store.db, port, devWebPort, publicOrigin);
 
     await app.register(swagger, {
       openapi: {

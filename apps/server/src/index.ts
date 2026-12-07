@@ -2,9 +2,10 @@ import { fileURLToPath } from "node:url";
 import { createApp } from "./app.js";
 
 import { configuredDataDir } from "./infra/database.js";
-import { apiPort, webDevPort } from "./infra/local-config.js";
+import { apiPort, publicApiOrigin, webDevPort } from "./infra/local-config.js";
 
 const port = apiPort();
+const publicOrigin = publicApiOrigin();
 const webRoot = process.argv.includes("--serve-web")
   ? fileURLToPath(new URL("../../web/dist/", import.meta.url))
   : null;
@@ -12,6 +13,7 @@ const app = await createApp({
   dataDir: configuredDataDir(),
   port,
   logger: true,
+  ...(publicOrigin ? { publicOrigin } : {}),
   ...(webRoot ? { webRoot } : { devWebPort: webDevPort() }),
 });
 
