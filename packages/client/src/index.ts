@@ -32,6 +32,11 @@ import {
   conversationMemberPageSchema,
   conversationPageSchema,
   conversationSchema,
+  coordinationRepositoryPageSchema,
+  coordinationRepositorySchema,
+  reservationConflictsSchema,
+  resourceReservationPageSchema,
+  resourceReservationSchema,
   messageAttachmentPageSchema,
   messageAttachmentUploadSchema,
   messageDetailSchema,
@@ -82,6 +87,11 @@ import {
 import type {
   AcknowledgeMessage,
   ConversationQuery,
+  CoordinationRepositoryInput,
+  ReleaseReservation,
+  ReservationConflictQuery,
+  ReservationListQuery,
+  ReserveResources,
   CreateConversation,
   HistoryQuery,
   InboxQuery,
@@ -727,6 +737,61 @@ export class AgentTraceClient {
 
   task(workspaceId: string, cardId: string, signal?: AbortSignal) {
     return this.request(taskPath(workspaceId, cardId), taskDetailSchema, { signal });
+  }
+
+  coordinationRepositories(workspaceId: string, query: PageQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/coordinated-repositories`, coordinationRepositoryPageSchema, {
+      query,
+      signal,
+    });
+  }
+
+  registerCoordinationRepository(workspaceId: string, body: CoordinationRepositoryInput) {
+    return this.request(`${workspacePath(workspaceId)}/coordinated-repositories`, coordinationRepositorySchema, {
+      method: "POST",
+      body,
+    });
+  }
+
+  reservations(workspaceId: string, query: ReservationListQuery = {}, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/reservations`, resourceReservationPageSchema, { query, signal });
+  }
+
+  reserveResources(workspaceId: string, body: ReserveResources, key?: string) {
+    return this.request(`${workspacePath(workspaceId)}/reservations`, resourceReservationSchema, {
+      method: "POST",
+      body,
+      key,
+    });
+  }
+
+  resourceConflicts(workspaceId: string, body: ReservationConflictQuery, signal?: AbortSignal) {
+    return this.request(`${workspacePath(workspaceId)}/reservations/conflicts`, reservationConflictsSchema, {
+      method: "POST",
+      body,
+      signal,
+    });
+  }
+
+  renewReservation(workspaceId: string, id: string) {
+    return this.request(
+      `${workspacePath(workspaceId)}/reservations/${encodeURIComponent(id)}/renew`,
+      resourceReservationSchema,
+      {
+        method: "POST",
+      },
+    );
+  }
+
+  releaseReservation(workspaceId: string, id: string, body: ReleaseReservation) {
+    return this.request(
+      `${workspacePath(workspaceId)}/reservations/${encodeURIComponent(id)}/release`,
+      resourceReservationSchema,
+      {
+        method: "POST",
+        body,
+      },
+    );
   }
 
   conversations(workspaceId: string, query: ConversationQuery = {}, signal?: AbortSignal) {

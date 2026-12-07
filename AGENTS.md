@@ -42,4 +42,5 @@
 - Bind a remote working path to an authorized execution host and internal workspace ID. Treat Git metadata and reservations as cooperative coordination signals.
 - Keep workspace-wide and audience-restricted event cursors separate. Enforce conversation access across messages, inbox, blobs, search, history, and replay. Record adapter receipt, context availability, and explicit agent acknowledgement separately.
 - Keep inbox notifications free of message content and conversation IDs. Re-check conversation membership and workspace access at the resource boundary, including for the bootstrap Host.
+- Compare resource paths against the registered repository identity and its case policy. Treat resource leases as cooperative and revalidate them after a session interruption.
 - Keep retries, heartbeat, reconnection, and lease maintenance in the SDK or adapter. Confirm platform-specific delivery and recovery in the real integration before claiming support.

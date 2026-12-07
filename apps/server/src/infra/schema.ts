@@ -8,6 +8,8 @@ import type {
   EventEnvelope,
   FieldValue,
   Reference,
+  ReservationResource,
+  ReservationMode,
   TraceKind,
   TaskPriority,
   TaskCollaborator,
@@ -868,5 +870,52 @@ export const automationRuns = sqliteTable(
   (t) => [
     uniqueIndex("automation_run_source").on(t.ruleId, t.cardId, t.source),
     index("automation_run_order").on(t.ruleId, t.sequence),
+  ],
+);
+
+export const coordinationRepositories = sqliteTable(
+  "coordination_repositories",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    key: text().notNull(),
+    name: text().notNull(),
+    pathCase: text({ enum: ["sensitive", "insensitive"] }).notNull(),
+    createdAt: text().notNull(),
+  },
+  (t) => [uniqueIndex("coordination_repository_key").on(t.workspaceId, t.key)],
+);
+
+export const resourceReservations = sqliteTable(
+  "resource_reservations",
+  {
+    id: text().primaryKey(),
+    workspaceId: text()
+      .notNull()
+      .references(() => workspaces.id),
+    actorId: text()
+      .notNull()
+      .references(() => actors.id),
+    sessionId: text(),
+    cardId: text(),
+    mode: text().$type<ReservationMode>().notNull(),
+    resources: text({ mode: "json" }).$type<ReservationResource[]>().notNull(),
+    acquiredAt: text().notNull(),
+    expiresAt: text().notNull(),
+    endedAt: text(),
+    endReason: text({ enum: ["released", "administrative", "expired", "session_ended"] }),
+    detail: text(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.cardId, t.workspaceId], foreignColumns: [cardTasks.cardId, cardTasks.workspaceId] }),
+    foreignKey({ columns: [t.sessionId, t.workspaceId], foreignColumns: [sessions.id, sessions.workspaceId] }),
+    index("reservation_workspace_order").on(t.workspaceId, t.id),
+    index("reservation_live_expiry")
+      .on(t.workspaceId, t.expiresAt)
+      .where(sql`${t.endedAt} IS NULL`),
+    check("reservation_mode", sql`${t.mode} IN ('shared', 'exclusive', 'advisory')`),
+    check("reservation_end", sql`(${t.endedAt} IS NULL) = (${t.endReason} IS NULL)`),
   ],
 );

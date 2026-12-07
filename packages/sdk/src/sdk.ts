@@ -3,6 +3,11 @@ import type {
   Actor,
   AcknowledgeMessage,
   ConversationQuery,
+  CoordinationRepositoryInput,
+  ReleaseReservation,
+  ReservationConflictQuery,
+  ReservationListQuery,
+  ReserveResources,
   CreateConversation,
   HistoryQuery,
   InboxQuery,
@@ -318,6 +323,38 @@ export class MessagesApi {
 
   acknowledge(workspaceId: string, messageId: string, input: AcknowledgeMessage = { stage: "acknowledged" }) {
     return this.client.acknowledgeMessage(workspaceId, messageId, input);
+  }
+}
+
+export class ResourcesApi {
+  constructor(private readonly client: AgentTraceClient) {}
+
+  repositories(workspaceId: string, query: PageQuery = {}, options: RequestOptions = {}) {
+    return this.client.coordinationRepositories(workspaceId, query, options.signal);
+  }
+
+  registerRepository(workspaceId: string, input: CoordinationRepositoryInput) {
+    return this.client.registerCoordinationRepository(workspaceId, input);
+  }
+
+  list(workspaceId: string, query: ReservationListQuery = {}, options: RequestOptions = {}) {
+    return this.client.reservations(workspaceId, query, options.signal);
+  }
+
+  conflicts(workspaceId: string, input: ReservationConflictQuery, options: RequestOptions = {}) {
+    return this.client.resourceConflicts(workspaceId, input, options.signal);
+  }
+
+  reserve(workspaceId: string, input: ReserveResources, options: RequestOptions = {}) {
+    return this.client.reserveResources(workspaceId, input, options.key);
+  }
+
+  renew(workspaceId: string, id: string) {
+    return this.client.renewReservation(workspaceId, id);
+  }
+
+  release(workspaceId: string, id: string, input: ReleaseReservation = {}) {
+    return this.client.releaseReservation(workspaceId, id, input);
   }
 }
 
@@ -1281,6 +1318,7 @@ export class AgentTrace {
   readonly tasks: TasksApi;
   readonly channels: ChannelsApi;
   readonly messages: MessagesApi;
+  readonly resources: ResourcesApi;
   readonly kanban: KanbanApi;
   readonly boards: BoardsApi;
   readonly lists: ListsApi;
@@ -1308,6 +1346,7 @@ export class AgentTrace {
     this.tasks = new TasksApi(this.client);
     this.channels = new ChannelsApi(this.client);
     this.messages = new MessagesApi(this.client);
+    this.resources = new ResourcesApi(this.client);
     this.kanban = new KanbanApi(this.client);
     this.boards = new BoardsApi(this.client);
     this.lists = new ListsApi(this.client);

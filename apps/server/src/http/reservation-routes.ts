@@ -1,0 +1,104 @@
+import {
+  apiErrorSchema,
+  coordinationRepositoryPageSchema,
+  coordinationRepositorySchema,
+  createRepositorySchema,
+  pageQuerySchema,
+  releaseReservationSchema,
+  reservationConflictsQuerySchema,
+  reservationConflictsSchema,
+  reserveResourcesSchema,
+  resourceIdSchema,
+  resourceReservationPageSchema,
+  resourceReservationQuerySchema,
+  resourceReservationSchema,
+} from "@agent-trace/contracts";
+import { z } from "zod";
+import type { Reservations } from "../modules/reservations.js";
+import type { LocalAccess, LocalApp } from "./local-access.js";
+
+const workspace = z.object({ workspaceId: resourceIdSchema });
+const address = workspace.extend({ id: resourceIdSchema });
+const root = "/api/v1/workspaces/:workspaceId";
+const repositories = `${root}/coordinated-repositories`;
+const reservations = `${root}/reservations`;
+
+export function registerReservationRoutes(app: LocalApp, service: Reservations, { auth }: LocalAccess) {
+  app.get(
+    repositories,
+    {
+      schema: {
+        params: workspace,
+        querystring: pageQuerySchema,
+        response: { 200: coordinationRepositoryPageSchema, default: apiErrorSchema },
+      },
+    },
+    async (req) => service.listRepositories(auth(req), req.params.workspaceId, req.query),
+  );
+  app.post(
+    repositories,
+    {
+      schema: {
+        params: workspace,
+        body: createRepositorySchema,
+        response: { 201: coordinationRepositorySchema, default: apiErrorSchema },
+      },
+    },
+    async (req, reply) => reply.code(201).send(service.createRepository(auth(req), req.params.workspaceId, req.body)),
+  );
+  app.get(
+    reservations,
+    {
+      schema: {
+        params: workspace,
+        querystring: resourceReservationQuerySchema,
+        response: { 200: resourceReservationPageSchema, default: apiErrorSchema },
+      },
+    },
+    async (req) => service.list(auth(req), req.params.workspaceId, req.query),
+  );
+  app.post(
+    reservations,
+    {
+      schema: {
+        params: workspace,
+        headers: z.object({ "idempotency-key": resourceIdSchema.optional() }),
+        body: reserveResourcesSchema,
+        response: { 201: resourceReservationSchema, default: apiErrorSchema },
+      },
+    },
+    async (req, reply) =>
+      reply
+        .code(201)
+        .send(service.reserve(auth(req), req.params.workspaceId, req.body, req.headers["idempotency-key"])),
+  );
+  app.post(
+    `${reservations}/conflicts`,
+    {
+      schema: {
+        params: workspace,
+        body: reservationConflictsQuerySchema,
+        response: { 200: reservationConflictsSchema, default: apiErrorSchema },
+      },
+    },
+    async (req) => service.preview(auth(req, false), req.params.workspaceId, req.body),
+  );
+  app.post(
+    `${reservations}/:id/renew`,
+    {
+      schema: { params: address, response: { 200: resourceReservationSchema, default: apiErrorSchema } },
+    },
+    async (req) => service.renew(auth(req), req.params.workspaceId, req.params.id),
+  );
+  app.post(
+    `${reservations}/:id/release`,
+    {
+      schema: {
+        params: address,
+        body: releaseReservationSchema,
+        response: { 200: resourceReservationSchema, default: apiErrorSchema },
+      },
+    },
+    async (req) => service.release(auth(req), req.params.workspaceId, req.params.id, req.body),
+  );
+}

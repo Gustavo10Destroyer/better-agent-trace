@@ -52,3 +52,7 @@ export function messagingPolicy() {
     automatedReplyCooldownMs: integerSetting("AGENT_TRACE_AUTOMATED_REPLY_COOLDOWN_MS", 5000, 0, 60_000),
   };
 }
+
+export function reservationLeaseMs() {
+  return integerSetting("AGENT_TRACE_RESERVATION_LEASE_MS", 5 * 60_000, 1_000, 60 * 60_000);
+}

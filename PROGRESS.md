@@ -1,5 +1,11 @@
 # Agent Trace — progresso do Coordination Hub
 
+## C4 · Identidade de repositórios e reservas atômicas
+
+A migração 0017 registra repositórios por workspace e associa chaves de recursos a leases de reserva. API e SDK permitem consultar sobreposição, reservar um lote nos modos compartilhado, exclusivo e informativo, renovar, liberar e consultar histórico. O Host pode liberar administrativamente com um motivo explícito. [ADR 0026](docs/adr/0026-cooperative-resource-leases.md)
+
+Os testes usam a API via injeção em processo para validar caminhos equivalentes em hosts Linux e Windows, rollback de lote, exclusividade concorrente, expiração, encerramento de sessão e replay após reinício. Passaram 120 testes Vitest, build, tipos, lint e formatação. Solicitações de acesso, avisos de conflito, manutenção de leases no adaptador e o contexto Git seguem no roadmap.
+
 ## C3 · Anexos de mensagem
 
 A migração 0016 associa anexos a mensagens gravadas. A API e o SDK usam o armazenamento local de arquivos existente e confirmam o upload depois da gravação. A lista e o download exigem acesso à conversa. A inclusão de anexos cabe ao autor e gera uma notificação privada para destinatários que conservam acesso. O backup inclui os blobs de mensagens e cartões. [ADR 0025](docs/adr/0025-message-membership-and-receipts.md)
@@ -71,7 +77,7 @@ A C0 entregou a auditoria, o plano C0–C7 e o protótipo navegável revisado pe
 | C1 · Infraestrutura        | C1 entregue             |
 | C2 · Global Task Pool      | Entregue pela API e SDK |
 | C3 · Comunicação           | Entregue pela API e SDK |
-| C4 · Resource Reservations | Planejada               |
+| C4 · Resource Reservations | API e SDK em andamento  |
 | C5 · Coordination Hub      | Planejada               |
 | C6 · SDK e integrações     | Planejada               |
 | C7 · Validação distribuída | Planejada               |

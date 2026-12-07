@@ -1,0 +1,147 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AgentTrace } from "../../../packages/sdk/src/sdk.js";
+import { createApp } from "../src/app.js";
+import { readHostToken } from "../src/infra/database.js";
+
+let app: Awaited<ReturnType<typeof createApp>>;
+let dataDir: string;
+let host: AgentTrace;
+const baseUrl = "http://127.0.0.1:4310";
+
+beforeEach(async () => {
+  dataDir = mkdtempSync(join(tmpdir(), "trace-reservations-"));
+  app = await createApp({ dataDir, port: 4310, resourceLeaseDuration: 1000 });
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    const response = await app.inject({
+      method: init.method === "PATCH" ? "PATCH" : init.method === "POST" ? "POST" : "GET",
+      url: url.pathname + url.search,
+      headers: { host: url.host, ...Object.fromEntries(new Headers(init.headers)) },
+      ...(typeof init.body === "string" ? { payload: init.body } : {}),
+    });
+    return new Response(response.payload, { status: response.statusCode });
+  });
+  host = new AgentTrace({ baseUrl, token: readHostToken(dataDir) });
+});
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  await app.close();
+  rmSync(dataDir, { recursive: true, force: true });
+});
+
+async function participant(workspaceId: string, name: string, role: "editor" | "viewer" = "editor") {
+  const actor = await host.client.createParticipant({ name, type: "agent", memberships: [{ workspaceId, role }] });
+  const { token } = await host.client.issueParticipantCredential(actor.id, actor.revision);
+  return { id: actor.id, sdk: new AgentTrace({ baseUrl, token }) };
+}
+
+it("compares paths across execution hosts and rolls back a whole bundle on a conflict", async () => {
+  const workspace = await host.workspaces.create({ name: "Shared workspace" });
+  const outside = await host.workspaces.create({ name: "Separate workspace" });
+  const first = await participant(workspace.id, "Alice");
+  const second = await participant(workspace.id, "Bob");
+  const viewer = await participant(workspace.id, "Observer", "viewer");
+  const outsider = await participant(outside.id, "External agent");
+  const linux = await host.executionHosts.create({ name: "Linux", platform: "posix" });
+  const windows = await host.executionHosts.create({ name: "Windows", platform: "win32" });
+  await host.executionHosts.setGrant(linux.id, first.id, true);
+  await host.executionHosts.setGrant(windows.id, second.id, true);
+  const firstSession = await first.sdk.sessions.start(workspace.id, { hostId: linux.id });
+  const secondSession = await second.sdk.sessions.start(workspace.id, { hostId: windows.id });
+  const repo = await host.resources.registerRepository(workspace.id, {
+    key: "project",
+    name: "Project",
+    pathCase: "insensitive",
+  });
+  expect((await viewer.sdk.resources.repositories(workspace.id)).items).toEqual([repo]);
+  await expect(outsider.sdk.resources.repositories(workspace.id)).rejects.toMatchObject({ status: 404 });
+  const key = randomUUID();
+  const exclusive = {
+    mode: "exclusive" as const,
+    sessionId: firstSession.id,
+    resources: [{ kind: "directory" as const, repositoryId: repo.id, key: "Src\\Components" }],
+  };
+  const reserved = await first.sdk.resources.reserve(workspace.id, exclusive, { key });
+  expect(reserved.resources).toEqual([{ kind: "directory", key: "src/components", repositoryId: repo.id }]);
+  expect(await first.sdk.resources.reserve(workspace.id, exclusive, { key })).toEqual(reserved);
+  const batch = {
+    mode: "shared" as const,
+    resources: [
+      { kind: "service" as const, key: "redis" },
+      { kind: "file" as const, repositoryId: repo.id, key: "src/components/ui.ts" },
+    ],
+  };
+  const check = await viewer.sdk.resources.conflicts(workspace.id, batch);
+  expect(check.conflicts).toMatchObject([{ reservationId: reserved.id, blocking: true }]);
+  await expect(
+    second.sdk.resources.reserve(workspace.id, { ...batch, sessionId: secondSession.id }),
+  ).rejects.toMatchObject({
+    status: 409,
+    response: { error: { code: "RESOURCE_CONFLICT" } },
+  });
+  expect((await host.resources.list(workspace.id, { state: "history" })).items).toEqual([reserved]);
+  const advisory = await second.sdk.resources.reserve(workspace.id, {
+    ...batch,
+    mode: "advisory",
+    sessionId: secondSession.id,
+  });
+  expect(advisory.mode).toBe("advisory");
+  await expect(second.sdk.resources.release(workspace.id, reserved.id)).rejects.toMatchObject({ status: 403 });
+  await expect(host.resources.release(workspace.id, reserved.id)).rejects.toMatchObject({ status: 422 });
+  const released = await host.resources.release(workspace.id, reserved.id, { reason: "Handoff completed." });
+  expect(released).toMatchObject({ endReason: "administrative", detail: "Handoff completed." });
+  const shared = await second.sdk.resources.reserve(workspace.id, { ...batch, sessionId: secondSession.id });
+  expect(shared.mode).toBe("shared");
+});
+
+it("grants one concurrent exclusive reservation and recovers the resources past their deadline", async () => {
+  vi.setSystemTime(new Date("2026-12-07T13:00:00Z"));
+  const workspace = await host.workspaces.create({ name: "Shared service" });
+  const first = await participant(workspace.id, "First");
+  const second = await participant(workspace.id, "Second");
+  const firstSession = await first.sdk.sessions.start(workspace.id);
+  const secondSession = await second.sdk.sessions.start(workspace.id);
+  const request = { mode: "exclusive" as const, resources: [{ kind: "database" as const, key: "dev" }] };
+  const candidates = [
+    { ...first, session: firstSession },
+    { ...second, session: secondSession },
+  ];
+  const outcomes = await Promise.allSettled(
+    candidates.map(({ sdk, session }) => sdk.resources.reserve(workspace.id, { ...request, sessionId: session.id })),
+  );
+  const winnerIndex = outcomes.findIndex((result) => result.status === "fulfilled");
+  const winner = candidates[winnerIndex]!;
+  const loser = candidates[1 - winnerIndex]!;
+  expect(outcomes[1 - winnerIndex]).toMatchObject({ status: "rejected", reason: { status: 409 } });
+  const reserved = (await host.resources.list(workspace.id)).items[0]!;
+  expect(reserved.actorId).toBe(winner.id);
+  vi.setSystemTime(new Date("2026-12-07T13:00:00.500Z"));
+  const renewed = await winner.sdk.resources.renew(workspace.id, reserved.id);
+  expect(renewed.expiresAt).toBe("2026-12-07T13:00:01.500Z");
+  vi.setSystemTime(new Date("2026-12-07T13:00:02Z"));
+  await expect(winner.sdk.resources.renew(workspace.id, reserved.id)).rejects.toMatchObject({ status: 409 });
+  const recovered = await loser.sdk.resources.reserve(workspace.id, { ...request, sessionId: loser.session.id });
+  expect((await host.resources.list(workspace.id)).items).toEqual([recovered]);
+  expect((await host.resources.list(workspace.id, { state: "history" })).items).toHaveLength(2);
+  await loser.sdk.sessions.end(workspace.id, loser.session.id, loser.session.revision);
+  expect((await host.resources.list(workspace.id)).items).toEqual([]);
+  await expect(loser.sdk.resources.renew(workspace.id, recovered.id)).rejects.toMatchObject({ status: 409 });
+  await app.close();
+  app = await createApp({ dataDir, port: 4310, resourceLeaseDuration: 1000 });
+  const history = (await host.resources.list(workspace.id, { state: "history" })).items;
+  expect(history.find(({ id }) => id === reserved.id)).toMatchObject({ endReason: "expired" });
+  expect(history.find(({ id }) => id === recovered.id)).toMatchObject({ endReason: "session_ended" });
+  const changes = (await host.coordination.sync(workspace.id, { after: 0 })).public.items;
+  expect(
+    changes
+      .filter(({ type }) => type === "reservation.expired")
+      .map(({ entityId }) => entityId)
+      .sort(),
+  ).toEqual([reserved.id, recovered.id].sort());
+});

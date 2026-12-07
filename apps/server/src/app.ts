@@ -24,7 +24,9 @@ import { registerSearchRoutes } from "./http/search-routes.js";
 import { registerTaskRoutes } from "./http/task-routes.js";
 import { registerTemplateRoutes } from "./http/template-routes.js";
 import { registerWorkspaceRoutes } from "./http/workspace-routes.js";
-import { messagingPolicy, taskPolicy } from "./infra/local-config.js";
+import { messagingPolicy, reservationLeaseMs, taskPolicy } from "./infra/local-config.js";
+import { registerReservationRoutes } from "./http/reservation-routes.js";
+import { Reservations } from "./modules/reservations.js";
 import { openDatabase } from "./infra/database.js";
 import { AttachmentFiles, maxUploadBytes } from "./modules/attachment-files.js";
 import { Attachments } from "./modules/attachments.js";
@@ -62,6 +64,7 @@ interface AppOptions {
   logger?: boolean;
   taskExecution?: ReturnType<typeof taskPolicy>;
   messaging?: ReturnType<typeof messagingPolicy>;
+  resourceLeaseDuration?: number;
 }
 
 export async function createApp({
@@ -73,6 +76,7 @@ export async function createApp({
   logger = false,
   taskExecution = taskPolicy(),
   messaging = messagingPolicy(),
+  resourceLeaseDuration = reservationLeaseMs(),
 }: AppOptions) {
   const store = openDatabase(dataDir);
   const app = Fastify({
@@ -91,6 +95,7 @@ export async function createApp({
     await app.register(websocket, { options: { maxPayload: 4096 } });
     const uploadLimit = maxUploadBytes();
     const attachmentFiles = new AttachmentFiles(dataDir, uploadLimit);
+    const reservations = new Reservations(store.db, resourceLeaseDuration);
     await app.register(multipart, {
       throwFileSizeLimit: false,
       limits: {
@@ -200,6 +205,11 @@ export async function createApp({
       } catch {
         app.log.warn("Task lease expiration will retry");
       }
+      try {
+        reservations.reap();
+      } catch {
+        app.log.warn("Resource reservation expiration will retry");
+      }
     };
     app.addHook("onReady", async () => {
       expireLeases();
@@ -208,6 +218,7 @@ export async function createApp({
     app.addHook("preClose", async () => clearInterval(leaseTimer));
 
     registerAttachmentRoutes(app, new Attachments(store.db, attachmentFiles), access);
+    registerReservationRoutes(app, reservations, access);
 
     if (webRoot) await app.register(fastifyStatic, { root: webRoot, wildcard: false });
 

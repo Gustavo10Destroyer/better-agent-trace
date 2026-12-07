@@ -36,3 +36,4 @@ export * from "./capabilities.js";
 export * from "./presence.js";
 export * from "./tasks.js";
 export * from "./messaging.js";
+export * from "./reservations.js";

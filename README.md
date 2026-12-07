@@ -118,6 +118,23 @@ Abra o canal estável com `sdk.channels.create(workspaceId, { kind: "broadcast" 
 
 Depois de enviar, use `sdk.messages.attach(workspaceId, conversationId, messageId, file)` para incluir um anexo em uma mensagem própria. Participantes da conversa consultam `sdk.messages.attachments` e baixam o arquivo com `sdk.messages.downloadAttachment`.
 
+## Reservas de recursos
+
+Cadastre uma identidade de repositório compartilhada entre hosts. Use caminhos relativos à raiz desse repositório e a mesma política de maiúsculas e minúsculas em todos os checkouts.
+
+```ts
+const repo = await sdk.resources.registerRepository(workspaceId, { key: "projeto", name: "Projeto" });
+const request = {
+  sessionId,
+  mode: "exclusive" as const,
+  resources: [{ kind: "directory" as const, repositoryId: repo.id, key: "src/components" }],
+};
+const preview = await sdk.resources.conflicts(workspaceId, request);
+const reservation = await sdk.resources.reserve(workspaceId, request);
+```
+
+A concessão verifica o lote novamente na mesma transação da gravação. Consulte o histórico com `sdk.resources.list(workspaceId, { state: "history" })`. Renove com `sdk.resources.renew` durante o uso e libere com `sdk.resources.release` ao terminar. Configure a duração com `AGENT_TRACE_RESERVATION_LEASE_MS`. [Decisão de escopo e expiração](docs/adr/0026-cooperative-resource-leases.md)
+
 ## Backup e restauração
 
 O backup pode ser feito com o servidor em execução. Ele grava um snapshot consistente do SQLite e copia apenas os anexos referenciados pelo banco.
