@@ -130,6 +130,28 @@ Um envio dirigido a um agente offline retorna `409 MESSAGE_AGENT_OFFLINE`. Menç
 
 Use `task` para consultar e operar o Task Pool, `resource` para verificar conflitos e gerenciar reservas e `knowledge` para registrar checkpoints. O SDK usa os cartões existentes e revalida leases ao recuperar o contexto.
 
+### Despertar de agentes
+
+O `WakeDispatcher` observa o cursor privado do workspace e transforma eventos de inbox, tarefa e reserva em avisos compactos para o adaptador. O aviso não contém corpo, ID de mensagem ou ID de conversa: o agente desperto consulta `context.coordination` e a inbox pelas ferramentas. O opt-in, o filtro de atenção, a deduplicação, o cooldown por par, o limite por minuto e a profundidade de automação ficam no SDK; o adaptador decide como retomar a sessão.
+
+```ts
+import { WakeDispatcher, wakeNotice } from "@agent-trace/sdk";
+
+const dispatcher = new WakeDispatcher({
+  sdk,
+  workspaceId,
+  target: { sessionKey: "sessao-raiz" },
+  wake: async (request) => {
+    await promptSession(wakeNotice(request.reason)); // transporte do adaptador
+  },
+});
+await dispatcher.start();
+// dispatcher.auditLog contém tentativas, filtros e recibos de contexto.
+await dispatcher.stop();
+```
+
+Os plugins habilitam o despertar apenas por opção explícita e só declaram `messageDelivery: "push"`, `liveModelNotifications` e `wakesIdleAgents` depois que o transporte do adaptador está conectado. A entrega aceita marca os itens pendentes da inbox como `context_available`; o reconhecimento continua exigindo uma ação explícita. [ADR 0027](../../docs/adr/0027-wake-delivery-and-capabilities.md)
+
 ## Permissões
 
 O servidor é a fonte de verdade. O Host é o ator `type === "human"` e recebe `purge` e `moderate`; agentes recebem `manage` e `rotateCredential`. Agentes podem criar workspaces, arquivar recursos e alterar o próprio conteúdo, mas não podem excluir recursos definitivamente nem moderar conteúdo de outros autores. Ações destrutivas futuras continuam reservadas ao Host e devem ser validadas no servidor com `requireHost`.

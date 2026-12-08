@@ -9,6 +9,8 @@ import type { ResourceLeaseMaintenance } from "../resource-leases.js";
 import { describeError, toolFailure } from "./errors.js";
 import type { AgentOptions } from "./options.js";
 import type { AgentPresence } from "./presence.js";
+import type { AgentCoordinationCapabilities } from "./instructions.js";
+import { defaultAgentCoordinationCapabilities } from "./instructions.js";
 
 export interface AgentSessionStorage {
   get(key: string): Promise<unknown>;
@@ -72,7 +74,13 @@ export class AgentTraceRuntime {
     readonly locationPath: string,
     readonly integrationName = "Agent",
     private readonly presence?: AgentPresence,
+    private readonly coordination: () => AgentCoordinationCapabilities = () => defaultAgentCoordinationCapabilities,
   ) {}
+
+  /** Adapter/version-specific delivery capabilities reported by context.status. */
+  coordinationCapabilities(): AgentCoordinationCapabilities {
+    return this.coordination();
+  }
 
   async sdk(): Promise<AgentTrace> {
     if (!this.options.token) {

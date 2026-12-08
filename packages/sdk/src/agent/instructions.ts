@@ -2,12 +2,57 @@
 export const toolNamespaceDescription =
   "Agent Trace workspaces, Kanban, timeline and checkpoints, with coordination tasks, conversations and cooperative resource reservations.";
 
-export const agentCoordinationCapabilities = {
-  messageDelivery: "inbox_pull",
-  sessionRecovery: "context_tool",
-  liveModelNotifications: false,
-  wakesIdleAgents: false,
-} as const;
+export type WakeTransport = "opencode_session" | "codex_app_server" | "codex_exec_resume";
+
+export interface AgentWakeCapabilities {
+  transport: WakeTransport;
+  /** Whether the adapter can resume an idle model turn, not only an active one. */
+  wakesIdleAgents: boolean;
+  rateLimit: {
+    perMinute: number;
+    pairCooldownMs: number;
+  };
+  contextAvailableOnDelivery: true;
+}
+
+export interface AgentCoordinationCapabilities {
+  integration: { name: string; version?: string };
+  messageDelivery: "inbox_pull" | "push";
+  sessionRecovery: "context_tool";
+  liveModelNotifications: boolean;
+  wakesIdleAgents: boolean;
+  wake: AgentWakeCapabilities | null;
+}
+
+export interface CoordinationCapabilityOptions {
+  integration: { name: string; version?: string };
+  /** Present only after the adapter has a working wake transport. */
+  wake?: AgentWakeCapabilities | null;
+}
+
+/**
+ * Describes how the current adapter can receive coordination activity. Pull is
+ * the safe default; push flags are enabled per adapter and version only when a
+ * wake transport is actually configured.
+ */
+export function agentCoordinationCapabilities({
+  integration,
+  wake = null,
+}: CoordinationCapabilityOptions): AgentCoordinationCapabilities {
+  return {
+    integration,
+    messageDelivery: wake ? "push" : "inbox_pull",
+    sessionRecovery: "context_tool",
+    liveModelNotifications: wake !== null,
+    wakesIdleAgents: wake?.wakesIdleAgents ?? false,
+    wake,
+  };
+}
+
+/** Conservative capability object used before an adapter supplies its release. */
+export const defaultAgentCoordinationCapabilities: AgentCoordinationCapabilities = agentCoordinationCapabilities({
+  integration: { name: "Agent" },
+});
 
 /** Shared guidance for hosts that register the Agent Trace tools. */
 export const agentInstructions = [

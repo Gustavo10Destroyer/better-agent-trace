@@ -1,9 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { AgentTraceToolError, describeError, toolFailure } from "./errors.js";
 import { executeTool, type ToolOutput } from "./execute.js";
+import type { AgentCoordinationCapabilities } from "./instructions.js";
 import type { AgentOptions } from "./options.js";
 import { WorkspacePresence } from "./presence.js";
-import { AgentTraceRuntime, type AgentSessionStorage } from "./runtime.js";
+import { AgentTraceRuntime, type AgentSessionStorage, type TraceScope } from "./runtime.js";
 import type { AnyToolDefinition } from "./tools/shared.js";
 
 /** Host-neutral call context supplied by an agent adapter for a single tool call. */
@@ -22,6 +23,8 @@ export interface AgentHostRuntimeOptions {
   integrationName: string;
   /** Directory used when the call and options do not provide another path. */
   locationPath: string;
+  /** Adapter/version-specific delivery capabilities reported by context.status. */
+  coordination?: () => AgentCoordinationCapabilities;
 }
 
 function isWorkspaceNotBound(error: unknown): boolean {
@@ -93,11 +96,7 @@ export class AgentTraceHostRuntime {
   }
 
   async #execute(tool: AnyToolDefinition, input: unknown, call: AgentToolCall): Promise<ToolOutput> {
-    const candidates = unique([
-      this.options.options.workspacePath,
-      ...(call.workspacePaths ?? []),
-      this.options.locationPath,
-    ]);
+    const candidates = this.#candidates(call.workspacePaths);
 
     let lastError: unknown;
     for (const path of candidates) {
@@ -120,6 +119,34 @@ export class AgentTraceHostRuntime {
     }
 
     throw describeError(lastError, this.options.options.baseUrl);
+  }
+
+  /** Resolves the Agent Trace workspace and session behind a host session key. */
+  async read(sessionKey: string, workspacePaths: readonly string[] = []): Promise<TraceScope> {
+    let lastError: unknown;
+    for (const path of this.#candidates(workspacePaths)) {
+      try {
+        return await this.#runtimeFor(path).read(sessionKey);
+      } catch (error) {
+        lastError = error;
+        if (!isWorkspaceNotBound(error)) break;
+      }
+    }
+    throw describeError(lastError, this.options.options.baseUrl);
+  }
+
+  /** Shares the host's authenticated SDK client for coordination subscriptions. */
+  async sdk(path = this.options.locationPath): Promise<Awaited<ReturnType<AgentTraceRuntime["sdk"]>>> {
+    return this.#runtimeFor(path).sdk();
+  }
+
+  /** Resolves the configured or location-bound workspace without creating a session. */
+  workspace(path = this.options.locationPath): Promise<string> {
+    return this.#runtimeFor(path).workspace();
+  }
+
+  #candidates(workspacePaths: readonly string[] = []): string[] {
+    return unique([this.options.options.workspacePath, ...workspacePaths, this.options.locationPath]);
   }
 
   closeSession(sessionKey: string): Promise<void> {
@@ -155,13 +182,20 @@ export class AgentTraceHostRuntime {
   #runtimeFor(path: string): AgentTraceRuntime {
     let runtime = this.#runtimes.get(path);
     if (!runtime) {
-      runtime = new AgentTraceRuntime(this.options.options, this.options.storage, path, this.options.integrationName, {
-        join: (workspaceId, sessionKey, connect) => {
-          const session = this.#sessions.get(sessionKey);
-          if (session && !session.closing && !this.#shutdown) this.#presence.join(workspaceId, sessionKey, connect);
+      runtime = new AgentTraceRuntime(
+        this.options.options,
+        this.options.storage,
+        path,
+        this.options.integrationName,
+        {
+          join: (workspaceId, sessionKey, connect) => {
+            const session = this.#sessions.get(sessionKey);
+            if (session && !session.closing && !this.#shutdown) this.#presence.join(workspaceId, sessionKey, connect);
+          },
+          leave: (workspaceId, sessionKey) => this.#presence.leave(workspaceId, sessionKey),
         },
-        leave: (workspaceId, sessionKey) => this.#presence.leave(workspaceId, sessionKey),
-      });
+        this.options.coordination,
+      );
       this.#runtimes.set(path, runtime);
     }
     return runtime;
