@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { agentInstructions, AgentTrace, tools } from "@agent-trace/sdk";
+import { connectAgent } from "../../test-support/src/connected-agent.js";
 import { createApp } from "../../../apps/server/src/app.js";
 import { readHostToken } from "../../../apps/server/src/infra/database.js";
 import plugin from "../src/index.js";
@@ -59,6 +60,13 @@ describe("OpenCode adapter", () => {
     const options = parsePluginOptions({ baseUrl: "http://127.0.0.1:4310", token: "at_agent_test" });
     expect(options.namespace).toBe("agent_trace");
     expect(options.autoSession).toBe(true);
+    expect(options).toMatchObject({
+      wake: false,
+      wakeAttention: "addressed",
+      wakeCooldownMs: 2_000,
+      wakeRatePerMinute: 12,
+      wakeMaxDepth: 2,
+    });
     expect(() => parsePluginOptions({ namespace: "not a namespace" })).toThrow(/namespace/);
   });
 
@@ -163,7 +171,7 @@ describe("OpenCode adapter", () => {
       event: {
         async *subscribe() {
           await sessionDeleted;
-          yield { data: { sessionID: "first" } };
+          yield { type: "session.deleted", data: { sessionID: "first" } };
         },
       },
     } as unknown as Parameters<typeof plugin.setup>[0];
@@ -228,7 +236,8 @@ describe("OpenCode adapter", () => {
       },
       event: {
         async *subscribe({ signal }: { signal: AbortSignal }) {
-          for await (const [sessionID] of on(events, "deleted", { signal })) yield { data: { sessionID } };
+          for await (const [sessionID] of on(events, "deleted", { signal }))
+            yield { type: "session.deleted", data: { sessionID } };
         },
       },
     } as unknown as Parameters<typeof plugin.setup>[0];
@@ -262,6 +271,197 @@ describe("OpenCode adapter", () => {
       events.emit("deleted", "root");
       await expect.poll(async () => (await host.sessions.get(workspace.id, root.sessionId)).state).toBe("ended");
       expect((await host.sessions.get(workspace.id, separate.sessionId)).state).toBe("active");
+    } finally {
+      await cleanup?.();
+      await app.close();
+    }
+  });
+
+  it("wakes an idle root conversation, steers an active one and marks inbox context available", async () => {
+    const app = await createApp({ dataDir: directory, port: 0 });
+    const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
+    const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
+    const workspace = await host.workspaces.create({ name: "OpenCode wake" });
+    const sender = await host.actors.register({ name: "Wake sender" });
+    const recipient = await host.actors.register({ name: "Wake recipient" });
+    const senderSdk = new AgentTrace({ baseUrl, token: sender.token });
+    await senderSdk.ready();
+    const recipientSdk = new AgentTrace({ baseUrl, token: recipient.token });
+    await recipientSdk.ready();
+    const stopSender = await connectAgent(senderSdk.client, workspace.id);
+    const room = await senderSdk.channels.create(workspace.id, {
+      kind: "direct",
+      participantId: recipient.actor.id,
+    });
+
+    const events = new EventEmitter();
+    const prompts: { sessionID: string; text: string; delivery: string; resume?: boolean; metadata?: unknown }[] = [];
+    let idleHook: ((input: { sessionID: string }) => Promise<void> | void) | undefined;
+    const registered = new Map<
+      string,
+      (input: unknown, call: { sessionID: string; signal: AbortSignal }) => Promise<{ content: string }>
+    >();
+    const context = {
+      options: {
+        baseUrl,
+        token: recipient.token,
+        workspaceId: workspace.id,
+        wake: true,
+        wakeCooldownMs: 0,
+        wakeRatePerMinute: 20,
+      },
+      app: { version: "2.4.3" },
+      location: { directory },
+      storage: memoryStorage(),
+      session: {
+        async get() {
+          return {};
+        },
+        async prompt(input: (typeof prompts)[number]) {
+          prompts.push(input);
+          return {};
+        },
+        async hook(_name: string, callback: typeof idleHook) {
+          idleHook = callback;
+          return { dispose: async () => {} };
+        },
+      },
+      tool: {
+        async transform(callback: (editor: unknown) => void) {
+          callback({
+            namespace() {},
+            add({ name, execute }: { name: string; execute: NonNullable<ReturnType<typeof registered.get>> }) {
+              registered.set(name, execute);
+            },
+          });
+          return { dispose: async () => registered.clear() };
+        },
+      },
+      event: {
+        async *subscribe({ signal }: { signal: AbortSignal }) {
+          for await (const [event] of on(events, "event", { signal })) yield event;
+        },
+      },
+    } as unknown as Parameters<typeof plugin.setup>[0];
+    const call = { sessionID: "root", signal: new AbortController().signal };
+    const cleanup = await plugin.setup(context);
+    const version = async () =>
+      JSON.parse((await registered.get("version")!({}, call)).content) as {
+        wake?: { workspaces: number; sessions: number; activeSessions: number; audit: { outcome: string }[] };
+      };
+    try {
+      const started = JSON.parse(
+        (await registered.get("context")!({ action: "session_start", workspaceId: workspace.id }, call)).content,
+      ) as { id: string };
+      expect(started.id).toEqual(expect.any(String));
+      await expect.poll(async () => (await version()).wake?.workspaces).toBe(1);
+
+      events.emit("event", { type: "session.idle", data: { sessionID: "root" } });
+      await expect.poll(async () => (await version()).wake?.activeSessions).toBe(0);
+
+      const first = await senderSdk.messages.send(workspace.id, room.id, {
+        markdown: "Idle wake body that must stay out of the prompt.",
+      });
+      await expect.poll(() => prompts.length).toBe(1);
+      expect(prompts[0]).toMatchObject({
+        sessionID: "root",
+        delivery: "queue",
+        resume: true,
+        metadata: { agentTrace: { reason: "direct_message", type: "inbox.changed" } },
+      });
+      expect(prompts[0]!.text).not.toContain(first.markdown);
+      expect(prompts[0]!.text).not.toContain(room.id);
+      await expect
+        .poll(async () => (await recipientSdk.messages.inbox(workspace.id)).items[0]?.stage)
+        .toBe("context_available");
+
+      events.emit("event", { type: "session.execution.started", data: { sessionID: "root" } });
+      await expect.poll(async () => (await version()).wake?.activeSessions).toBe(1);
+      await idleHook!({ sessionID: "root" });
+      await expect.poll(async () => (await version()).wake?.activeSessions).toBe(0);
+      events.emit("event", { type: "session.execution.started", data: { sessionID: "root" } });
+      await expect.poll(async () => (await version()).wake?.activeSessions).toBe(1);
+
+      await senderSdk.messages.send(workspace.id, room.id, { markdown: "Steer body." });
+      await expect.poll(() => prompts.length).toBe(2);
+      expect(prompts[1]).toMatchObject({ sessionID: "root", delivery: "steer" });
+      expect(prompts[1]).not.toHaveProperty("resume");
+      expect((await version()).wake?.audit.at(-1)).toMatchObject({ outcome: "woken" });
+    } finally {
+      await cleanup?.();
+      stopSender();
+      await app.close();
+    }
+  });
+
+  it("reports pull delivery when the OpenCode release cannot resume an idle session", async () => {
+    const app = await createApp({ dataDir: directory, port: 0 });
+    const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
+    const host = await AgentTrace.connect({ baseUrl, token: readHostToken(directory) });
+    const workspace = await host.workspaces.create({ name: "OpenCode old release" });
+    const recipient = await host.actors.register({ name: "Old OpenCode" });
+    const registered = new Map<
+      string,
+      (input: unknown, call: { sessionID: string; signal: AbortSignal }) => Promise<{ content: string }>
+    >();
+    const context = {
+      options: { baseUrl, token: recipient.token, workspaceId: workspace.id, wake: true },
+      app: { version: "2.3.9" },
+      location: { directory },
+      storage: memoryStorage(),
+      session: {
+        async get() {
+          return {};
+        },
+      },
+      tool: {
+        async transform(callback: (editor: unknown) => void) {
+          callback({
+            namespace() {},
+            add({ name, execute }: { name: string; execute: NonNullable<ReturnType<typeof registered.get>> }) {
+              registered.set(name, execute);
+            },
+          });
+          return { dispose: async () => registered.clear() };
+        },
+      },
+      event: {
+        async *subscribe() {
+          yield* [] as never[];
+        },
+      },
+    } as unknown as Parameters<typeof plugin.setup>[0];
+    const cleanup = await plugin.setup(context);
+    try {
+      const status = JSON.parse(
+        (
+          await registered.get("context")!(
+            { action: "status", workspaceId: workspace.id },
+            { sessionID: "root", signal: new AbortController().signal },
+          )
+        ).content,
+      ) as {
+        integration: {
+          coordination: {
+            integration: { name: string; version?: string };
+            messageDelivery: string;
+            liveModelNotifications: boolean;
+            wakesIdleAgents: boolean;
+            wake: unknown;
+          };
+        };
+      };
+      expect(status.integration.coordination).toMatchObject({
+        integration: { name: "OpenCode", version: "2.3.9" },
+        messageDelivery: "inbox_pull",
+        liveModelNotifications: false,
+        wakesIdleAgents: false,
+        wake: null,
+      });
+      const version = JSON.parse(
+        (await registered.get("version")!({}, { sessionID: "root", signal: new AbortController().signal })).content,
+      ) as { wake?: unknown };
+      expect(version.wake).toBeUndefined();
     } finally {
       await cleanup?.();
       await app.close();

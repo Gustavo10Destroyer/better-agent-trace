@@ -39,14 +39,19 @@ Prefira manter a credencial fora do arquivo de configuração, usando `AGENT_TRA
 
 Carregue o plugin por um único caminho. A entrada em `plugins` é necessária para passar opções. Se você também copiar ou linkar o diretório para um `plugins/` descoberto automaticamente (por exemplo, `~/.config/opencode/plugins/`), remova a entrada da configuração: o OpenCode encontra esse diretório sozinho e carregaria o mesmo plugin duas vezes.
 
-| Opção           | Padrão                                | Descrição                                                                      |
-| --------------- | ------------------------------------- | ------------------------------------------------------------------------------ |
-| `baseUrl`       | `AGENT_TRACE_URL` ou `127.0.0.1:4310` | Origem da API do Agent Trace.                                                  |
-| `token`         | `AGENT_TRACE_TOKEN`                   | Credencial do agente ou do Host. Sem ela, as ferramentas falham com instrução. |
-| `workspaceId`   | resolvido pelo vínculo                | Workspace usado quando a chamada não informa `workspaceId`.                    |
-| `workspacePath` | diretório do OpenCode                 | Diretório resolvido pelos vínculos. Útil quando o projeto tem subdiretórios.   |
-| `autoSession`   | `true`                                | Inicia e vincula uma sessão do Agent Trace na primeira escrita.                |
-| `namespace`     | `agent_trace`                         | Namespace das ferramentas. As ferramentas aparecem como `agent_trace_*`.       |
+| Opção               | Padrão                                | Descrição                                                                      |
+| ------------------- | ------------------------------------- | ------------------------------------------------------------------------------ |
+| `baseUrl`           | `AGENT_TRACE_URL` ou `127.0.0.1:4310` | Origem da API do Agent Trace.                                                  |
+| `token`             | `AGENT_TRACE_TOKEN`                   | Credencial do agente ou do Host. Sem ela, as ferramentas falham com instrução. |
+| `workspaceId`       | resolvido pelo vínculo                | Workspace usado quando a chamada não informa `workspaceId`.                    |
+| `workspacePath`     | diretório do OpenCode                 | Diretório resolvido pelos vínculos. Útil quando o projeto tem subdiretórios.   |
+| `autoSession`       | `true`                                | Inicia e vincula uma sessão do Agent Trace na primeira escrita.                |
+| `namespace`         | `agent_trace`                         | Namespace das ferramentas. As ferramentas aparecem como `agent_trace_*`.       |
+| `wake`              | `false`                               | Retoma a conversa raiz quando a coordenação precisa do agente.                 |
+| `wakeAttention`     | `addressed`                           | `addressed` (menção, direta, alta/urgente), `mentions` ou `all`.               |
+| `wakeCooldownMs`    | `2000`                                | Intervalo mínimo entre avisos causados pelo mesmo ator remoto.                 |
+| `wakeRatePerMinute` | `12`                                  | Limite de avisos entregues por minuto nesta assinatura.                        |
+| `wakeMaxDepth`      | `2`                                   | Profundidade máxima de automação aceita no evento privado.                     |
 
 ## Resolução de workspace e sessão
 
@@ -58,9 +63,17 @@ Toda mutação envia a sessão ativa para que o histórico do Agent Trace atribu
 
 Com uma credencial de agente, o plugin abre a presença no workspace vinculado ao diretório assim que carrega e restabelece a conexão após reinícios. Uma chamada que aponta para outro workspace abre presença nele para a conversa. Use `agent_trace_context({"action":"status"})` para conferir o workspace resolvido. A conexão de presença funciona sem iniciar uma sessão de trabalho.
 
+## Despertar de sessões
+
+Com `wake: true` e OpenCode 2.4 ou mais recente, o plugin passa a observar o cursor privado do workspace depois que uma ferramenta do Agent Trace é usada. Apenas conversas raiz observadas são retomadas, e uma assinatura atende cada workspace. Versões anteriores continuam em consulta explícita da inbox e não declaram entrega por push.
+
+Quando a conversa está ociosa, o plugin chama `session.prompt` com `delivery: "queue"` e `resume: true`; durante uma execução ativa, envia um aviso de steering. O aviso é compacto: informa o motivo e manda consultar `context.coordination` e a inbox, sem corpo, ID de mensagem ou ID de conversa. A entrega aceita marca os itens pendentes como `context_available`. O reconhecimento continua explícito na ferramenta `message`.
+
+O filtro padrão desperta para mensagens diretas, menções e prioridade alta ou urgente, com cooldown por remetente, limite por minuto e profundidade máxima. `agent_trace_version` mostra o transporte, os contadores e as últimas decisões de auditoria. `context.status` só reporta `messageDelivery: "push"` e `wakesIdleAgents: true` quando o despertar está habilitado nesta versão do OpenCode. [ADR 0027](../../docs/adr/0027-wake-delivery-and-capabilities.md)
+
 ## Ferramentas
 
-Use `agent_trace_version({})` para consultar a versão do plugin carregado e a versão do servidor OpenCode. A resposta vem do código carregado no processo e funciona sem credencial, workspace ou conexão com o Agent Trace. Em instalações locais, reconstrua o pacote e reinicie o serviço para carregar a nova versão.
+Use `agent_trace_version({})` para consultar a versão do plugin carregado, a versão do servidor OpenCode e o estado do despertar. A resposta vem do código carregado no processo e funciona sem credencial, workspace ou conexão com o Agent Trace. Em instalações locais, reconstrua o pacote e reinicie o serviço para carregar a nova versão.
 
 O namespace também expõe as ferramentas compartilhadas pelo SDK. Cada uma recebe uma `action` discriminada e valida a entrada com Zod.
 

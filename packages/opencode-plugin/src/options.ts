@@ -7,6 +7,14 @@ export const pluginOptionsSchema = agentOptionsSchema.extend({
     .regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/)
     .default("agent_trace")
     .describe("Tool namespace registered in OpenCode."),
+  wake: z.boolean().default(false).describe("Wake an idle OpenCode session when coordination activity needs it."),
+  wakeAttention: z
+    .enum(["addressed", "mentions", "all"])
+    .default("addressed")
+    .describe("Which inbox notifications wake the agent."),
+  wakeCooldownMs: z.number().int().min(0).max(60_000).default(2_000),
+  wakeRatePerMinute: z.number().int().min(1).max(120).default(12),
+  wakeMaxDepth: z.number().int().min(0).max(10).default(2),
 });
 
 export type PluginOptions = z.infer<typeof pluginOptionsSchema>;
