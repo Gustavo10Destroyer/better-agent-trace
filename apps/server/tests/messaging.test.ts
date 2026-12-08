@@ -116,7 +116,14 @@ it("rejects an offline direct message without scheduling it and persists success
     }),
   ]);
   const hint = (await recipient.coordination.sync(workspace.id, { privateAfter: 0 })).private.items;
-  expect(hint).toMatchObject([{ type: "inbox.changed", entityId: second.id, payload: {} }]);
+  expect(hint).toMatchObject([
+    {
+      type: "inbox.changed",
+      entityId: second.id,
+      actorId: first.id,
+      payload: { mentioned: true, direct: true, priority: "high" },
+    },
+  ]);
   expect(JSON.stringify(await recipient.coordination.sync(workspace.id, { after: 0 }))).not.toContain(sent.id);
 
   const received = await recipient.messages.acknowledge(workspace.id, sent.id, { stage: "adapter_received" });
@@ -296,7 +303,9 @@ it("publishes a live private inbox notification after the message can be fetched
       markdown: "Please review the test output.",
     });
     await expect.poll(() => inbox?.items).toMatchObject([{ message: sent, stage: "pending" }]);
-    expect(observed).toMatchObject([{ type: "inbox.changed", entityId: recipient.id, payload: {} }]);
+    expect(observed).toMatchObject([
+      { type: "inbox.changed", entityId: recipient.id, actorId: sender.id, payload: { priority: "normal" } },
+    ]);
     expect(JSON.stringify(observed)).not.toContain(sent.id);
   } finally {
     stop();

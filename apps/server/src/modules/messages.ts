@@ -23,7 +23,6 @@ import { createOnce } from "./idempotency.js";
 import { resolveReferences } from "./knowledge-references.js";
 import { cursorPage } from "./pages.js";
 import type { WorkspacePresence } from "./presence.js";
-import { systemActor } from "./system-actors.js";
 import { requireWorkspaceAccess } from "./workspace-access.js";
 import { getWorkspace } from "./workspaces.js";
 
@@ -145,18 +144,36 @@ function inboxView(row: ReturnType<ReturnType<typeof inboxRows>["all"]>[number],
   return { id, message: messageView(row.message, views), ...metadata, stage };
 }
 
-function notifyInbox(tx: DbTransaction, workspaceId: string, recipientIds: Iterable<string>, at: string) {
-  const service = systemActor(tx, "Coordination", at);
-  for (const recipientId of recipientIds) {
+function notifyInbox(
+  tx: DbTransaction,
+  workspaceId: string,
+  notices: Iterable<{
+    recipientId: string;
+    senderId: string;
+    mentioned?: boolean;
+    direct?: boolean;
+    priority?: ParsedMessage["priority"];
+    automationDepth?: number;
+    attachment?: boolean;
+  }>,
+  at: string,
+) {
+  for (const { recipientId, senderId, mentioned, direct, priority, automationDepth, attachment } of notices) {
     appendPrivateEvent(tx, {
       workspaceId,
       recipientId,
-      actorId: service.id,
+      actorId: senderId,
       sessionId: null,
       entityId: recipientId,
       type: "inbox.changed",
       occurredAt: at,
-      payload: {},
+      payload: {
+        ...(mentioned ? { mentioned: true } : {}),
+        ...(direct ? { direct: true } : {}),
+        ...(priority ? { priority } : {}),
+        ...(automationDepth ? { automationDepth } : {}),
+        ...(attachment ? { attachment: true } : {}),
+      },
     });
   }
 }
@@ -303,7 +320,14 @@ export class Messages {
               notifyInbox(
                 tx,
                 address.workspaceId,
-                recipients.map(({ id }) => id),
+                recipients.map(({ id }) => ({
+                  recipientId: id,
+                  senderId: actor.id,
+                  mentioned: broadcast || input.mentionAll || mentions.has(id),
+                  direct: privateConversation,
+                  priority: input.priority,
+                  automationDepth: cause ? cause.automationDepth + 1 : 0,
+                })),
                 at,
               );
             }
@@ -429,7 +453,15 @@ export class Messages {
               notifyInbox(
                 tx,
                 address.workspaceId,
-                members.map(({ id }) => id).filter((id) => inbox.has(id)),
+                members
+                  .map(({ id }) => id)
+                  .filter((id) => inbox.has(id))
+                  .map((recipientId) => ({
+                    recipientId,
+                    senderId: actor.id,
+                    direct: convo.kind === "direct" || convo.kind === "group",
+                    attachment: true,
+                  })),
                 at,
               );
               return { attachment };
