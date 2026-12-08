@@ -11,7 +11,7 @@ import { AgentTrace } from "@agent-trace/sdk";
 import { createApp } from "../../../apps/server/src/app.js";
 import { readHostToken } from "../../../apps/server/src/infra/database.js";
 import { codexCallContext } from "../src/meta.js";
-import { parseCodexOptions } from "../src/options.js";
+import { codexOptionsSchema, parseCodexOptions } from "../src/options.js";
 import { createAgentTraceMcpServer } from "../src/server.js";
 import { createFileSessionStorage } from "../src/storage.js";
 
@@ -120,9 +120,14 @@ describe("Codex plugin configuration", () => {
     );
     expect(call).toEqual({
       sessionKey: "thread-1",
+      threadId: "thread-1",
       workspacePaths: ["/tmp/project-b", "/tmp/project-a"],
     });
     expect(codexCallContext({}, "fallback", {}, "forced").sessionKey).toBe("forced");
+    expect(codexCallContext({}, "fallback", { CODEX_THREAD_ID: "env-thread" })).toMatchObject({
+      sessionKey: "env-thread",
+      threadId: "env-thread",
+    });
   });
 
   it("persists bindings in isolated files and pages scans", async () => {
@@ -163,7 +168,21 @@ describe("Codex plugin configuration", () => {
     expect(plugin.name).toBe("agent-trace");
     expect(plugin.extensions?.["com.openai"]).toBeDefined();
     expect(compatibility.mcpServers).toBe("./.mcp.json");
-    expect(forwarded.mcpServers?.["agent-trace"]?.env_vars).toContain("AGENT_TRACE_TOKEN");
+    const forwardedVariables = forwarded.mcpServers?.["agent-trace"]?.env_vars ?? [];
+    expect(forwardedVariables).toContain("AGENT_TRACE_TOKEN");
+    for (const variable of [
+      "AGENT_TRACE_WAKE",
+      "AGENT_TRACE_WAKE_ATTENTION",
+      "AGENT_TRACE_WAKE_COOLDOWN_MS",
+      "AGENT_TRACE_WAKE_RATE_PER_MINUTE",
+      "AGENT_TRACE_WAKE_MAX_DEPTH",
+      "AGENT_TRACE_CODEX_BIN",
+      "AGENT_TRACE_CODEX_WAKE_TRANSPORT",
+      "AGENT_TRACE_CODEX_APP_SERVER_SOCKET",
+      "CODEX_HOME",
+    ]) {
+      expect(forwardedVariables).toContain(variable);
+    }
     expect(mcp.mcpServers?.["agent-trace"]).toMatchObject({
       type: "stdio",
       command: "node",
@@ -259,12 +278,12 @@ describe("Codex MCP server", () => {
     const registered = await host.actors.register({ name: "Codex plugin" });
     const storage = memoryStorage();
     const server = createAgentTraceMcpServer({
-      options: {
+      options: codexOptionsSchema.parse({
         baseUrl,
         token: registered.token,
         autoSession: true,
         workspacePath: directory,
-      },
+      }),
       storage,
       sessionKey: "codex:test",
     });
@@ -351,7 +370,7 @@ describe("Codex MCP server", () => {
 
     const storage = memoryStorage();
     const server = createAgentTraceMcpServer({
-      options: { baseUrl, token: registered.token, autoSession: true },
+      options: codexOptionsSchema.parse({ baseUrl, token: registered.token, autoSession: true }),
       env: {},
       storage,
     });

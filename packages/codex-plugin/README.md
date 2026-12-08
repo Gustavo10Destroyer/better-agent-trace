@@ -30,18 +30,26 @@ O manifesto portátil é `plugin.json` + `mcp.json`. O arquivo `.codex-plugin/pl
 
 ## Configuração
 
-Defina as variáveis no ambiente em que o Codex é iniciado. O plugin encaminha `AGENT_TRACE_*` e `CODEX_THREAD_ID` ao servidor MCP.
+Defina as variáveis no ambiente em que o Codex é iniciado. O plugin encaminha `AGENT_TRACE_*`, `CODEX_HOME` e `CODEX_THREAD_ID` ao servidor MCP.
 
-| Variável                      | Padrão                              | Descrição                                                                      |
-| ----------------------------- | ----------------------------------- | ------------------------------------------------------------------------------ |
-| `AGENT_TRACE_URL`             | `http://127.0.0.1:4310`             | Origem da API do Agent Trace.                                                  |
-| `AGENT_TRACE_TOKEN`           | —                                   | Credencial do agente ou do Host. Sem ela, as ferramentas falham com instrução. |
-| `AGENT_TRACE_TOKEN_FILE`      | `~/.config/agent-trace/codex-token` | Arquivo com a credencial; usado quando `AGENT_TRACE_TOKEN` não está definida.  |
-| `AGENT_TRACE_WORKSPACE_ID`    | resolvido pelo vínculo              | Workspace usado quando a chamada não informa `workspaceId`.                    |
-| `AGENT_TRACE_WORKSPACE_PATH`  | raízes Git do turno                 | Diretório resolvido pelos vínculos; substitui as raízes enviadas pelo Codex.   |
-| `AGENT_TRACE_AUTO_SESSION`    | `true`                              | Use `false`, `0`, `no` ou `off` para desativar a sessão automática.            |
-| `AGENT_TRACE_SESSION_KEY`     | `threadId` do Codex                 | Força uma chave de sessão fixa para todas as chamadas.                         |
-| `AGENT_TRACE_SESSION_STORAGE` | `PLUGIN_DATA/sessions`              | Diretório dos vínculos de sessão; sem `PLUGIN_DATA`, usa o cache do usuário.   |
+| Variável                              | Padrão                                                  | Descrição                                                                      |
+| ------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `AGENT_TRACE_URL`                     | `http://127.0.0.1:4310`                                 | Origem da API do Agent Trace.                                                  |
+| `AGENT_TRACE_TOKEN`                   | —                                                       | Credencial do agente ou do Host. Sem ela, as ferramentas falham com instrução. |
+| `AGENT_TRACE_TOKEN_FILE`              | `~/.config/agent-trace/codex-token`                     | Arquivo com a credencial; usado quando `AGENT_TRACE_TOKEN` não está definida.  |
+| `AGENT_TRACE_WORKSPACE_ID`            | resolvido pelo vínculo                                  | Workspace usado quando a chamada não informa `workspaceId`.                    |
+| `AGENT_TRACE_WORKSPACE_PATH`          | raízes Git do turno                                     | Diretório resolvido pelos vínculos; substitui as raízes enviadas pelo Codex.   |
+| `AGENT_TRACE_AUTO_SESSION`            | `true`                                                  | Use `false`, `0`, `no` ou `off` para desativar a sessão automática.            |
+| `AGENT_TRACE_SESSION_KEY`             | `threadId` do Codex                                     | Força uma chave de sessão fixa para todas as chamadas.                         |
+| `AGENT_TRACE_SESSION_STORAGE`         | `PLUGIN_DATA/sessions`                                  | Diretório dos vínculos de sessão; sem `PLUGIN_DATA`, usa o cache do usuário.   |
+| `AGENT_TRACE_WAKE`                    | `false`                                                 | Retoma uma thread ociosa quando a coordenação precisa do agente.               |
+| `AGENT_TRACE_WAKE_ATTENTION`          | `addressed`                                             | `addressed` (menção, direta, alta/urgente), `mentions` ou `all`.               |
+| `AGENT_TRACE_WAKE_COOLDOWN_MS`        | `2000`                                                  | Intervalo mínimo entre avisos causados pelo mesmo ator remoto.                 |
+| `AGENT_TRACE_WAKE_RATE_PER_MINUTE`    | `12`                                                    | Limite de avisos entregues por minuto nesta assinatura.                        |
+| `AGENT_TRACE_WAKE_MAX_DEPTH`          | `2`                                                     | Profundidade máxima de automação aceita no evento privado.                     |
+| `AGENT_TRACE_CODEX_BIN`               | `codex`                                                 | Executável usado pelo App Server e pelo fallback `codex exec resume`.          |
+| `AGENT_TRACE_CODEX_WAKE_TRANSPORT`    | `auto`                                                  | `auto`, `app_server` ou `exec`.                                                |
+| `AGENT_TRACE_CODEX_APP_SERVER_SOCKET` | `CODEX_HOME/app-server-control/app-server-control.sock` | Socket do App Server.                                                          |
 
 `AGENT_TRACE_TOKEN` tem precedência sobre `AGENT_TRACE_TOKEN_FILE`. Se nenhum dos dois existir, o plugin tenta o arquivo padrão, que respeita `XDG_CONFIG_HOME`. O arquivo deve ter permissão `600` e nunca deve entrar no `plugin.json`, no `mcp.json` ou no controle de versão. O manifesto apenas declara quais variáveis podem ser encaminhadas.
 
@@ -68,6 +76,16 @@ O plugin tenta as raízes na ordem informada e usa a primeira que tiver um works
 
 Com `autoSession` ativo, a primeira escrita abre uma sessão do Agent Trace e guarda o vínculo em `PLUGIN_DATA/sessions` (ou no cache do usuário). Leituras não abrem sessão. Uma sessão encerrada manualmente por `context session_end` é recriada na próxima escrita. Ao fechar o servidor MCP, o SDK desconecta a presença e preserva o vínculo da sessão para retomada. Use `context` com `action: "session_end"` para encerrar o trabalho explicitamente.
 
+## Despertar de threads
+
+O servidor MCP continua apenas como ferramenta: a entrega por push é opcional e usa a conexão do Codex. Com `AGENT_TRACE_WAKE=true`, o plugin aprende o `threadId` de cada chamada MCP e assina o cursor privado do workspace. Uma thread ociosa recebe `turn/start` no App Server; uma thread ativa recebe `turn/steer` com o turno esperado. Apenas threads observadas são alvo, priorizando a ativa e depois a usada mais recentemente no workspace.
+
+O App Server é acessado pelo socket de controle, um WebSocket sobre Unix em `CODEX_HOME/app-server-control/app-server-control.sock`, e não pelo transporte stdio do MCP. Se o socket não existir, o plugin tenta `codex app-server daemon start` e a conexão mais uma vez. Em `auto`, uma versão sem App Server cai para um processo supervisionado `codex exec resume <threadId> <aviso>`, que inicia com `AGENT_TRACE_WAKE=0` para impedir um dispatcher aninhado. Sem socket nem executável utilizável, uma thread ociosa não pode ser despertada e o adaptador permanece em consulta explícita.
+
+O aviso leva apenas o motivo e a instrução para consultar `context.coordination` e a inbox; não contém corpo, ID de mensagem ou ID de conversa. A entrega aceita marca os itens pendentes como `context_available`. O reconhecimento continua explícito. O cliente usa `approvalPolicy: "never"` e recusa pedidos de aprovação ou elicitação iniciados pelo host.
+
+`context.status` só reporta `messageDelivery: "push"`, `liveModelNotifications` e `wakesIdleAgents` depois que um transporte conecta, e informa `codex_app_server` ou `codex_exec_resume`, o cooldown e o limite por minuto. O coordenador mantém um log de auditoria acessível programaticamente por `server.wake.status()`. O fallback `exec resume` não oferece steering: cada aviso inicia um processo separado e um segundo aviso concorrente é recusado. [ADR 0027](../../docs/adr/0027-wake-delivery-and-capabilities.md)
+
 ## Ferramentas
 
 O servidor lista as ferramentas compartilhadas do SDK:
@@ -91,8 +109,8 @@ Use `context` com `action: "coordination"` para recuperar a sessão e o checkpoi
 
 ```sh
 pnpm --filter @agent-trace/codex-plugin typecheck
-pnpm vitest run packages/codex-plugin/tests/server.test.ts
+pnpm vitest run packages/codex-plugin/tests/server.test.ts packages/codex-plugin/tests/wake.test.ts
 pnpm --filter @agent-trace/codex-plugin build
 ```
 
-Os testes cobrem opções, extração de `_meta`, storage em arquivo, manifesto portátil e um servidor MCP real via transporte em memória. O build gera `dist/index.js` e empacota `dist/mcp.js` com `esbuild` para que o servidor funcione no cache de plugins do Codex sem depender do workspace.
+Os testes cobrem opções, extração de `_meta`, storage em arquivo, manifesto portátil, um servidor MCP real via transporte em memória, o App Server por WebSocket sobre Unix e o fallback `codex exec resume`. O build gera `dist/index.js` e empacota `dist/mcp.js` com `esbuild` para que o servidor funcione no cache de plugins do Codex sem depender do workspace.

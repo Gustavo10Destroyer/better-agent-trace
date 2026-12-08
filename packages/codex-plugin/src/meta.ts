@@ -2,6 +2,8 @@ const TURN_METADATA_KEY = "x-codex-turn-metadata";
 
 export interface CodexCallContext {
   sessionKey: string;
+  /** Codex thread that produced the call, when the host exposes one. */
+  threadId: string | undefined;
   workspacePaths: readonly string[];
 }
 
@@ -34,17 +36,18 @@ export function codexCallContext(
   overrideSessionKey?: string,
 ): CodexCallContext {
   const recordMeta = record(meta);
+  const threadId = string(recordMeta?.threadId) ?? string(env.CODEX_THREAD_ID);
   const sessionKey =
     string(overrideSessionKey) ??
     string(env.AGENT_TRACE_SESSION_KEY) ??
-    string(recordMeta?.threadId) ??
+    threadId ??
     string(recordMeta?.sessionId) ??
-    string(env.CODEX_THREAD_ID) ??
     fallbackSessionKey;
   const paths = workspacePaths(recordMeta);
   const configured = string(env.AGENT_TRACE_WORKSPACE_PATH);
   return {
     sessionKey,
+    threadId,
     workspacePaths: configured ? [configured] : paths,
   };
 }

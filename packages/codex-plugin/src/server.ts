@@ -9,6 +9,7 @@ import {
 import { z } from "zod";
 import {
   AgentTraceHostRuntime,
+  agentCoordinationCapabilities,
   agentInstructions,
   describeError,
   tools,
@@ -18,6 +19,7 @@ import {
 import { codexCallContext } from "./meta.js";
 import { parseCodexOptions, type CodexOptions } from "./options.js";
 import { createSessionStorage } from "./storage.js";
+import { CodexWakeCoordinator } from "./wake.js";
 
 export interface CodexMcpServerOptions {
   options?: CodexOptions;
@@ -30,6 +32,8 @@ export interface CodexMcpServerOptions {
 export interface CodexMcpServer {
   server: Server;
   options: CodexOptions;
+  /** Present only when wake delivery is enabled. */
+  wake?: CodexWakeCoordinator;
   close(): Promise<void>;
 }
 
@@ -52,16 +56,30 @@ export function createAgentTraceMcpServer(input: CodexMcpServerOptions = {}): Co
   const env = input.env ?? process.env;
   const options = input.options ?? parseCodexOptions(env);
   const storage = input.storage ?? createSessionStorage(options, env);
+  let wake: CodexWakeCoordinator | undefined;
   const host = new AgentTraceHostRuntime({
     options,
     storage,
     integrationName: "Codex",
     locationPath: process.cwd(),
+    coordination: () =>
+      agentCoordinationCapabilities({
+        integration: { name: "Codex" },
+        wake: wake?.capabilities() ?? null,
+      }),
   });
+  if (options.wake) {
+    wake = new CodexWakeCoordinator({
+      host,
+      options,
+      env,
+      onError: () => {},
+    });
+  }
   const fallbackSessionKey = input.sessionKey ?? options.sessionKey ?? randomUUID();
 
   const server = new Server(
-    { name: "agent-trace", version: "0.1.0" },
+    { name: "agent-trace", version: "0.2.0" },
     {
       capabilities: { tools: {} },
       instructions: agentInstructions,
@@ -84,6 +102,18 @@ export function createAgentTraceMcpServer(input: CodexMcpServerOptions = {}): Co
 
     const meta = (request.params as { _meta?: unknown })._meta;
     const call = codexCallContext(meta, fallbackSessionKey, env, input.sessionKey);
+    const cwd = call.workspacePaths[0] ?? options.workspacePath ?? process.cwd();
+    const observe = call.threadId
+      ? () =>
+          wake?.learn({
+            threadId: call.threadId!,
+            sessionKey: call.sessionKey,
+            workspacePaths: call.workspacePaths,
+            cwd,
+          })
+      : undefined;
+
+    if (observe) await observe();
 
     try {
       const output = await host.execute(tool, request.params.arguments ?? {}, {
@@ -94,12 +124,18 @@ export function createAgentTraceMcpServer(input: CodexMcpServerOptions = {}): Co
       return { content: [{ type: "text", text: output.content }] };
     } catch (error) {
       return errorResult(describeError(error, options.baseUrl).message);
+    } finally {
+      if (observe) void observe();
     }
   });
 
   return {
     server,
     options,
-    close: () => host.close({ endSessions: false }),
+    ...(wake ? { wake } : {}),
+    close: async () => {
+      await wake?.stop();
+      await host.close({ endSessions: false });
+    },
   };
 }
