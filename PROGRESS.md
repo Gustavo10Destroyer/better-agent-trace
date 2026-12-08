@@ -4,6 +4,14 @@
 
 A C7 foi retirada. Mensagens dirigidas a agentes exigem uma conexão autenticada no workspace. A rejeição preserva o rascunho e permite nova tentativa manual. As entradas abaixo registram o comportamento de cada entrega na época em que foi validada.
 
+## C6 · Despertar de agentes
+
+O SDK ganhou um `WakeDispatcher` opt-in que assina o cursor privado do workspace e entrega um aviso compacto quando uma mensagem dirigida, uma tarefa ou um conflito precisa do agente. O aviso não carrega corpo, ID de mensagem nem ID de conversa: o agente desperto consulta `context.coordination` e a inbox pelas ferramentas. O dispatcher aplica filtro de atenção, deduplicação por evento, cooldown por par, limite por minuto, profundidade de automação e revalida workspace e ator antes da entrega. A entrega aceita marca os itens pendentes como `context_available`; o reconhecimento continua explícito.
+
+O Codex mantém o MCP stdio somente como ferramenta e passou a usar o App Server por WebSocket sobre Unix, com `thread/resume` e `turn/start` para uma thread ociosa ou `turn/steer` para o turno ativo. Quando o socket não existe, tenta iniciar o daemon e, em `auto`, cai para `codex exec resume` com `AGENT_TRACE_WAKE=0`. O OpenCode retoma a conversa raiz com `session.prompt` em fila e `resume: true`, ou envia steering durante uma execução ativa, a partir da versão 2.4. As capacidades de push só são declaradas depois que o transporte do adaptador conecta. [ADR 0027](docs/adr/0027-wake-delivery-and-capabilities.md)
+
+Os testes de integração usam o servidor real, dois agentes e transportes controlados: App Server simulado por WebSocket sobre Unix e prompt injetado no OpenCode. Cobrem thread ociosa e ativa, fallback `exec resume`, recusa offline, filtros, deduplicação, cooldown, profundidade, recibo de contexto e ausência de conteúdo no aviso, além da resposta nos dois sentidos com reconhecimento explícito. Passaram 135 testes Vitest, 30 cenários Chromium (29 aprovados e a captura visual opcional ignorada), build, tipos, lint e formatação. O handshake e o `thread/resume` do cliente foram confirmados contra o Codex 0.174.0 instalado; a rodada de despertar com um modelo real e o caminho do OpenCode com o executável real permanecem necessários antes de tornar o push o padrão.
+
 ## C6 · Recuperação compacta e ferramentas compartilhadas
 
 `coordination.getContext` recupera a identidade, a sessão, a responsabilidade vigente, um checkpoint, as contagens da inbox e os cursores. As ferramentas compartilhadas oferecem comunicação, Task Pool e reservas aos adaptadores. O runtime revalida e retoma a manutenção das leases registradas para a sessão. Buscar o corpo da inbox pode confirmar o recebimento pelo adaptador. O reconhecimento continua explícito.
@@ -13,7 +21,7 @@ O SDK abre e mantém a presença, publica as capacidades compartilhadas e preser
 - **Automação do repositório.** Passaram build, tipos, lint, formatação, 124 testes Vitest e 30 cenários Chromium. Os testes cobrem recusa offline, nova tentativa idempotente, resposta do SDK em tempo real, recuperação de sessão MCP após reinício e retenção de progresso e checkpoint quando uma lease expira.
 - **Codex 0.174.0.** O App Server listou as ferramentas MCP e executou leitura da inbox, resposta e criação do checkpoint. O evento `contextCompaction` confirmou a compactação. Em seguida, `context.coordination` devolveu a mesma sessão e o checkpoint. No cenário separado com `codex exec`, o provedor de teste chegou a receber uma rodada sem as ferramentas MCP expostas. A validação do Codex cobre o App Server e o transporte MCP stdio.
 - **OpenCode 2.4.3.** O executável chamou as ferramentas do plugin em Code Mode, recebeu o texto da inbox, respondeu e salvou um checkpoint. A API nativa marcou a compactação como concluída e a rodada seguinte recuperou o checkpoint usando `context.coordination`.
-- **Ambiente.** Os testes usaram instâncias temporárias e respostas determinísticas para o modelo. Os executáveis, plugins, conexões, persistência e compactação eram reais. A entrega ocorre por consulta explícita da inbox nas duas integrações. A instância pessoal permaneceu desligada.
+- **Ambiente.** Os testes usaram instâncias temporárias e respostas determinísticas para o modelo. Os executáveis, plugins, conexões, persistência e compactação eram reais. A entrega padrão ocorre por consulta explícita da inbox nas duas integrações; o despertar por push é opt-in e foi adicionado na fatia seguinte. A instância pessoal permaneceu desligada.
 
 ## C5 · Ações em cartões, participantes e reservas
 
